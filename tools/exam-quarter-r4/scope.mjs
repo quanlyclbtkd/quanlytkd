@@ -7,7 +7,9 @@ import { runtimeHash } from '../v11r2/cutover.mjs';
 import { mobileProfileFix } from '../exam-mobile-profile-fix/pin.mjs';
 import { restoreR4Runtime } from '../exam-mobile-profile-fix/scope.mjs';
 import { examReadFix } from '../exam-quarter-evidence-fix/pin.mjs';
+import {examQuarterRecovery} from '../exam-quarter-recovery-r8/pin.mjs';
 import { restoreR6Runtime } from '../exam-quarter-evidence-fix/scope.mjs';
+import { restoreR7Runtime } from '../exam-quarter-recovery-r8/scope.mjs';
 import { examFeeOrderingCheckpoint as ancestor } from '../exam-fee-ordering-r3/pin.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -19,12 +21,14 @@ export function isExactR4(root = process.cwd()) {
 
 export function usesQuarterReadOnlyContract(root = process.cwd()) {
     const runtime = runtimeHash(root);
-    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256].includes(runtime);
+    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256].includes(runtime);
 }
 
 export function restoreR3Runtime(root) {
     const runtime = runtimeHash(root);
-    const r4 = runtime === examReadFix.runtimeSHA256 ? restoreR4Runtime(root,restoreR6Runtime(root))
+    const r7 = runtime === examQuarterRecovery.runtimeSHA256 ? restoreR7Runtime(root) : {};
+    const r4 = [examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256].includes(runtime)
+        ? restoreR4Runtime(root,restoreR6Runtime(root,r7))
         : runtime === mobileProfileFix.runtimeSHA256 ? restoreR4Runtime(root) : {};
     const r4Bytes = name => Object.hasOwn(r4,name) ? Buffer.from(r4[name]) : read(root,name);
     const delta = read(root,'tools/exam-quarter-r4/runtime-delta.json');

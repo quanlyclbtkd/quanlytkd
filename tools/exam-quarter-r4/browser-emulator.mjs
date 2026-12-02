@@ -179,8 +179,10 @@ try {
         await page.exposeFunction('examFixtureGet', async({uid,mode,ref,opts})=>{
             const db=clients[uid];
             assert(db && ref?.path?.[0]==='clubs' && [club,other].includes(ref.path[1]));
-            const quarterQuery=ref.constraints?.some(x=>x[0]==='where' && ['examPeriod','examTitle'].includes(x[1][0]))
-                || ref.constraints?.some(x=>x[0]==='where' && x[1][0]==='type' && x[1][1]==='in');
+            const composite = op => op==='and' || op==='or';
+            const flatten = constraints => constraints?.flatMap(([op,args])=>composite(op)?flatten(args):[[op,args]]) || [];
+            const quarterQuery=flatten(ref.constraints).some(([op,args])=>op==='where' &&
+                (['examPeriod','examTitle'].includes(args[0]) || (args[0]==='type' && args[1]==='in')));
             if (mode==='doc') {
                 events.push({club:ref.path[1],type:'coverage'});
                 const result=await sdk.getDocFromServer(sdk.doc(db,...ref.path));
@@ -193,8 +195,10 @@ try {
             if (armed && ref.path[1]===club) {
                 armed=false;barrier.arrive();await barrier.depart;
             }
-            const args=ref.constraints.map(([op,a])=>op==='startAfter'
-                ? sdk.startAfter(sent.get(uid+'|'+ref.path.join('/')+'|'+a[0].id)) : sdk[op](...a));
+            const build=([op,a])=>op==='startAfter'
+                ? sdk.startAfter(sent.get(uid+'|'+ref.path.join('/')+'|'+a[0].id))
+                : sdk[op](...(composite(op)?a.map(build):a));
+            const args=ref.constraints.map(build);
             const result=await sdk.getDocsFromServer(sdk.query(sdk.collection(db,...ref.path),...args));
             for (const x of result.docs) sent.set(uid+'|'+ref.path.join('/')+'|'+x.id,x);
             event.documents=result.size;
@@ -218,6 +222,7 @@ try {
                 initializeApp:()=>({}),getFirestore:()=>({synthetic:true}),getAuth:()=>auth,onAuthStateChanged:()=>()=>{},
                 collection:make,doc:make,query:(ref,...constraints)=>({...ref,constraints}),
                 where:(...x)=>['where',x],orderBy:(...x)=>['orderBy',x],limit:(...x)=>['limit',x],
+                and:(...x)=>['and',x],or:(...x)=>['or',x],
                 startAfter:(...x)=>['startAfter',x.map(y=>({id:y.id}))],
                 getDoc:async ref=>ref?.path?.length===2 && ref.path[0]==='clubs' && window.__store?.currentUser
                     ? wrap(await network('doc',ref)) : wrap({exists:false,data:{}}),
@@ -251,6 +256,12 @@ try {
         assert.equal(await page.locator('#sum_exam_expense_tab').textContent(),'200.000 ₫');
         assert.equal(await page.locator('#sum_exam_profit_tab').textContent(),'1.300.000 ₫');
         assert.equal(await page.locator('#examExpenseList [data-exam-expense-id="expense"]').count(),1);
+        await page.evaluate(()=>window.selectPaidStudents());
+        const autoSelected=await page.locator('#examList .exam-check:checked').evaluateAll(rows=>rows.map(row=>row.value));
+        assert.deepEqual(autoSelected,['admin-found']);
+        const canceled=await page.evaluate(()=>window.cancelExamPayment('october','admin-found'));
+        assert.equal(canceled,false);
+        assert.equal(await page.evaluate(()=>window.__examR4Browser.writes),0);
         const count=()=>events.filter(e=>e.type==='quarter').length;
         const initial=count();
         const snapshot=()=>page.evaluate(()=>Array.from(document.querySelectorAll('#examList tr[data-exam-profile-id]'),
@@ -348,7 +359,7 @@ try {
             assert.equal(await page.locator('#sum_exam_expense_tab').textContent(),'—');
         }
         fixture.browser.push({status:'PASS',width,source:'exact HTML + application entry points, SDK backed by loopback Emulator',
-            paidIds,summary:{count:6,revenue:1500000,expense:200000,profit:1300000},
+            paidIds,autoSelected,cancellationHeld:true,summary:{count:6,revenue:1500000,expense:200000,profit:1300000},
             firstQuarterQueries:initial,searchQueries:0,beltQueries:0,sameQuarterAdditionalQueries:0,paths:events});
         await context.close();
     }

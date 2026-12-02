@@ -18,9 +18,10 @@
  */
 
 import { InventoryService } from "./inventory.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
+import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
-import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth } from "../core/examPeriod.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
+import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth } from "../core/examPeriod.js?v=a9r18-exam-quarter-recovery-r8-20261202";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-quarter-recovery-r8-20261202";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -163,19 +164,22 @@ async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 50
 const EXAM_READ_ONLY_MESSAGE = 'Đang tạm khóa thu và hủy lệ phí thi theo quý. Danh sách đã nộp vẫn có thể xem.';
 const EXAM_CACHE_AGE_MS = 60_000;
 const EXAM_ROLES = new Set(['admin', 'owner', 'viewer', 'super_admin']);
+const LEGACY_EXAM_TYPES = ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Thu gộp', 'Thu nhập học', 'Chi phí kỳ thi'];
 let examQuarterSlot = null;
+let examQuarterRead = null;
 
 function _examContext() {
     const st = window.__store || {};
     const auth = window.__verifiedAuthContextState || {};
     const actor = st.auth?.currentUser || st.currentUser;
     const context = _financialWriteContext();
-    const selected = globalThis.document?.getElementById('filterMonth')?.value || st.selectedMonth || '';
+    const selected = globalThis.document?.getElementById('filterMonth')?.value || st.selectedMonth || getLocalToday().slice(0, 7);
     const period = quarterFromMonth(selected);
     if (!_financialWriteContextCurrent(context) || actor?.uid !== context.uid
         || auth.branchSelectionPending === true || auth.clubId !== context.clubId || !EXAM_ROLES.has(auth.role) || auth.role !== window.userRole
         || !period.periodKey || !st.db) return null;
-    return { ...context, role: auth.role, period, key: JSON.stringify([context, auth.role, period.periodKey]) };
+    const scopeKey = JSON.stringify([context, auth.role]);
+    return { ...context, role: auth.role, period, scopeKey, key: JSON.stringify([scopeKey, period.periodKey]) };
 }
 
 function _quarterSlotCurrent(slot) {
@@ -229,37 +233,40 @@ async function _loadExamQuarterSlot(slot) {
     slot.verifiedSeal = !!checkedCoverage && checkedCoverage.revision === coverage.revision
         && checkedCoverage.documents === coverage.documents && canonicalComplete && coverage.documents === exactCount;
     const sources = [canonical];
-    // A mismatched seal cannot certify coverage. Recover positives where the
-    // canonical query finished, without rereading a capped or interrupted scan.
-    if (!coverage || (canonicalComplete && !slot.verifiedSeal)) {
+    // A failed or mismatched canonical read cannot certify coverage.
+    if (!slot.verifiedSeal && canonical.failure !== 'permission-denied' && !(coverage && canonical.failure === 'page-limit')) {
         sources.push(await exact('legacy-title', [sdk.where('examTitle', 'in', examPeriodSearchTerms(period.periodKey))]));
         if (!current()) return null;
-        sources.push(await exact('legacy-month', [
-            sdk.where('type', 'in', ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Thu gộp', 'Chi phí kỳ thi']),
-            sdk.where('txMonth', '>=', period.startMonth), sdk.where('txMonth', '<=', period.endMonth),
-            // Match the existing (type ASC, txMonth DESC, timestamp DESC) index.
-            sdk.orderBy('txMonth', 'desc'), sdk.orderBy('timestamp', 'desc'),
-        ]));
+        const middleMonth = `${period.year.toString().padStart(4, '0')}-${String(period.quarter * 3 - 1).padStart(2, '0')}`;
+        // Equality filters keep historical documents that lack timestamp.
+        // Multi-item tuition receipts carry paymentKind=bundle even when type is Học phí.
+        sources.push(await exact('legacy-month', [sdk.and(
+            sdk.where('txMonth', 'in', [period.startMonth, middleMonth, period.endMonth]),
+            sdk.or(sdk.where('type', 'in', LEGACY_EXAM_TYPES), sdk.where('paymentKind', '==', 'bundle')),
+        )]));
         if (!current()) return null;
     }
-    const queryComplete = sources.every(s => s.paginationComplete && s.allPagesServerConfirmed);
+    const sourceComplete = source => source.paginationComplete && source.allPagesServerConfirmed;
+    const queryComplete = sources.every(sourceComplete);
+    const accessDenied = sources.some(source => source.failure === 'permission-denied');
     const rows = new Map();
-    // New confirmed data takes precedence, including a cancellation for an old positive.
-    for (const source of sources) for (const row of source.rows) if (!rows.has(row.id)) rows.set(row.id, row);
-    const freshDocuments = rows.size;
-    if (!queryComplete) {
-        for (const row of slot.previousRows) if (!rows.has(row.id)) rows.set(row.id, row);
+    if (!accessDenied) {
+        for (const source of sources) for (const row of source.rows) rows.set(row.id, row);
     }
-    slot.rows = Array.from(rows.values());
-    const ledger = buildExamQuarterLedger(period.periodKey, slot.rows, {
+    // Keep a prior view for a total read failure only. Merging it into a partial
+    // server response can resurrect receipts removed since the previous read.
+    const retainedEvidence = !accessDenied && !rows.size && !sources.some(sourceComplete)
+        && slot.previousRows.length > 0 && !!slot.view.ledger;
+    slot.rows = retainedEvidence ? slot.previousRows : Array.from(rows.values());
+    const ledger = retainedEvidence ? slot.view.ledger : buildExamQuarterLedger(period.periodKey, slot.rows, {
         profiles: window.__store?.profiles, verifiedSeal: slot.verifiedSeal,
     });
     const verifiedComplete = slot.verifiedSeal && !ledger.issues.length && !ledger.duplicates.length;
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
         verifiedComplete, canCollect: false, ledger, coverageRevision: checkedCoverage?.revision || null,
-        queryComplete, retainedEvidence: rows.size > freshDocuments,
+        queryComplete, retainedEvidence, accessDenied,
         queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount, failure: s.failure,
-            complete: s.paginationComplete && s.allPagesServerConfirmed })), coverageReads: coverage ? 2 : 1,
+            complete: sourceComplete(s) })), coverageReads: coverage ? 2 : 1,
         contextKey: slot.context.key, loadedAt: Date.now() };
     return evidence;
 }
@@ -467,7 +474,7 @@ export const FinanceService = {
         const slot = examQuarterSlot;
         if (slot?.context.key !== context.key) return { period: context.period.periodKey,
             label: examPeriodLabel(context.period.periodKey), state: 'WAITING', canCollect: false };
-        if (slot.view?.verifiedComplete && Date.now() - slot.view.loadedAt > EXAM_CACHE_AGE_MS) {
+        if (slot.view?.ledger && !slot.view.accessDenied && Date.now() - slot.view.loadedAt > EXAM_CACHE_AGE_MS) {
             return { ...slot.view, state: 'PARTIAL', verifiedComplete: false, retainedEvidence: true };
         }
         return slot.view;
@@ -494,22 +501,35 @@ export const FinanceService = {
             ledger: previous?.view?.ledger || null }, flight: null, previousRows: previous?.rows || [], rows: [] };
         examQuarterSlot = slot;
 
-        slot.flight = _loadExamQuarterSlot(slot).then(evidence => {
+        // Serialize quarter changes for one session. A newly authorized session
+        // can load immediately, while the old one cannot publish or start another page.
+        const previousRead = examQuarterRead?.scopeKey === context.scopeKey ? examQuarterRead.flight : null;
+        const flight = (async () => {
+            if (previousRead) await previousRead;
+            return _quarterSlotCurrent(slot) ? _loadExamQuarterSlot(slot) : null;
+        })().then(evidence => {
             if (!_quarterSlotCurrent(slot) || !evidence) return null;
             slot.view = evidence;
             return evidence;
         }).catch(() => {
             if (!_quarterSlotCurrent(slot)) return null;
+            slot.rows = slot.previousRows;
+            slot.verifiedSeal = false;
             slot.view = { ...slot.view, state: 'PARTIAL', verifiedComplete: false,
                 retainedEvidence: !!slot.view.ledger, queryComplete: false, loadedAt: Date.now() };
             return slot.view;
-        }).finally(() => { slot.flight = null; });
-        return slot.flight;
+        }).finally(() => {
+            slot.flight = null;
+            if (examQuarterRead?.flight === flight) examQuarterRead = null;
+        });
+        slot.flight = flight;
+        examQuarterRead = { scopeKey: context.scopeKey, flight };
+        return flight;
     },
 
     refreshExamQuarterProfileProjection() {
         const slot = examQuarterSlot;
-        if (!slot?.view?.loadedAt || !_quarterSlotCurrent(slot) || !slot.rows.length) return;
+        if (!slot?.view?.loadedAt || !_quarterSlotCurrent(slot) || !slot.rows.length || slot.view.retainedEvidence) return;
         const fresh = Date.now() - slot.view.loadedAt <= EXAM_CACHE_AGE_MS;
         const verifiedSeal = fresh && slot.verifiedSeal;
         const ledger = buildExamQuarterLedger(slot.view.period, slot.rows, {
@@ -525,8 +545,10 @@ export const FinanceService = {
         const fingerprint = rows => JSON.stringify(rows.filter(row =>
             (hasExamPayment(row) || row.examPaidCancelled === true || row.type === 'Chi phí kỳ thi')
             && (!row.examPeriod || row.examPeriod === context.period.periodKey))
-            .map(row => [row.id, row.profileId, row.type, row.examAmount, row.amount, row.examPeriod, row.date,
-                row.txMonth, row.branch, row.examTitle, row.examTargetBelt, row.examPaidCancelled, row.components])
+            .map(row => [row.id, row.profileId, row.studentId, row.memberId, row.memberID, row.type, row.examAmount,
+                row.amount, row.examPeriod, row.date, row.timestamp, row.txMonth, row.branch, row.description, row.studentName,
+                row.profileName, row.examTitle, row.examTargetBelt, row.currentBeltAtPayment, row.examEventId,
+                row.examPaidCancelled, row.components])
             .sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
         return fingerprint(previous) !== fingerprint(next);
     },

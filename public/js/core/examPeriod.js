@@ -31,8 +31,11 @@ export function isExamPeriod(value) {
 }
 const normalize = value => typeof value === 'string'
     ? value.normalize('NFC').trim().toLocaleLowerCase('vi').replace(/\s+/gu, ' ') : '';
+const quarterTitlePrefix = /^(?:(?:thi(?: đai| lên đai| thăng đai)?|lệ phí thi(?: đai)?) )?quý(?= |[1-4/]|$) */u;
 function titlePeriod(value) {
-    const match = /^(?:thi )?quý ([1-4]|iv|i{1,3})(?: *\/ *| )(\d{4})$/u.exec(normalize(value));
+    const normalized = normalize(value);
+    if (!quarterTitlePrefix.test(normalized)) return null;
+    const match = /^([1-4]|iv|i{1,3})(?: *[/-] *| năm | )(\d{4})$/u.exec(normalized.replace(quarterTitlePrefix, ''));
     return match && yearOK(+match[2])
         ? resolved(+match[2], romanQuarter[match[1]] ?? +match[1], 'EXAM_TITLE') : null;
 }
@@ -63,7 +66,7 @@ export function resolveExamPeriod(row, kind, independentlySealedPeriod = '') {
     const titles = [row.examTitle, ...components.flatMap(c => [c.examTitle, c.label])];
     if (kind === 'EXPENSE') titles.push(row.description);
     const explicit = titles.map(titlePeriod).filter(Boolean);
-    if (titles.some(x => /^(?:thi )?quý(?: |\/|$)/u.test(normalize(x)) && !titlePeriod(x))) {
+    if (titles.some(x => quarterTitlePrefix.test(normalize(x)) && !titlePeriod(x))) {
         return unknown('MALFORMED_EXAM_TITLE');
     }
     const supplied = [row, ...components].filter(c => Object.hasOwn(c, 'examPeriod')).map(c => metadataPeriod(c.examPeriod));
@@ -101,6 +104,12 @@ export function examPeriodSearchTerms(periodKey) {
         `Thi Quý  ${number} ${year}`, `Quý ${roman}/${year}`,
         `Thi Quý ${roman}/${year}`, `Quý ${number}/${year}`,
         ...historical,
+        `Thi đai quý ${number}/${year}`, `Thi đai quý ${roman}/${year}`,
+        `Thi lên đai quý ${number}/${year}`, `Thi lên đai quý ${roman}/${year}`,
+        `Thi thăng đai quý ${number}/${year}`, `Thi thăng đai quý ${roman}/${year}`,
+        `Lệ phí thi quý ${number}/${year}`, `Lệ phí thi quý ${roman}/${year}`,
+        `Thi quý ${number} năm ${year}`, `Thi quý ${roman} năm ${year}`,
+        `Thi Quý ${number}/${year}`.normalize('NFD'),
     ])];
 }
 

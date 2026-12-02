@@ -9,17 +9,20 @@ import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
 import {mobileProfileFix} from '../exam-mobile-profile-fix/pin.mjs';
 import {examReadFix} from '../exam-quarter-evidence-fix/pin.mjs';
+import {examQuarterRecovery} from '../exam-quarter-recovery-r8/pin.mjs';
 import {verifyExamFeeCheckpoint} from '../exam-fee-setting-context-r2/check-governance.mjs';
 import {verifyExamFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/check-governance.mjs';
 import {verifyCandidate} from './check-governance.mjs';
 import {verifyExamQuarterR4} from '../exam-quarter-r4/check-governance.mjs';
 import {verifyMobileProfileFix} from '../exam-mobile-profile-fix/check-governance.mjs';
 import {verifyExamReadFix} from '../exam-quarter-evidence-fix/check-governance.mjs';
+import {verifyExamQuarterRecovery} from '../exam-quarter-recovery-r8/check-governance.mjs';
 
 const root = path.resolve(process.argv[2] ?? process.cwd());
 const runtime = runtimeHash(root);
 const quarterVerifiers = new Map([[examQuarterR4.runtimeSHA256,verifyExamQuarterR4],
-    [mobileProfileFix.runtimeSHA256,verifyMobileProfileFix],[examReadFix.runtimeSHA256,verifyExamReadFix]]);
+    [mobileProfileFix.runtimeSHA256,verifyMobileProfileFix],[examReadFix.runtimeSHA256,verifyExamReadFix],
+    [examQuarterRecovery.runtimeSHA256,verifyExamQuarterRecovery]]);
 if (quarterVerifiers.has(runtime)) {
     const verify = quarterVerifiers.get(runtime);
     console.log(JSON.stringify(verify(root), null, 2));

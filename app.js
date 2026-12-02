@@ -7923,14 +7923,16 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         const isAdmin = window.userRole === 'admin';
         const profiles = window.__store?.profiles || allProfiles || {};
         const complete = view?.verifiedComplete === true;
-        const currentEvidence = !!ledger && view.state !== 'LOADING' && !view.retainedEvidence;
-        const showRevenue = complete || (currentEvidence && ledger.receipts.length > 0);
-        const showExpense = complete || (currentEvidence && ledger.expenses.length > 0);
-        const showCount = complete || (currentEvidence && ledger.count > 0);
+        const previousEvidence = !!ledger && (view.state === 'LOADING' || view.retainedEvidence);
+        const current = ledger && !previousEvidence;
+        const showRevenue = complete || (current && ledger.receipts.length > 0);
+        const showExpense = complete || (current && ledger.expenses.length > 0);
+        const showCount = complete || (current && ledger.count > 0);
         const money = value => Number(value).toLocaleString('vi-VN') + ' ₫';
+        const branchName = code => String(window.getBranchNameDisplay(code) || code);
         const cell = (row, text) => {
             const td = row.insertCell();
-            if (text !== undefined) td.textContent = text;
+            td.textContent = text ?? '';
             return td;
         };
         const empty = (body, message, cols) => {
@@ -7940,35 +7942,29 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             td.className = 'text-center text-slate-500 py-4';
             body.replaceChildren(row);
         };
-        const label = document.getElementById('examQuarterLabel');
-        if (label) label.textContent = view?.label || 'Chưa xác định quý';
-        const netCaption = document.getElementById('examProfitCaption');
-        if (netCaption) netCaption.textContent = complete ? 'Lợi nhuận kỳ thi' : 'Chênh lệch đã xác minh';
-        const status = document.getElementById('examQuarterEvidenceStatus');
-        if (status) {
-            let message = 'Số liệu đã xác minh. Quý còn cần đối soát.';
-            if (complete) message = 'Đã xác minh đầy đủ dữ liệu quý.';
-            else if (!view || view.state === 'LOADING' || view.state === 'WAITING') message = 'Đang tải chứng từ quý…';
-            else if (view.retainedEvidence) message = 'Danh sách từ lần xác minh trước. Hãy tải lại dữ liệu quý.';
-            else if (!view.queryComplete) message = 'Chưa đọc đủ chứng từ quý từ máy chủ.';
-            status.textContent = message;
-        }
-        const hold = document.getElementById('examQuarterWriteStatus');
-        if (hold) hold.textContent = window.FinanceService?.examWriteHoldMessage?.() || 'Tạm khóa thu và hủy lệ phí thi.';
-        const fields = {
-            exam_registered_count_tab: showCount ? ledger.count + ' người' : 'Chưa đủ dữ liệu',
-            sum_exam_tab: showRevenue ? money(ledger.revenue) : '—',
-            sum_exam_expense_tab: showExpense ? money(ledger.expenseTotal) : '—',
-            sum_exam_profit_tab: showRevenue && showExpense ? money(ledger.profit) : '—',
-        };
-        for (const [id, value] of Object.entries(fields)) {
+        const setText = (id, text) => {
             const el = document.getElementById(id);
-            if (el) el.textContent = value;
+            if (el) el.textContent = text;
+        };
+        setText('examQuarterLabel', view?.label || 'Chưa xác định quý');
+        setText('examProfitCaption', complete ? 'Lợi nhuận kỳ thi' : 'Chênh lệch đã xác minh');
+        setText('examQuarterPaidHeading', previousEvidence ? 'Đã nộp · lần xác minh trước' : 'Đã nộp trong quý');
+        let message = 'Đang tải chứng từ quý…';
+        if (complete) message = 'Đã xác minh đầy đủ dữ liệu quý.';
+        else if (view?.accessDenied) message = 'Phiên chưa có quyền đọc chứng từ kỳ thi.';
+        else if (view?.retainedEvidence) message = 'Danh sách từ lần xác minh trước.';
+        else if (view?.state === 'PARTIAL') {
+            message = view.queryComplete ? 'Số liệu đã xác minh. Quý còn cần đối soát.'
+                : 'Chưa tải đủ chứng từ quý. Chỉ hiện số liệu đã xác minh.';
         }
-        if (typeof window.renderExamBranchFees === 'function') {
-            const branches = showRevenue ? Object.fromEntries(Object.entries(ledger.branchMap).map(([code, entry]) => [code, entry.revenue])) : {};
-            window.renderExamBranchFees(branches, showRevenue ? ledger.revenue : 0);
-        }
+        setText('examQuarterEvidenceStatus', message);
+        setText('examQuarterWriteStatus', window.FinanceService?.examWriteHoldMessage?.() || 'Tạm khóa thu và hủy lệ phí thi.');
+        setText('exam_registered_count_tab', showCount ? ledger.count + ' người' : 'Chưa đủ dữ liệu');
+        setText('sum_exam_tab', showRevenue ? money(ledger.revenue) : '—');
+        setText('sum_exam_expense_tab', showExpense ? money(ledger.expenseTotal) : '—');
+        setText('sum_exam_profit_tab', showRevenue && showExpense ? money(ledger.profit) : '—');
+        const branches = showRevenue ? Object.fromEntries(Object.values(ledger.branchMap).map(b => [b.branch, b.revenue])) : {};
+        window.renderExamBranchFees?.(branches, showRevenue ? ledger.revenue : 0);
         const paidBody = document.getElementById('examQuarterPaidRoster');
         if (paidBody && (paidBody.__examLedger !== ledger || !paidBody.firstChild)) {
             paidBody.__examLedger = ledger;
@@ -7979,7 +7975,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                 row.dataset.examReceiptId = receipt.id;
                 row.dataset.examProfileId = receipt.profileId;
                 cell(row, String(receipt.displayName));
-                cell(row, String(window.getBranchNameDisplay(receipt.branch) || receipt.branch));
+                cell(row, branchName(receipt.branch));
                 cell(row, receipt.targetBelt || receipt.beltAtPayment || 'Chưa đủ dữ liệu');
                 cell(row, String(receipt.date || '—'));
                 cell(row, money(receipt.amount));
@@ -7990,7 +7986,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             else empty(paidBody, complete ? 'Quý này chưa có đăng ký đã nộp.' : 'Chưa có chứng từ đã xác minh.', 6);
         }
         const expenseBody = document.getElementById('examExpenseList');
-        if (expenseBody && expenseBody.__examLedger !== ledger) {
+        if (expenseBody && (expenseBody.__examLedger !== ledger || !expenseBody.firstChild)) {
             expenseBody.__examLedger = ledger;
             const expenses = document.createDocumentFragment();
             for (const expense of ledger?.expenses || []) {
@@ -8019,7 +8015,8 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             const payment = ledger?.byProfile?.[id];
             const row = document.createElement('tr');
             row.dataset.examProfileId = id;
-            row.dataset.examPaymentState = payment ? 'PAID' : complete ? 'VERIFIED_UNPAID' : 'UNKNOWN';
+            row.dataset.examPaymentState = payment ? (previousEvidence ? 'PREVIOUSLY_PAID' : 'PAID')
+                : complete ? 'VERIFIED_UNPAID' : 'UNKNOWN';
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.className = 'exam-check w-4 h-4 accent-orange-500 rounded';
@@ -8041,10 +8038,11 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                 badge.textContent = ' ↑ Mới lên';
                 nameButton.after(badge);
             }
-            if (!isSingleBranch) cell(row, String(window.getBranchNameDisplay(profile.branch || 'CS1') || profile.branch || 'CS1')).className = 'col-branch';
+            if (!isSingleBranch) cell(row, branchName(profile.branch || 'CS1')).className = 'col-branch';
             cell(row, belt);
-            cell(row, payment ? `Đã nộp (${money(payment.amount)})` : complete ? 'Chưa nộp — đã xác minh'
-                : view?.state === 'LOADING' ? 'Đang xác minh' : 'Chưa đủ dữ liệu');
+            cell(row, payment ? `Đã nộp (${money(payment.amount)})${previousEvidence ? ' · lần xác minh trước' : ''}`
+                : complete ? 'Chưa nộp — đã xác minh'
+                : view?.state === 'LOADING' ? 'Đang xác minh' : 'Chưa xác minh trạng thái');
             const action = cell(row);
             if (isAdmin) {
                 const button = document.createElement('button');

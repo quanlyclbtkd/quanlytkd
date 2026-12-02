@@ -1,4 +1,4 @@
-import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
+import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-quarter-recovery-r8-20261202";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';
@@ -102,9 +102,11 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
         }
 
         const profileId = recordIdentity(row, parts[0], claims);
+        const profile = Object.hasOwn(profiles || {}, profileId) ? profiles[profileId] : null;
         const record = {
             id: row.id, profileId, branch, amount: fee, date: row.date,
-            displayName: row.studentName || row.profileName || profileId || 'Chưa xác minh danh tính',
+            displayName: row.studentName || row.profileName || profile?.displayName || profile?.name
+                || profile?.fullName || profileId || 'Chưa xác minh danh tính',
             targetBelt: parts[0]?.examTargetBelt || row.examTargetBelt || '',
             beltAtPayment: parts[0]?.currentBeltAtPayment || row.currentBeltAtPayment || '',
             source: periodDecision.source,

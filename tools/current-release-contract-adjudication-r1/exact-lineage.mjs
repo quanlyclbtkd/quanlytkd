@@ -3,6 +3,7 @@ import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
 import {mobileProfileFix} from '../exam-mobile-profile-fix/pin.mjs';
 import {examReadFix} from '../exam-quarter-evidence-fix/pin.mjs';
+import {examQuarterRecovery} from '../exam-quarter-recovery-r8/pin.mjs';
 import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
 import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
 import {runtimeHash} from '../v11r2/cutover.mjs';
@@ -13,6 +14,7 @@ const known=new Map([
   [examQuarterR4.runtimeSHA256,examQuarterR4.id],
   [mobileProfileFix.runtimeSHA256,mobileProfileFix.id],
   [examReadFix.runtimeSHA256,examReadFix.id],
+  [examQuarterRecovery.runtimeSHA256,examQuarterRecovery.id],
   [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
   [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
   [debtFilterPin.runtimeSHA256,debtFilterPin.id],
