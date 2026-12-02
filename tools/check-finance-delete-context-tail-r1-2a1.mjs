@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import {examActivation} from './exam-activation-r10/pin.mjs';
+import {restoreR9Runtime} from './exam-activation-r10/scope.mjs';
 import { examQuarterR4 } from './exam-quarter-r4/pin.mjs';
 import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import { examGuardedCollection } from './exam-collection-r9/pin.mjs';
@@ -41,8 +43,9 @@ const r4Rules = usesQuarterReadOnlyContract(root);
 const rulesBeforeQuarterSeal = r4Rules
     ? crypto.createHash('sha256').update(restoreR3Runtime(root).restored['firestore.rules']).digest('hex')
     : sha('firestore.rules');
-const readOnlyRulesHash = runtimeHash(root) === examGuardedCollection.runtimeSHA256
-    ? crypto.createHash('sha256').update(restoreR8Runtime(root)['firestore.rules']).digest('hex') : sha('firestore.rules');
+const r9 = runtimeHash(root) === examActivation.runtimeSHA256 ? restoreR9Runtime(root) : {};
+const readOnlyRulesHash = runtimeHash(root, r9) === examGuardedCollection.runtimeSHA256
+    ? crypto.createHash('sha256').update(restoreR8Runtime(root, r9)['firestore.rules']).digest('hex') : sha('firestore.rules');
 ok('P13 Rules reconstruct protected R1.2A hash', rulesBeforeQuarterSeal === protectedRulesSHA
     && (!r4Rules || readOnlyRulesHash === examQuarterR4.rulesSHA256));
 ok('P14 Indexes unchanged from protected R1.2A hash',sha('firestore.indexes.json')==='72ac0a7baf139b2ad52934be5efaf62c81dab8345be3d91ddf35700c949914f2');

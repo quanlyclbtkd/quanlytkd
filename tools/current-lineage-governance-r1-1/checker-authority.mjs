@@ -1,3 +1,4 @@
+import {examActivation} from '../exam-activation-r10/pin.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
@@ -37,7 +38,7 @@ export function resolveCheckerAuthority(root) {
   // Staging-derived identities are outside these source-lineage test contracts.
   requireCondition(!identity.derivedFrom, 'CHECKER_SOURCE_LINEAGE_NOT_ACCEPTED');
   const selectedPin = [currentPin, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE,
-    MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, debtFilterPin, debtRenderCheckpoint, examFeeCheckpoint, examFeeOrderingCheckpoint, examQuarterR4, mobileProfileFix, examReadFix, examQuarterRecovery, examGuardedCollection]
+    MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, debtFilterPin, debtRenderCheckpoint, examFeeCheckpoint, examFeeOrderingCheckpoint, examQuarterR4, mobileProfileFix, examReadFix, examQuarterRecovery, examGuardedCollection, examActivation]
     .find(pin => pin.id === identity.id);
   if (!selectedPin) return { identity, currentManifest: null };
 

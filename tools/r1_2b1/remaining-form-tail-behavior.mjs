@@ -28,7 +28,7 @@ if (r4) {
         r=await test();
         check('QUICKEXAM_HELD_ZERO_WRITE_'+name,r.ok===false&&r.writes.length===0
             && !r.effects.some(x=>['txmerge','renderExam'].includes(x.kind))
-            && r.effects.some(x=>x.kind==='toast'&&/tạm khóa|đã nộp|Quý thi chưa được đối soát/.test(x.msg)));
+            && r.effects.some(x=>x.kind==='toast'&&/tạm khóa|đã nộp|Quý thi chưa được đối soát|Chưa xác minh được quyền thu lệ phí của quý này từ máy chủ|chưa mở thu/.test(x.msg)));
     }
 } else {
 r=await qAck('B');quickExamPrimaryOriginalClub=r.writes.length===1&&r.writes[0].club==='A';check('QUICKEXAM_PRIMARY_ORIGINAL_CLUB',quickExamPrimaryOriginalClub,JSON.stringify(r.writes));check('QUICKEXAM_A_ACK_SWITCH_B_ZERO_B_RENDER',!r.effects.some(x=>x.kind==='renderExam'&&x.club==='B'),JSON.stringify(r.effects));check('QUICKEXAM_A_ACK_SWITCH_B_SUCCESS_REMAINS_SUCCESS',r.ok===true);

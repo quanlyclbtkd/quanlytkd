@@ -1,4 +1,4 @@
-import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-guarded-collection-r9-20261202";
+import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-activation-r10-20261202";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';

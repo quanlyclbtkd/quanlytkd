@@ -20,8 +20,10 @@
 import { InventoryService } from "./inventory.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
-import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-guarded-collection-r9-20261202";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-guarded-collection-r9-20261202";
+import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-activation-r10-20261202";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-activation-r10-20261202";
+
+import { activeExamCoverage, examCollectionStatus } from "../core/examCollectionAuthority.js?v=a9r18-exam-activation-r10-20261202";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -161,7 +163,8 @@ async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 50
     if (quarterRead && !paginationComplete && !failure && pageCount === maxPages) failure = 'page-limit';
     return { source, rows, pageCount, documentCount: rows.length, paginationComplete, allPagesServerConfirmed, failure };
 }
-const EXAM_READ_ONLY_MESSAGE = 'Quý thi chưa được đối soát và mở thu lệ phí tại CLB này.';
+const EXAM_READ_ONLY_MESSAGE = 'Chưa xác minh được quyền thu lệ phí của quý này từ máy chủ.';
+const EXAM_STATUS_UNVERIFIED = Object.freeze({ code: 'exam/authority-unverified', message: EXAM_READ_ONLY_MESSAGE });
 const EXAM_CANCEL_MESSAGE = 'Hủy lệ phí thi đang khóa. Phiếu thu được giữ để đối soát.';
 const EXAM_ALREADY_PAID = 'Võ sinh đã có phiếu lệ phí thi trong quý này. Vui lòng kiểm tra phiếu đã lưu.';
 const EXAM_CACHE_AGE_MS = 60_000;
@@ -192,22 +195,14 @@ function _verifiedSnapshot(snapshot) {
     return snapshot?.metadata?.fromCache === false && snapshot.metadata.hasPendingWrites === false;
 }
 
-function _activeExamCoverage(authority, period) {
-    const coverage = authority?.periods?.[period];
-    if (authority?.phase !== 'active' || authority.schema !== 'guarded-receipt-v1'
-        || typeof authority.revision !== 'string' || !authority.revision
-        || coverage?.unresolved !== 0 || !/^[a-f0-9]{64}$/u.test(coverage.historyDigest || '')) return null;
-    return { phase: 'active', revision: authority.revision, historyDigest: coverage.historyDigest };
-}
-
 function _examCollector(context) {
-    return context && ['admin', 'owner'].includes(context.role) && window.__store?.clubData?.examEnabled !== false;
+    return context && ['admin', 'owner'].includes(context.role);
 }
 
 function _sealedQuarterCoverage(snapshot, periodKey) {
     if (!_verifiedSnapshot(snapshot) || !snapshot.exists()) return null;
     const authority = snapshot.data()?.examQuarterSealV1;
-    const active = _activeExamCoverage(authority, periodKey);
+    const active = activeExamCoverage(authority, periodKey);
     if (active) return active;
     const coverage = authority?.periods?.[periodKey];
     if (authority?.phase !== 'sealed-read-only' || typeof authority.revision !== 'string' || !authority.revision
@@ -222,14 +217,18 @@ async function _loadExamQuarterSlot(slot) {
     const root = sdk.doc(db, 'clubs', clubId);
     const getDoc = sdk.getDocFromServer || sdk.getDoc;
     const current = () => _quarterSlotCurrent(slot);
-    const readCoverage = async () => {
+    const readAuthority = async () => {
         try {
-            return _sealedQuarterCoverage(await getDoc(root), period.periodKey);
-        } catch (_) {
-            return null; // Positive evidence can still be queried independently.
-        }
+            const snap = await getDoc(root);
+            if (_verifiedSnapshot(snap) && snap.exists()) {
+                return { coverage: _sealedQuarterCoverage(snap, period.periodKey),
+                    writeStatus: examCollectionStatus(snap.data(), period.periodKey) };
+            }
+        } catch (_) { /* Positive receipt evidence can still be loaded. */ }
+        return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED };
     };
-    const coverage = await readCoverage();
+    const initial = await readAuthority();
+    const coverage = initial.coverage;
     if (!current()) return null;
     const exact = (source, constraints) => _readCompleteQuerySource({
         ctx: slot.context,
@@ -242,7 +241,8 @@ async function _loadExamQuarterSlot(slot) {
     });
     const canonical = await exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)]);
     if (!current()) return null;
-    const checkedCoverage = coverage ? await readCoverage() : null;
+    const checked = coverage ? await readAuthority() : initial;
+    const checkedCoverage = checked.coverage;
     if (!current()) return null;
     const canonicalComplete = canonical.paginationComplete && canonical.allPagesServerConfirmed;
     const exactCount = new Set(canonical.rows.map(row => row.id)).size;
@@ -286,14 +286,27 @@ async function _loadExamQuarterSlot(slot) {
         profiles: window.__store?.profiles, verifiedSeal: slot.verifiedSeal,
     });
     const verifiedComplete = slot.verifiedSeal && queryComplete && !ledger.issues.length && !ledger.duplicates.length;
+    const writeStatus = checked.writeStatus.coverage && (!stableCoverage || accessDenied)
+        ? EXAM_STATUS_UNVERIFIED : checked.writeStatus;
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
-        verifiedComplete, canCollect: active && stableCoverage && !accessDenied && _examCollector(slot.context), ledger,
+        verifiedComplete, canCollect: !!writeStatus.coverage && _examCollector(slot.context), ledger, writeStatus,
         coveragePhase: stableCoverage ? checkedCoverage.phase : '', coverageRevision: stableCoverage ? checkedCoverage.revision : null,
         queryComplete, retainedEvidence, accessDenied,
         queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount, failure: s.failure,
             complete: sourceComplete(s) })), coverageReads: coverage ? 2 : 1,
         contextKey: slot.context.key, loadedAt: Date.now() };
     return evidence;
+}
+
+async function _readExamWriteStatus(context, period, view) {
+    if (view?.period === period && view.canCollect && !view.retainedEvidence && view.writeStatus?.coverage
+        && Date.now() - view.loadedAt <= EXAM_CACHE_AGE_MS) return view.writeStatus;
+    try {
+        const sdk = _sdk();
+        const snap = await sdk.getDocFromServer(sdk.doc(_db(), 'clubs', context.clubId));
+        if (_verifiedSnapshot(snap) && snap.exists()) return examCollectionStatus(snap.data(), period);
+    } catch (_) { /* Server evidence is required to collect. */ }
+    return EXAM_STATUS_UNVERIFIED;
 }
 
 function _examError(code = 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION', message = EXAM_READ_ONLY_MESSAGE) {
@@ -594,7 +607,7 @@ export const FinanceService = {
     },
     examQuarterForMonth(month) { return quarterFromMonth(month).periodKey; },
     isExamPaymentRecord(row) { return hasExamPayment(row); },
-    examWriteHoldMessage() { return EXAM_READ_ONLY_MESSAGE; },
+    examWriteHoldMessage() { return this.getExamQuarterView()?.writeStatus?.message || EXAM_READ_ONLY_MESSAGE; },
     examCancellationMessage() { return EXAM_CANCEL_MESSAGE; },
 
     async resolveExamPaymentForWrite({ studentName: profileId, examTitle, amount, expectedContext } = {}) {
@@ -611,9 +624,12 @@ export const FinanceService = {
         if (view?.period === period && view.ledger?.byProfile?.[profileId] && !view.retainedEvidence && view.state !== 'LOADING') {
             return { status: 'PAID', period, source: 'verified-quarter-positive' };
         }
-        const authority = window.__store?.clubData?.examQuarterSealV1;
-        const coverage = _activeExamCoverage(authority, period);
-        if (!coverage) return unknown();
+        const authority = await _readExamWriteStatus(context, period, view);
+        if (_examContext()?.key !== context.key) {
+            return unknown('finance/write-context-stale', 'Phiên đã thay đổi. Vui lòng mở lại khoản thu.');
+        }
+        const coverage = authority.coverage;
+        if (!coverage) return unknown(authority.code, authority.message);
         const profile = _examProfile(profileId);
         if (!profile || !Number.isSafeInteger(amount) || amount <= 0) {
             return unknown('exam/invalid-payment', 'Kiểm tra hồ sơ đang tập và số tiền lệ phí thi.');
@@ -622,7 +638,11 @@ export const FinanceService = {
             branch: profile.branch, belt: profile.belt, amount, revision: coverage.revision });
         let claim;
         try { claim = await _sdk().getDocFromServer(_claimRef(context, period, profileId)); }
-        catch (_) { return unknown('exam/claim-unverified', 'Chưa xác minh được phiếu lệ phí thi từ máy chủ.'); }
+        catch (error) {
+            if (error?.code === 'permission-denied') return unknown('exam/claim-permission-denied',
+                'Firebase từ chối đọc khóa lệ phí thi. Quản trị viên cần kiểm tra quyền và Rules của dự án.');
+            return unknown('exam/claim-unverified', 'Chưa xác minh được phiếu lệ phí thi từ máy chủ.');
+        }
         if (!_currentExamIntent(intent)) return unknown('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
         if (!_verifiedSnapshot(claim)) return unknown('exam/claim-unverified', 'Chưa xác minh được phiếu lệ phí thi từ máy chủ.');
         if (claim.exists()) return { status: 'PAID', period, source: 'quarter-claim' };
@@ -638,8 +658,8 @@ export const FinanceService = {
     stageExamReceipt(batch, ref, data, intent) {
         if (!intent) throw _examError();
         if (!_currentExamIntent(intent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
-        const coverage = _activeExamCoverage(window.__store?.clubData?.examQuarterSealV1, intent.period);
-        if (coverage?.revision !== intent.revision || data.profileId !== intent.profileId) throw _examError();
+        // The intent used a confirmed server snapshot. Rules recheck its revision at commit.
+        if (!intent.revision || data.profileId !== intent.profileId) throw _examError();
         const fee = data.type === 'Lệ phí thi' ? data.amount : data.examAmount;
         const payload = { ...data, examAmount: fee, examPeriod: intent.period, examWriteRevision: intent.revision };
         const ledger = buildExamQuarterLedger(intent.period, [{ ...payload, id: ref.id }], {

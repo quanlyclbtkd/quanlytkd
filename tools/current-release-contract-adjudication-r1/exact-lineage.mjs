@@ -1,3 +1,4 @@
+import {examActivation} from '../exam-activation-r10/pin.mjs';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
@@ -17,6 +18,7 @@ const known=new Map([
   [examReadFix.runtimeSHA256,examReadFix.id],
   [examQuarterRecovery.runtimeSHA256,examQuarterRecovery.id],
   [examGuardedCollection.runtimeSHA256,examGuardedCollection.id],
+  [examActivation.runtimeSHA256,examActivation.id],
   [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
   [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
   [debtFilterPin.runtimeSHA256,debtFilterPin.id],

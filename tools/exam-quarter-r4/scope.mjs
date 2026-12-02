@@ -1,3 +1,4 @@
+import {examActivation} from '../exam-activation-r10/pin.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import {examQuarterRecovery} from '../exam-quarter-recovery-r8/pin.mjs';
 import {examGuardedCollection} from '../exam-collection-r9/pin.mjs';
 import { restoreR6Runtime } from '../exam-quarter-evidence-fix/scope.mjs';
 import { restoreR7Runtime } from '../exam-quarter-recovery-r8/scope.mjs';
+import { restoreR9Runtime } from "../exam-activation-r10/scope.mjs";
 import { restoreR8Runtime } from '../exam-collection-r9/scope.mjs';
 import { examFeeOrderingCheckpoint as ancestor } from '../exam-fee-ordering-r3/pin.mjs';
 
@@ -23,12 +25,13 @@ export function isExactR4(root = process.cwd()) {
 
 export function usesQuarterReadOnlyContract(root = process.cwd()) {
     const runtime = runtimeHash(root);
-    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256].includes(runtime);
+    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256].includes(runtime);
 }
 
 export function restoreR3Runtime(root) {
-    const runtime = runtimeHash(root);
-    const r8 = runtime === examGuardedCollection.runtimeSHA256 ? restoreR8Runtime(root) : {};
+    const r9 = runtimeHash(root) === examActivation.runtimeSHA256 ? restoreR9Runtime(root) : {};
+    const runtime = runtimeHash(root, r9);
+    const r8 = runtime === examGuardedCollection.runtimeSHA256 ? restoreR8Runtime(root,r9) : {};
     const r7 = [examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256].includes(runtime) ? restoreR7Runtime(root,r8) : {};
     const r4 = [examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256].includes(runtime)
         ? restoreR4Runtime(root,restoreR6Runtime(root,r7))

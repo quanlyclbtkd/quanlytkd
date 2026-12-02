@@ -1,25 +1,10 @@
 import assert from 'node:assert/strict';
 import { hash } from '../exam-period-normalization-r3/inventory.mjs';
-import { isExamPeriod } from '../exam-period-normalization-r3/period.mjs';
+import { reviewInventoryQuarters } from '../../js/core/examHistoryInventory.js';
 
-const terminal = entry => entry.status === 'NON_EXAM' || entry.status === 'RESOLVED'
-    || (entry.status === 'CANCELLED' && !!entry.period && !entry.reason);
-
-/** Create review records from stable IDs. An unresolved record without a quarter blocks every certified quarter. */
 export function reviewExamHistory(report, requestedPeriods) {
     assert.equal(report.digest, hash(Object.fromEntries(Object.entries(report).filter(([name]) => name !== 'digest'))));
-    const periods = [...new Set(requestedPeriods)].sort();
-    assert(periods.length && periods.every(isExamPeriod), 'At least one exact period is required');
-    const unresolved = report.rows.filter(entry => !terminal(entry));
-    const decisions = Object.fromEntries(periods.map(period => {
-        const issues = unresolved.filter(row => !row.period || row.period === period);
-        const retained = report.rows.filter(row => row.period === period && terminal(row));
-        const obligations = retained.filter(row => row.status === 'RESOLVED' && row.kind === 'PAYMENT')
-            .map(row => ({ profileId: row.profileDocId, receiptId: row.docId, amount: row.examAmount }));
-        return [period, { issues, obligations,
-            verifiedReceiptIds: retained.map(row => row.docId).sort() }];
-    }));
-    return { inventoryDigest: report.digest, unresolved, periods: decisions };
+    return { inventoryDigest: report.digest, ...reviewInventoryQuarters(report, requestedPeriods) };
 }
 
 /** Compare two inventories after applying a known metadata-only plan. */

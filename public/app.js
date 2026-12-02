@@ -1776,7 +1776,10 @@ window.invCustomCategories = [];
     };
 
     const _applyAcceptedClubRootSnapshot = (data, access) => {
+        const prevExam = clubData.examQuarterSealV1, nextExam = data?.examQuarterSealV1;
         clubData = data || {};
+        if (prevExam?.revision !== nextExam?.revision || prevExam?.phase !== nextExam?.phase)
+            window.requestExamQuarterRefresh?.('exam-authority-change', { refresh: true, afterPending: true });
         if (window.__store) window.__store.clubData = clubData;
         _updateHydrationMetrics({ clubLoaded: true, lastReason: 'club-snapshot' });
         const cName = clubData.clubName || 'HỆ THỐNG QUẢN LÝ CLB';
@@ -7958,7 +7961,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                 : 'Chưa tải đủ chứng từ quý. Chỉ hiện số liệu đã xác minh.';
         }
         setText('examQuarterEvidenceStatus', message);
-        setText('examQuarterWriteStatus', view?.canCollect ? '' : window.FinanceService?.examWriteHoldMessage?.());
+        setText('examQuarterWriteStatus', !isAdmin || view?.canCollect ? '' : window.FinanceService?.examWriteHoldMessage?.());
         setText('exam_registered_count_tab', showCount ? ledger.count + ' người' : 'Chưa đủ dữ liệu');
         setText('sum_exam_tab', showRevenue ? money(ledger.revenue) : '—');
         setText('sum_exam_expense_tab', showExpense ? money(ledger.expenseTotal) : '—');

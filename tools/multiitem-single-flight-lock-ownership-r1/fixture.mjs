@@ -157,6 +157,11 @@ export function openFixture(auth,id,options={}) {
         limit:value=>({limit:value}),
         getDoc:deniedApi('getDoc'),
         getDocFromServer(ref) {
+            if (ref.path === 'clubs/A') return Promise.resolve({
+                exists: () => true,
+                metadata: { fromCache: false, hasPendingWrites: false },
+                data: () => window.__store.clubData,
+            });
             assert.match(ref.path,/^clubs\/A\/examObligations\/2026-Q4\/participants\//u);
             return sdkBase.getDoc(ref);
         },

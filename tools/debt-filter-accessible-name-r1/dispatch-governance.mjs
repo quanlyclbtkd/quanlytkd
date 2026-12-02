@@ -1,3 +1,5 @@
+import {examActivation} from '../exam-activation-r10/pin.mjs';
+import {verifyExamActivation} from '../exam-activation-r10/check-governance.mjs';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {runtimeHash} from '../v11r2/cutover.mjs';
@@ -25,7 +27,8 @@ const runtime = runtimeHash(root);
 const quarterVerifiers = new Map([[examQuarterR4.runtimeSHA256,verifyExamQuarterR4],
     [mobileProfileFix.runtimeSHA256,verifyMobileProfileFix],[examReadFix.runtimeSHA256,verifyExamReadFix],
     [examQuarterRecovery.runtimeSHA256,verifyExamQuarterRecovery],
-    [examGuardedCollection.runtimeSHA256,verifyExamGuardedCollection]]);
+    [examGuardedCollection.runtimeSHA256,verifyExamGuardedCollection],
+    [examActivation.runtimeSHA256,verifyExamActivation]]);
 if (quarterVerifiers.has(runtime)) {
     const verify = quarterVerifiers.get(runtime);
     console.log(JSON.stringify(verify(root), null, 2));
