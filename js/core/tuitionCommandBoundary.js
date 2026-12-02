@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-auto-collection-r11-20261202";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-legacy-scope-r12-20261202";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 const BUILD = 'tuition-command-cutover-20260730-v5u2';

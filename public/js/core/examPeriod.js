@@ -31,7 +31,7 @@ export function isExamPeriod(value) {
 }
 const normalize = value => typeof value === 'string'
     ? value.normalize('NFC').trim().toLocaleLowerCase('vi').replace(/\s+/gu, ' ') : '';
-const quarterTitlePrefix = /^(?:(?:thi(?: đai| lên đai| thăng đai)?|lệ phí thi(?: đai)?) )?quý(?= |[1-4/]|$) */u;
+const quarterTitlePrefix = /^(?:(?:kỳ )?(?:thi(?: đai| lên đai| thăng đai| thăng cấp(?: đai)?)?|lệ phí thi(?: đai| lên đai| thăng đai| thăng cấp(?: đai)?)?) )?quý(?= |[1-4/]|$) */u;
 function titlePeriod(value) {
     const normalized = normalize(value);
     if (!quarterTitlePrefix.test(normalized)) return null;
@@ -69,7 +69,7 @@ export function resolveExamPeriod(row, kind, independentlySealedPeriod = '') {
     if (titles.some(x => quarterTitlePrefix.test(normalize(x)) && !titlePeriod(x))) {
         return unknown('MALFORMED_EXAM_TITLE');
     }
-    const supplied = [row, ...components].filter(c => Object.hasOwn(c, 'examPeriod')).map(c => metadataPeriod(c.examPeriod));
+    const supplied = [row, ...components].filter(c => c.examPeriod != null && c.examPeriod !== '').map(c => metadataPeriod(c.examPeriod));
     if (supplied.some(p => !p)) return unknown('INVALID_PERIOD_FIELD');
     if (new Set([...explicit, ...supplied].map(p => p.periodKey)).size > 1) {
         return unknown('CONFLICTING_PERIOD_EVIDENCE');

@@ -1,4 +1,4 @@
-import { examPeriodLabel } from './examPeriod.js?v=a9r18-exam-auto-collection-r11-20261202';
+import { examPeriodLabel } from './examPeriod.js?v=a9r18-exam-legacy-scope-r12-20261202';
 
 export const AUTOMATIC_EXAM_SCHEMA = 'automatic-quarter-v1';
 export const EXAM_COLLECTION_SCHEMA = 'guarded-receipt-v1';
@@ -16,7 +16,20 @@ export function automaticExamCoverage(record) {
     if (record?.schema !== AUTOMATIC_EXAM_SCHEMA || !digestFormat.test(record.historyDigest || '')
         || !Array.isArray(record.blockedProfiles) || typeof record.incomplete !== 'boolean') return null;
     return { phase: 'active', revision: AUTOMATIC_EXAM_SCHEMA, historyDigest: record.historyDigest,
-        blockedProfiles: record.blockedProfiles, incomplete: record.incomplete };
+        blockedProfiles: record.blockedProfiles, incomplete: record.incomplete, legacyReview: record.legacyReview };
+}
+
+export function examLegacyReviewForProfile(coverage, profileId) {
+    const review = coverage.legacyReview;
+    const scoped = review?.byProfile && Object.hasOwn(review.byProfile, profileId)
+        ? review.byProfile[profileId] : [];
+    const candidates = Array.isArray(scoped) ? scoped : [];
+    const previousHold = coverage.blockedProfiles?.includes(profileId);
+    const unassigned = Array.isArray(review?.unassigned) ? review.unassigned : [];
+    const count = review?.unassignedCount || 0;
+    if (!previousHold && !candidates.length && !count) return null;
+    return { digest: coverage.historyDigest, ids: [...new Set([...candidates, ...unassigned])],
+        more: Math.max(0, count - unassigned.length) };
 }
 
 export function examCollectionStatus(club, period, autoRecord) {

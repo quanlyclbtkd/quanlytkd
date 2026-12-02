@@ -10064,6 +10064,7 @@ window.processMultiItem = async (action) => {
         document.getElementById('multiItemModal').style.display = 'none';
         if (action === 'report') return _miReceiptResult;
     } catch(err) {
+        if(err?.code==='exam/review-declined')return;
         if (action === 'pay' && typeof window.recordFinancialActionAudit === 'function') window.recordFinancialActionAudit('multiitem.pay', 'error', Object.assign({}, _miAuditPayload, { error: err && err.message || String(err) }), { intent: _miAuditIntent });
         console.error(err); alert(err?.code==='finance/write-context-stale'||err?.code==='multiitem/stale-profile-branch'?'CLB hoặc dữ liệu thanh toán đã thay đổi. Khoản thu chưa được ghi. Vui lòng mở lại thao tác Thu.':'Lỗi: ' + err.message);
     } finally {

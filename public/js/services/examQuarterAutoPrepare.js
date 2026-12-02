@@ -1,7 +1,9 @@
-import { AUTOMATIC_EXAM_SCHEMA, automaticExamCoverage } from '../core/examCollectionAuthority.js?v=a9r18-exam-auto-collection-r11-20261202';
-import { isExamPeriod, examPeriodLabel, resolveExamPeriod } from '../core/examPeriod.js?v=a9r18-exam-auto-collection-r11-20261202';
-import { buildInventoryBody, captureProfile, encodeFirestore, transactionInventoryFields }
-    from '../core/examHistoryInventory.js?v=a9r18-exam-auto-collection-r11-20261202';
+import { AUTOMATIC_EXAM_SCHEMA, automaticExamCoverage } from '../core/examCollectionAuthority.js?v=a9r18-exam-legacy-scope-r12-20261202';
+import { isExamPeriod, resolveExamPeriod } from '../core/examPeriod.js?v=a9r18-exam-legacy-scope-r12-20261202';
+import { buildInventoryBody, encodeFirestore, transactionInventoryFields }
+    from '../core/examHistoryInventory.js?v=a9r18-exam-legacy-scope-r12-20261202';
+import { captureLegacyProfile, hasLegacyExamEvidence, scopedLegacyReview }
+    from '../core/examLegacyScope.js?v=a9r18-exam-legacy-scope-r12-20261202';
 
 const pageSize = 300;
 const batchSize = 4;
@@ -58,46 +60,11 @@ export async function prepareExamQuarter({ db, sdk, clubId, period, current }) {
         // Guarded receipts already have a transactional participant claim.
         if (typeof data.examWriteRevision === 'string' && data.examWriteRevision && isExamPeriod(data.examPeriod)) return null;
         const fields = transactionInventoryFields(snap, true);
-        if (fields.examPaidCancelled === true) return null;
+        if (fields.examPaidCancelled === true || !hasLegacyExamEvidence(data)) return null;
         const expense = fields.type === 'Chi phí kỳ thi';
         const decision = resolveExamPeriod(fields, expense ? 'EXPENSE' : 'PAYMENT');
         if (decision.status === 'RESOLVED' && decision.periodKey !== period) return null;
-        const hasExamPart = parts => Array.isArray(parts) && parts.some(part => part?.kind === 'exam' || part?.type === 'Lệ phí thi');
-        if (!(fields.examAmount || fields.examTitle || fields.examEventId || fields.examPeriod
-            || fields.examPaidCancelled || fields.legacyAlternateExam || hasExamPart(fields.components)
-            || ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Chi phí kỳ thi', 'Thu gộp', 'Thu nhập học'].includes(fields.type)
-            || fields.paymentKind === 'bundle')) return null;
         return { docId: snap.id, fields, data };
-    }
-
-    function collectPlan(profiles, legacyRows) {
-        const history = buildInventoryBody({ clubId, period }, profiles, legacyRows);
-        const paid = new Map();
-        const normalize = [];
-        const blockedProfiles = new Set();
-        const unclear = [];
-        let incomplete = false;
-
-        for (const row of history.rows) {
-            if (['NON_EXAM', 'CANCELLED'].includes(row.status) || (row.period && row.period !== period)) continue;
-            if (row.status === 'RESOLVED' || row.status === 'DUPLICATE_PAYMENT') {
-                normalize.push(row.docId);
-                if (row.kind !== 'PAYMENT') continue;
-                const previous = paid.get(row.profileDocId) || [];
-                previous.push({ receiptId: row.docId, amount: row.examAmount });
-                paid.set(row.profileDocId, previous);
-            } else {
-                incomplete = true;
-                if (row.type === 'Chi phí kỳ thi') continue;
-                if (row.profileDocId) blockedProfiles.add(row.profileDocId);
-                else unclear.push(row.docId);
-            }
-        }
-        if (unclear.length) {
-            throw examPreparationError('exam/history-unresolved', examPeriodLabel(period)
-                + ' có phiếu cũ chưa xác định được võ sinh hoặc quý: ' + unclear.slice(0, 3).join(', ') + '.');
-        }
-        return { paid, normalize, blockedProfiles: [...blockedProfiles].sort(), incomplete };
     }
 
     async function writeGroups(items, stage) {
@@ -120,9 +87,10 @@ export async function prepareExamQuarter({ db, sdk, clubId, period, current }) {
         if (existing) return existing;
         const legacyRows = await readPages(receipts, legacy);
         const needsProfiles = legacyRows.some(row => row.fields.type !== 'Chi phí kỳ thi');
-        const profiles = needsProfiles ? await readPages(sdk.collection(db, 'clubs', clubId, 'profiles'), captureProfile) : [];
-        const plan = collectPlan(profiles, legacyRows);
+        const profiles = needsProfiles ? await readPages(sdk.collection(db, 'clubs', clubId, 'profiles'), captureLegacyProfile) : [];
         const rawById = new Map(legacyRows.map(row => [row.docId, row.data]));
+        const inventory = buildInventoryBody({ clubId, period }, profiles, legacyRows, { scopeLegacy: true });
+        const plan = scopedLegacyReview(inventory, rawById, profiles, period);
         const needStamp = plan.normalize.filter(id => rawById.get(id).examPeriod !== period);
         const stamped = await writeGroups(needStamp, async (tx, ids) => {
             const updates = [];
@@ -157,9 +125,10 @@ export async function prepareExamQuarter({ db, sdk, clubId, period, current }) {
         if (!linked) return await readReady();
         const record = {
             schema: AUTOMATIC_EXAM_SCHEMA,
-            historyDigest: await historyDigest([period, [...plan.paid], plan.normalize, plan.blockedProfiles, plan.incomplete]),
-            blockedProfiles: plan.blockedProfiles,
+            historyDigest: await historyDigest([period, [...plan.paid], plan.normalize, plan.diagnostics]),
+            blockedProfiles: [],
             incomplete: plan.incomplete,
+            ...(plan.incomplete ? { legacyReview: plan.diagnostics } : {}),
         };
         const published = await sdk.runTransaction(db, async tx => {
             guard();

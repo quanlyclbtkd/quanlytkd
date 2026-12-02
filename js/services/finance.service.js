@@ -20,10 +20,10 @@
 import { InventoryService } from "./inventory.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
-import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-auto-collection-r11-20261202";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-auto-collection-r11-20261202";
+import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-legacy-scope-r12-20261202";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-legacy-scope-r12-20261202";
 
-import { AUTOMATIC_EXAM_SCHEMA, activeExamCoverage, examCollectionStatus } from "../core/examCollectionAuthority.js?v=a9r18-exam-auto-collection-r11-20261202";
+import { AUTOMATIC_EXAM_SCHEMA, activeExamCoverage, examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-exam-legacy-scope-r12-20261202";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -242,7 +242,7 @@ function _prepareExamQuarter(context, period) {
     const run = async () => {
         if (!current()) throw _examError('finance/write-context-stale', 'Phiên đã thay đổi. Vui lòng mở lại khoản thu.');
         window.showToast?.('Đang kiểm tra phiếu lệ phí thi cũ cho lần thu đầu tiên của quý…', 4500);
-        const { prepareExamQuarter } = await import('./examQuarterAutoPrepare.js?v=a9r18-exam-auto-collection-r11-20261202');
+        const { prepareExamQuarter } = await import('./examQuarterAutoPrepare.js?v=a9r18-exam-legacy-scope-r12-20261202');
         if (!current()) throw _examError('finance/write-context-stale', 'Phiên đã thay đổi. Vui lòng mở lại khoản thu.');
         return prepareExamQuarter({ db: _db(), sdk: _sdk(), clubId: context.clubId, period, current });
     };
@@ -344,6 +344,29 @@ async function _readExamWriteStatus(context, period, view) {
         return (await _serverExamAuthority(context, period)).writeStatus;
     } catch (_) { /* Server evidence is required to collect. */ }
     return EXAM_STATUS_UNVERIFIED;
+}
+
+async function _confirmExamLegacyReview(intent, review) {
+    const lines = [];
+    const sdk = _sdk();
+    for (const id of review.ids.slice(0, 3)) {
+        if (!_currentExamIntent(intent)) break;
+        let receipt;
+        try {
+            const snap = await sdk.getDocFromServer(sdk.doc(_db(), 'clubs', intent.clubId, 'transactions', id));
+            if (_verifiedSnapshot(snap) && snap.exists()) receipt = snap.data();
+        } catch (_) { /* The stored reference is still shown. */ }
+        const amount = Number(receipt?.examAmount || receipt?.amount);
+        lines.push([id, receipt?.date, Number.isSafeInteger(amount) && amount > 0 ? amount.toLocaleString('vi-VN') + ' đ' : '',
+            receipt?.studentName || receipt?.profileName].filter(Boolean).join(' · '));
+    }
+    if (!_currentExamIntent(intent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
+    const profile = _examProfile(intent.profileId);
+    const name = profile.displayName || profile.fullName || profile.name || intent.profileId;
+    const message = ['Đối chiếu phiếu cũ · ' + examPeriodLabel(intent.period), ...lines,
+        review.ids.length + review.more > lines.length ? 'Còn phiếu cần kiểm tra trong sổ thu.' : '',
+        'Đối chiếu sổ thu trước khi xác nhận ' + name + ' chưa nộp lệ phí của quý này.'].filter(Boolean).join('\n');
+    return window.confirm?.(message) === true;
 }
 
 function _examError(code = 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION', message = EXAM_READ_ONLY_MESSAGE) {
@@ -686,10 +709,9 @@ export const FinanceService = {
                 if (!_verifiedSnapshot(claim)) return unknown('exam/claim-unverified', 'Chưa xác minh được phiếu lệ phí thi từ máy chủ.');
             }
             if (claim.exists()) return { status: 'PAID', period, source: 'quarter-claim' };
-            if (coverage.blockedProfiles?.includes(profileId)) {
-                return unknown('exam/history-unresolved', 'Hồ sơ này có phiếu lệ phí cũ chưa xác định được quý thi.');
-            }
             const intent = Object.freeze({ ...intentContext, revision: coverage.revision });
+            const review = examLegacyReviewForProfile(coverage, profileId);
+            if (review) return { status: 'REVIEW_REQUIRED', period, intent, review };
             return { status: 'UNPAID', period, intent };
         } catch (error) {
             if (!stillCurrent()) return stale();
@@ -703,7 +725,14 @@ export const FinanceService = {
     async requireExamUnpaidForWrite(args = {}) {
         const d = await this.resolveExamPaymentForWrite(args);
         if (d.status === 'UNKNOWN') throw _examError(d.code, d.message);
-        return d;
+        if (d.status !== 'REVIEW_REQUIRED') return d;
+        if (!await _confirmExamLegacyReview(d.intent, d.review)) {
+            window.showToast?.('Đã dừng khoản thu để đối chiếu phiếu cũ.');
+            throw _examError('exam/review-declined', 'Đã dừng khoản thu để đối chiếu phiếu cũ.');
+        }
+        if (!_currentExamIntent(d.intent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
+        return { status: 'UNPAID', period: d.period, intent: Object.freeze({ ...d.intent,
+            examHistoryReview: { uid: d.intent.uid, digest: d.review.digest } }) };
     },
 
     stageExamReceipt(batch, ref, data, intent) {
@@ -712,7 +741,8 @@ export const FinanceService = {
         // The intent used a confirmed server snapshot. Rules recheck its revision at commit.
         if (!intent.revision || data.profileId !== intent.profileId) throw _examError();
         const fee = data.type === 'Lệ phí thi' ? data.amount : data.examAmount;
-        const payload = { ...data, examAmount: fee, examPeriod: intent.period, examWriteRevision: intent.revision };
+        const payload = { ...data, examAmount: fee, examPeriod: intent.period, examWriteRevision: intent.revision,
+            ...(intent.examHistoryReview ? { examHistoryReview: intent.examHistoryReview } : {}) };
         const ledger = buildExamQuarterLedger(intent.period, [{ ...payload, id: ref.id }], {
             profiles: { [intent.profileId]: _examProfile(intent.profileId) }, verifiedSeal: true,
         });

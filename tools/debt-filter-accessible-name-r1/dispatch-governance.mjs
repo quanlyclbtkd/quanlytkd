@@ -1,3 +1,5 @@
+import {examLegacyScope} from '../exam-legacy-scope-r12/pin.mjs';
+import {verifyExamLegacyScope} from '../exam-legacy-scope-r12/check-governance.mjs';
 import {examAutoCollection} from '../exam-auto-collection-r11/pin.mjs';
 import {verifyExamAutoCollection} from '../exam-auto-collection-r11/check-governance.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
@@ -31,7 +33,8 @@ const quarterVerifiers = new Map([[examQuarterR4.runtimeSHA256,verifyExamQuarter
     [examQuarterRecovery.runtimeSHA256,verifyExamQuarterRecovery],
     [examGuardedCollection.runtimeSHA256,verifyExamGuardedCollection],
     [examActivation.runtimeSHA256,verifyExamActivation],
-    [examAutoCollection.runtimeSHA256,verifyExamAutoCollection]]);
+    [examAutoCollection.runtimeSHA256,verifyExamAutoCollection],
+    [examLegacyScope.runtimeSHA256,verifyExamLegacyScope]]);
 if (quarterVerifiers.has(runtime)) {
     const verify = quarterVerifiers.get(runtime);
     console.log(JSON.stringify(verify(root), null, 2));

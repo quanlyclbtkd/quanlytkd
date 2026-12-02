@@ -1,3 +1,4 @@
+import { examLegacyScope } from '../exam-legacy-scope-r12/pin.mjs';
 import { examAutoCollection } from '../exam-auto-collection-r11/pin.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
@@ -21,6 +22,7 @@ const known=new Map([
   [examGuardedCollection.runtimeSHA256,examGuardedCollection.id],
   [examActivation.runtimeSHA256,examActivation.id],
   [examAutoCollection.runtimeSHA256,examAutoCollection.id],
+  [examLegacyScope.runtimeSHA256,examLegacyScope.id],
   [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
   [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
   [debtFilterPin.runtimeSHA256,debtFilterPin.id],

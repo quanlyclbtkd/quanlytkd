@@ -1,4 +1,4 @@
-import { isExamComponent, isExamPeriod, resolveExamPeriod } from './examPeriod.js?v=a9r18-exam-auto-collection-r11-20261202';
+import { isExamComponent, isExamPeriod, resolveExamPeriod } from './examPeriod.js?v=a9r18-exam-legacy-scope-r12-20261202';
 
 const fee = 'Lệ phí thi', mixed = 'Học phí + Lệ phí thi', expense = 'Chi phí kỳ thi';
 const bundleTypes = new Set([mixed, 'Thu gộp', 'Thu nhập học']);
@@ -58,10 +58,13 @@ function profileIndex(profiles) {
     }
     return claims;
 }
-function identity(row, examComponents, index) {
+function identity(row, examComponents, index, exactProfiles) {
     const values = [row, ...examComponents].flatMap(part => idFields.map(key => part[key])).filter(x => x != null && x !== '');
     if (!values.length || values.some(x => !idValue(x))) return { status: 'AMBIGUOUS_PARTICIPANT' };
     const matched = values.map(token => index.get(token));
+    if (exactProfiles?.has(row.profileId) && matched.every(set => !set || set.has(row.profileId))) {
+        return { profileDocId: row.profileId };
+    }
     const ids = new Set(matched.flatMap(set => set ? [...set] : []));
     if (!ids.size) return { status: 'ORPHAN_PROFILE' };
     if (ids.size !== 1 || matched.some(set => !set || set.size !== 1)) return { status: 'AMBIGUOUS_PARTICIPANT' };
@@ -71,10 +74,10 @@ function vnd(value) {
     const amount = typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value;
     return Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
 }
-function classify(entry, index) {
+function classify(entry, index, exactProfiles) {
     const { docId, fields: row } = entry;
     const common = { docId, type: typeof row.type === 'string' ? row.type : null };
-    const result = (status, reason) => ({ ...common, status, reason });
+
     const components = Array.isArray(row.components) ? row.components : [];
     const exams = components.filter(isExamComponent);
     const bundle = bundleTypes.has(row.type) || row.paymentKind === 'bundle';
@@ -82,7 +85,14 @@ function classify(entry, index) {
     const cancelled = row.examPaidCancelled === true;
     const isExpense = row.type === expense;
     const relevant = row.type === fee || row.type === mixed || isExpense || cancelled || exams.length > 0
-        || (topAmount != null && topAmount > 0) || Object.hasOwn(row, 'examPeriod');
+        || (topAmount != null && topAmount > 0) || Object.hasOwn(row, 'examPeriod')
+        || (exactProfiles && !!(row.examTitle || row.examEventId || row.examTargetBelt || row.examAmount));
+    const kind = isExpense ? 'EXPENSE' : 'PAYMENT';
+    const period = resolveExamPeriod(row, kind);
+    const owner = isExpense ? {} : identity(row, exams, index, exactProfiles);
+    const detail = { ...common, kind, ...(owner.profileDocId ? owner : {}), period: period.periodKey,
+        source: period.status === 'RESOLVED' ? period.source : null };
+    const result = (status, reason) => ({ ...(exactProfiles ? detail : common), status, reason });
     if ((bundle || relevant) && Object.hasOwn(row, 'components')
         && (!Array.isArray(row.components) || components.some(c => c === null))) {
         return result('UNSUPPORTED_FORMAT', 'MALFORMED_COMPONENTS');
@@ -102,21 +112,18 @@ function classify(entry, index) {
         || (Object.hasOwn(row, 'examAmount') && topAmount == null))) {
         return result('UNSUPPORTED_FORMAT', 'INCONSISTENT_EXAM_AMOUNT');
     }
-    const kind = isExpense ? 'EXPENSE' : 'PAYMENT';
-    const period = resolveExamPeriod(row, kind);
-    const owner = isExpense ? {} : identity(row, exams, index);
-    const detail = { ...common, kind, ...(owner.profileDocId ? owner : {}), period: period.periodKey,
-        source: period.status === 'RESOLVED' ? period.source : null };
     if (cancelled) return { ...detail, status: 'CANCELLED', reason: owner.status ?? period.reason, examAmount: 0 };
-    if (owner.status) return { ...detail, status: owner.status, reason: owner.status };
+    if (owner.status) return { ...detail, status: owner.status, reason: owner.status,
+        ...(exactProfiles ? { examAmount } : {}) };
     if (period.status !== 'RESOLVED') return { ...detail, status: 'AMBIGUOUS_PERIOD', reason: period.reason };
     return { ...detail, status: 'RESOLVED', examAmount };
 }
-export function buildInventoryBody(scope, profiles, transactions) {
+export function buildInventoryBody(scope, profiles, transactions, { scopeLegacy = false } = {}) {
     const stock = profileIndex(profiles);
     const sorted = transactions.slice().sort((a, b) => a.docId < b.docId ? -1 : a.docId > b.docId ? 1 : 0);
     if (new Set(sorted.map(row => row.docId)).size !== sorted.length) throw new Error('Duplicate physical transaction ID');
-    const rows = sorted.map(row => classify(row, stock));
+    const exactProfiles = scopeLegacy ? new Set(profiles.map(({ docId }) => docId)) : null;
+    const rows = sorted.map(row => classify(row, stock, exactProfiles));
     const groups = new Map();
     for (const row of rows) {
         if (row.status !== 'RESOLVED' || row.kind !== 'PAYMENT') continue;

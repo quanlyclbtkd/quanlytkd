@@ -446,11 +446,32 @@ service cloud.firestore {
       function examFeatureEnabled() {
         return get(/databases/$(database)/documents/clubs/$(clubId)).data.get('examEnabled', true) != false;
       }
-      function canCollectExam(period, revision, profile) {
-        return activeExamQuarter(period, revision)
+      function acceptsLegacyReview(coverage, profile, confirmation) {
+        let review = coverage.get('legacyReview', {});
+        let needsReview = profile in coverage.blockedProfiles || review.get('unassignedCount', 0) > 0
+          || review.get('byProfile', {}).get(profile, []).size() > 0;
+        return (!needsReview && confirmation == null)
+          || (needsReview && confirmation is map && confirmation.keys().hasOnly(['uid', 'digest'])
+            && confirmation.get('uid', '') == request.auth.uid
+            && confirmation.get('digest', '') == coverage.historyDigest);
+      }
+      function validLegacyReview(record) {
+        let review = record.get('legacyReview', {});
+        return review is map && review.keys().hasOnly(['unassigned', 'unassignedCount', 'byProfile', 'orphanCount'])
+          && review.get('unassigned', []) is list && review.get('unassigned', []).size() <= 6
+          && review.get('unassignedCount', 0) is int
+          && review.get('unassignedCount', 0) >= review.get('unassigned', []).size()
+          && review.get('orphanCount', 0) is int && review.get('orphanCount', 0) >= 0
+          && review.get('byProfile', {}) is map;
+      }
+      function canCollectExam(data) {
+        let period = data.get('examPeriod', '');
+        let revision = data.get('examWriteRevision', '');
+        let confirmation = data.get('examHistoryReview', null);
+        return (confirmation == null && activeExamQuarter(period, revision))
           || (revision == 'automatic-quarter-v1' && examFeatureEnabled() && exists(automaticQuarter(period))
             && get(automaticQuarter(period)).data.schema == revision
-            && !(profile in get(automaticQuarter(period)).data.blockedProfiles));
+            && acceptsLegacyReview(get(automaticQuarter(period)).data, data.profileId, confirmation));
       }
       function validExamKey(key) {
         return key is string && key != '.' && key != '..' && key.matches('^[^/]+$');
@@ -467,7 +488,7 @@ service cloud.firestore {
           || !(data.get('examTitle', '') in ['', null])
           || !(data.get('examTargetBelt', '') in ['', null])
           || data.get('examPaidCancelled', false) == true
-          || data.keys().hasAny(['examWriteRevision', 'examEventId']);
+          || data.keys().hasAny(['examWriteRevision', 'examEventId', 'examHistoryReview']);
       }
       function ordinaryFinance(data) {
         return !examPaymentFields(data)
@@ -487,7 +508,7 @@ service cloud.firestore {
       function createGuardedExam(data, transactionId) {
         let obligation = examClaim(data.get('examPeriod', ''), data.get('profileId', ''));
         return isClubAdmin(clubId) && validGuardedExam(data)
-          && canCollectExam(data.examPeriod, data.get('examWriteRevision', ''), data.profileId)
+          && canCollectExam(data)
           && exists(/databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileId))
           && !exists(obligation) && getAfter(obligation).data.origin == 'payment'
           && getAfter(obligation).data.receiptId == transactionId
@@ -497,7 +518,7 @@ service cloud.firestore {
         let receipt = examReceipt(claim.receiptId);
         let after = getAfter(receipt).data;
         return claim.origin == 'payment' && isClubAdmin(clubId)
-          && canCollectExam(period, after.get('examWriteRevision', ''), profile)
+          && canCollectExam(after)
           && !exists(receipt) && validGuardedExam(after)
           && after.examPeriod == period && after.profileId == profile && after.examAmount == claim.amount;
       }
@@ -551,10 +572,11 @@ service cloud.firestore {
       match /examObligations/{period} {
         allow get: if isAdminOrViewer(clubId) || isSuperAdmin();
         allow create: if validExamPeriod(period) && isClubAdmin(clubId) && examFeatureEnabled()
-          && request.resource.data.keys().hasOnly(['schema', 'historyDigest', 'blockedProfiles', 'incomplete'])
+          && request.resource.data.keys().hasOnly(['schema', 'historyDigest', 'blockedProfiles', 'incomplete', 'legacyReview'])
           && request.resource.data.schema == 'automatic-quarter-v1'
           && request.resource.data.historyDigest.matches('^[a-f0-9]{64}$')
-          && request.resource.data.blockedProfiles is list && request.resource.data.incomplete is bool;
+          && request.resource.data.blockedProfiles is list && request.resource.data.incomplete is bool
+          && validLegacyReview(request.resource.data);
         allow update, delete: if false;
       }
 
@@ -571,7 +593,8 @@ service cloud.firestore {
           || (isClubAdmin(clubId) && examFeatureEnabled() && canNormalizeLegacyExam(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['examPeriod'])
             && validExamPeriod(request.resource.data.get('examPeriod', ''))
-            && resource.data.get('examPeriod', null) in [null, '', request.resource.data.examPeriod]
+            && (!validExamPeriod(resource.data.get('examPeriod', null))
+              || resource.data.examPeriod == request.resource.data.examPeriod)
             && !exists(automaticQuarter(request.resource.data.examPeriod)));
       }
 
