@@ -48,10 +48,12 @@ const evidencePrimitive=svc.slice(svc.indexOf('async function _readServerComplet
 ok('EVIDENCE_IGNORES_UI_BRANCH_FILTER',!svc.match(/getCompleteMonthEvidence[\s\S]{0,9000}(filterBranch|branchFilter)/));
 ok('LEGACY_GLOBAL_RECONCILE_NORMAL_CALLERS_ZERO',!tb.includes('reconcileStudentTuitionAfterDeletedTransaction')&&!fm.includes('reconcileStudentTuitionAfterDeletedTransaction'));
 ok('MULTIITEM_USES_TUITION_EVIDENCE_OWNER',app.includes("resolveTuitionSettlementForWrite({profile:latestProfile"));
-ok('MULTIITEM_USES_EXAM_EVIDENCE_OWNER',app.includes("resolveExamPaymentForWrite({profile,studentName:name"));
+ok('MULTIITEM_USES_EXAM_EVIDENCE_OWNER',app.includes("resolveExamPaymentForWrite({profile,studentName:name")
+  || app.includes('window.FinanceService.requireExamUnpaidForWrite({') && app.includes('stageExamReceipt(_batch, _bundleDocRef'));
 ok('COMBO_USES_SHARED_TUITION_EVIDENCE',fm.includes('requireTuitionUnpaidForWrite') && fm.includes('finance.processCombo'));
 ok('FORM_USES_SHARED_TUITION_EVIDENCE',fm.includes('requireTuitionUnpaidForWrite') && fm.includes('finance.transactionForm'));
-ok('QUICK_EXAM_USES_SHARED_EXAM_EVIDENCE',fm.includes('requireExamUnpaidForWrite') && fm.includes('finance.quickCollectExam'));
+const quickExam=fm.slice(fm.indexOf('window.quickCollectExam ='),fm.indexOf('/** Ghi hai khoản học phí'));
+ok('QUICK_EXAM_USES_SHARED_EXAM_EVIDENCE',quickExam.includes('FinanceService.requireExamUnpaidForWrite') && quickExam.includes('FinanceService.addTransaction'));
 // Tuition boundary dynamic
 window.__store.profiles={'Nguyen A':{profileId:'p1',tuitionFee:100000,paidUntil:'2026-05',paidMonths:['2026-05']}};window.studentProfileStore={getAllProfilesCompat:()=>window.__store.profiles,mergeProfile:(n,d)=>{window.__store.profiles[n]={...window.__store.profiles[n],...d}}};
 window.TransactionDeleteIntegrity={analyzeTransactionDeleteImpact(tx){return{valid:true,failClosed:false,hasTuition:true,hasInventory:false,requiresInventoryRollback:false,isMixedBundle:false,isPureTuition:true,requiresProfileReconcile:true,studentName:tx.description,requiresExamRefresh:false,safeToHardDelete:true,tuitionMonths:tx.packageMonths||[]}}};

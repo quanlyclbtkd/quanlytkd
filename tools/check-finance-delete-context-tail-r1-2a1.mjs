@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { examQuarterR4 } from './exam-quarter-r4/pin.mjs';
 import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
+import { examGuardedCollection } from './exam-collection-r9/pin.mjs';
+import { restoreR8Runtime } from './exam-collection-r9/scope.mjs';
+import { runtimeHash } from './v11r2/cutover.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -38,8 +41,10 @@ const r4Rules = usesQuarterReadOnlyContract(root);
 const rulesBeforeQuarterSeal = r4Rules
     ? crypto.createHash('sha256').update(restoreR3Runtime(root).restored['firestore.rules']).digest('hex')
     : sha('firestore.rules');
+const readOnlyRulesHash = runtimeHash(root) === examGuardedCollection.runtimeSHA256
+    ? crypto.createHash('sha256').update(restoreR8Runtime(root)['firestore.rules']).digest('hex') : sha('firestore.rules');
 ok('P13 Rules reconstruct protected R1.2A hash', rulesBeforeQuarterSeal === protectedRulesSHA
-    && (!r4Rules || sha('firestore.rules') === examQuarterR4.rulesSHA256));
+    && (!r4Rules || readOnlyRulesHash === examQuarterR4.rulesSHA256));
 ok('P14 Indexes unchanged from protected R1.2A hash',sha('firestore.indexes.json')==='72ac0a7baf139b2ad52934be5efaf62c81dab8345be3d91ddf35700c949914f2');
 ok('P15 new phase gate is included in default check',String(pkg.scripts?.check||'').includes('check:finance-delete-context-tail-r1-2a1'));
 ok('P16 new phase gate is included in check:all',String(pkg.scripts?.['check:all']||'').includes('check:finance-delete-context-tail-r1-2a1'));

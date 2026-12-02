@@ -36,7 +36,7 @@ export function reversePinnedRuntime(root, pin, deltaFile, deltaSHA, overrides =
             cursor = offset+length;
         }
         const bytes = Buffer.concat([...parts,live.subarray(cursor)]);
-        assert.equal(sha(bytes),parent.canonicalRuntimeFiles[file],file);
+        assert.equal(sha(bytes),file==='firestore.rules'?pin.rulesSHA256:parent.canonicalRuntimeFiles[file],file);
         restored[file] = bytes.toString('utf8');
     }
     assert.equal(runtimeHash(root,restored),pin.runtimeSHA256);

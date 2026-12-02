@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mobileProfileFix } from './exam-mobile-profile-fix/pin.mjs';
 import { examReadFix } from './exam-quarter-evidence-fix/pin.mjs';
 import {examQuarterRecovery} from './exam-quarter-recovery-r8/pin.mjs';
+import {examGuardedCollection} from './exam-collection-r9/pin.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -85,7 +86,7 @@ check(iconOnly.length===0,'31. All static icon-only close/add buttons have an ac
 
 const coachDomPredicate='body:has(#btn_dashboard[style*="display: none"]):has(#btn_tx[style*="display: none"]):has(#btn_active[style*="display: none"]):has(#tab_attendance.active)';
 const viewerBlock=extractBetween(app,"if(window.userRole === 'viewer') {",'profRef = collection');
-const hasFocusFix = [mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256].includes(runtimeHash(root));
+const hasFocusFix = [mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256].includes(runtimeHash(root));
 const menuMarkup = extractBetween(html,'<div id="mobileMenuSheet"','id="expiryModal"');
 const moreScript = hasFocusFix ? extractBetween(menuMarkup,'<script>','</script>')
     : extractBetween(html,'<script>window.openMobileMenu','</script>');

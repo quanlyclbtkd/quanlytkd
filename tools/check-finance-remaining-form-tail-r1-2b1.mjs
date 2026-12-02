@@ -4,7 +4,9 @@ const r=spawnSync(process.execPath,['tools/r1_2b1/remaining-form-tail-behavior.m
 const fin=fs.readFileSync(path.join(ROOT,'js/modules/finance.js'),'utf8'),svc=fs.readFileSync(path.join(ROOT,'js/services/finance.service.js'),'utf8'),students=fs.readFileSync(path.join(ROOT,'js/modules/students.js'),'utf8');
 const qStart=fin.indexOf('window.quickCollectExam');const qEnd=fin.indexOf('/** Ghi hai khoản học phí',qStart);const q=fin.slice(qStart,qEnd);
 check('QuickExam final context check precedes addTransaction with no await',/if\s*\(\s*!_finCtxCurrent\(ctx\)\s*\)\s*return false;\s*await FinanceService\.addTransaction/.test(q));
-check('QuickExam addTransaction service implementation not context-rewritten',/async addTransaction\(data\)/.test(svc)&&!/async addTransaction\(data,\s*\{\s*expectedContext/.test(svc));
+check('QuickExam uses the existing FinanceService owner', /async addTransaction\(data\)/.test(svc)
+    || svc.includes('async addTransaction(data, { examIntent, expectedContext }') && q.includes('examIntent: examDecision.intent, expectedContext: ctx')
+        && svc.includes('if (hasExamPayment(data)) {') && svc.includes('await this.commitAtomicWritePlan({ transactions:'));
 console.log('INFO finance.js bytes (no correctness ceiling):', Buffer.byteLength(fin));
 check('Admission business source untouched by R1.2B1 marker',!students.includes('R1.2B1'));
 check('No new R1.2B1 writer V2',!/(?:ExamTransactionWriter|FinanceWriterV3|addTransactionV2)/.test(fin+svc));

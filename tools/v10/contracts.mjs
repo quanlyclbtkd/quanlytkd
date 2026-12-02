@@ -114,7 +114,7 @@ export async function examContract(change=x=>x,{quarterHold=false}={}){
       assert.deepEqual(await Promise.all([collect(),collect()]),[false,false]);
       assert.deepEqual(prompts,[],'Quarter hold precedes prompt');
       assert.deepEqual(writes,[],'Quarter hold prevents initiating primary writes');
-      assert(notices.some(message=>message.includes('tạm khóa')));
+      assert(notices.includes(service.examWriteHoldMessage()));
       return true;
     }
     assert.equal(positive.status,'VERIFIED_UNPAID');

@@ -351,6 +351,26 @@ async function paymentCase(auth,[kind,components,amount],baseline) {
         receiptRows:h.eventsOf('receipt-invoked')[0].rows,events:h.events};
 }
 
+function compareGuardedPayment(row, guarded) {
+    if (!guarded || !row.components.includes('exam')) return comparisonPlan(row);
+    const event = row.events.find(entry=>entry.kind==='primary-plan-ready');
+    const receipt = event.plan.find(op=>op.path.includes('/transactions/'));
+    const claimPath = 'clubs/A/examObligations/2026-Q4/participants/'+A;
+    const claims = event.plan.filter(op=>op.path.includes('/examObligations/'));
+    assert.deepEqual(claims,[{kind:'set',path:claimPath,data:{receiptId:receipt.path.split('/').at(-1),amount:80000,origin:'payment'},settings:null}]);
+    assert.deepEqual(row.appliedDocs.find(([name])=>name===claimPath)?.[1],claims[0].data);
+    const withoutClaimFields = data => {
+        const { examPeriod, examWriteRevision, ...fields } = data;
+        assert.equal(examPeriod,'2026-Q4');
+        assert.equal(examWriteRevision,'fixture-r9');
+        return fields;
+    };
+    const plan = event.plan.filter(op=>op.path!==claimPath).map(op=>op===receipt ? {...op,data:withoutClaimFields(op.data)} : op);
+    const appliedDocs = row.appliedDocs.filter(([name])=>name!==claimPath)
+        .map(([name,data])=>[name,name===receipt.path ? withoutClaimFields(data) : data]);
+    return comparisonPlan({...row,appliedDocs,events:row.events.map(entry=>entry===event?{...entry,plan}:entry)});
+}
+
 const args=Object.fromEntries(process.argv.slice(2).reduce((pairs,value,i,items)=>{
     if(i%2===0) pairs.push([value,items[i+1]]);
     return pairs;
@@ -397,7 +417,7 @@ if(mode==='BASELINE_PLAN_REFERENCE'||mode==='CANDIDATE_GREEN'&&!selected) {
 }
 if(reference) {
     proof.referenceComparison=compareFinancialReference(reference,
-        proof.payments.map(row=>comparisonPlan(row)),quickPayReference(proof.matrix));
+        proof.payments.map(row=>compareGuardedPayment(row,!!auth.FinanceService.stageExamReceipt)),quickPayReference(proof.matrix));
     const {events,auditFlags}=proof.matrix.find(row=>row.id==='MI_SINGLE_CONTROL');
     proof.auditPolicyControls=runAuditPolicyControls(events,auditFlags,root);
 }

@@ -426,24 +426,113 @@ service cloud.firestore {
         allow delete: if isSuperAdmin() || isClubAdmin(clubId);
       }
 
-      // The new club field is outside clubAdminRootUpdateFieldsOnly.
-      function examQuarterFencePhase() {
+      // Only the existing SuperAdmin authority can publish a quarter review.
+      function examAuthority() {
         let club = /databases/$(database)/documents/clubs/$(clubId);
-        return exists(club) ? get(club).data.get('examQuarterSealV1', {}).get('phase', '') : '';
+        return exists(club) ? get(club).data.get('examQuarterSealV1', {}) : {};
+      }
+      function examQuarterFencePhase() {
+        return examAuthority().get('phase', '');
+      }
+      function validExamPeriod(period) {
+        return period is string && period.matches('^[0-9]{4}-Q[1-4]$') && !period.matches('^0000-.*$');
+      }
+      function activeExamQuarter(period, revision) {
+        let club = get(/databases/$(database)/documents/clubs/$(clubId)).data;
+        let authority = club.get('examQuarterSealV1', {});
+        let coverage = authority.get('periods', {}).get(period, {});
+        return club.get('examEnabled', true) != false && validExamPeriod(period) && authority.get('phase', '') == 'active'
+          && authority.get('schema', '') == 'guarded-receipt-v1'
+          && revision is string && revision != '' && authority.get('revision', '') == revision
+          && coverage.get('unresolved', -1) == 0
+          && coverage.get('historyDigest', '').matches('^[a-f0-9]{64}$');
+      }
+      function validExamKey(key) {
+        return key is string && key != '.' && key != '..' && key.matches('^[^/]+$');
+      }
+      function examClaim(period, profile) {
+        return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/participants/$(profile);
+      }
+      function examReceipt(id) {
+        return /databases/$(database)/documents/clubs/$(clubId)/transactions/$(id);
+      }
+      function examPaymentFields(data) {
+        return data.get('type', '') in ['Lệ phí thi', 'Học phí + Lệ phí thi']
+          || !(data.get('examAmount', 0) in [0, '0', '', null])
+          || !(data.get('examTitle', '') in ['', null])
+          || !(data.get('examTargetBelt', '') in ['', null])
+          || data.get('examPaidCancelled', false) == true
+          || data.keys().hasAny(['examWriteRevision', 'examEventId']);
+      }
+      function ordinaryFinance(data) {
+        return !examPaymentFields(data)
+          && (!data.keys().hasAny(['examPeriod']) || data.get('type', '') == 'Chi phí kỳ thi');
+      }
+      function validExamAmount(amount) {
+        return amount is int && amount > 0 && amount <= 9007199254740991;
+      }
+      function validGuardedExam(data) {
+        let type = data.get('type', '');
+        return type is string && !(type in ['', 'Chi phí', 'Chi phí kỳ thi'])
+          && validExamKey(data.get('profileId', '')) && validExamPeriod(data.get('examPeriod', ''))
+          && validExamAmount(data.get('examAmount', 0)) && validExamAmount(data.get('amount', 0))
+          && data.examAmount <= data.amount && (data.type != 'Lệ phí thi' || data.examAmount == data.amount)
+          && data.get('examPaidCancelled', false) == false && !data.keys().hasAny(['examEventId']);
+      }
+      function createGuardedExam(data, transactionId) {
+        let obligation = examClaim(data.get('examPeriod', ''), data.get('profileId', ''));
+        return isClubAdmin(clubId) && validGuardedExam(data)
+          && activeExamQuarter(data.examPeriod, data.get('examWriteRevision', ''))
+          && exists(/databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileId))
+          && !exists(obligation) && getAfter(obligation).data.receiptId == transactionId
+          && getAfter(obligation).data.amount == data.examAmount;
+      }
+      function newExamClaim(claim, period, profile) {
+        let receipt = examReceipt(claim.receiptId);
+        let after = getAfter(receipt).data;
+        return claim.origin == 'payment' && isClubAdmin(clubId)
+          && activeExamQuarter(period, after.get('examWriteRevision', ''))
+          && !exists(receipt) && validGuardedExam(after)
+          && after.examPeriod == period && after.profileId == profile && after.examAmount == claim.amount;
+      }
+      function historicalExamClaim(claim, period) {
+        let receipt = examReceipt(claim.receiptId);
+        let data = get(receipt).data;
+        return claim.origin == 'history' && isSuperAdmin() && examQuarterFencePhase() == 'normalizing'
+          && data.get('examPeriod', '') == period && data.get('type', '') != 'Chi phí kỳ thi'
+          && data.get('examPaidCancelled', false) == false;
       }
 
       // Dữ liệu tài chính / kho / báo cáo — Coach không có quyền đọc.
       match /transactions/{transactionId} {
         allow get, list: if isSuperAdmin() || isAdminOrViewer(clubId);
-        allow create, delete: if (isSuperAdmin() || isClubAdmin(clubId))
+        allow create: if ((isSuperAdmin() || isClubAdmin(clubId))
+            && !(examQuarterFencePhase() in ['normalizing', 'sealed-read-only'])
+            && ordinaryFinance(request.resource.data) && !request.resource.data.keys().hasAny(['examPeriod']))
+          || (validGuardedExam(request.resource.data) && createGuardedExam(request.resource.data, transactionId));
+        allow delete: if (isSuperAdmin() || isClubAdmin(clubId)) && ordinaryFinance(resource.data)
           && !(examQuarterFencePhase() in ['normalizing', 'sealed-read-only']);
         allow update: if (isSuperAdmin() || isClubAdmin(clubId))
           && !(examQuarterFencePhase() in ['normalizing', 'sealed-read-only'])
+          && ordinaryFinance(resource.data) && ordinaryFinance(request.resource.data)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['examPeriod'])
           || (isSuperAdmin() && examQuarterFencePhase() == 'normalizing'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['examPeriod'])
             && (!request.resource.data.keys().hasAny(['examPeriod'])
               || (request.resource.data.examPeriod is string
                 && request.resource.data.examPeriod.matches('^[0-9]{4}-Q[1-4]$'))));
+      }
+
+      match /examObligations/{period}/participants/{profileId} {
+        allow get: if isClubAdmin(clubId) || isSuperAdmin();
+        allow list: if isSuperAdmin();
+        allow create: if validExamPeriod(period) && validExamKey(profileId)
+          && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin'])
+          && validExamKey(request.resource.data.get('receiptId', '')) && validExamAmount(request.resource.data.get('amount', 0))
+          && (request.resource.data.get('origin', '') == 'payment'
+            ? newExamClaim(request.resource.data, period, profileId)
+            : historicalExamClaim(request.resource.data, period));
+        allow update, delete: if false;
       }
 
       match /inventory/{inventoryId} {

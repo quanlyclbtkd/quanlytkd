@@ -100,7 +100,11 @@ export function openFixture(auth,id,options={}) {
         _activeTxProjectionEpoch:originalGeneration,transactionCoverage:{clubId:initialClub,month:MONTH,ready:true,
             complete:!options.reads,pageServerComplete:!options.reads,readMode:mode,pageEvidence:{epoch:originalGeneration}}};
     window.allProfiles=profiles; window.allTransactions=[];
-    if (FinanceService.examWriteHoldMessage) {
+    if (FinanceService.stageExamReceipt) {
+        window.__store.clubData = { examQuarterSealV1: { phase:'active', schema:'guarded-receipt-v1', revision:'fixture-r9',
+            periods:{ '2026-Q4':{ unresolved:0, historyDigest:'a'.repeat(64) } } } };
+        window.FinanceService = FinanceService;
+    } else if (FinanceService.examWriteHoldMessage) {
         // The reference fixture exercises the existing component plans with a synthetic SDK.
         // Real quarter admission is covered by a separate fail-closed Emulator fixture.
         const { examWriteHoldMessage, ...planService } = FinanceService;
@@ -152,6 +156,10 @@ export function openFixture(auth,id,options={}) {
         where:(field,op,value)=>({field,op,value}),
         limit:value=>({limit:value}),
         getDoc:deniedApi('getDoc'),
+        getDocFromServer(ref) {
+            assert.match(ref.path,/^clubs\/A\/examObligations\/2026-Q4\/participants\//u);
+            return sdkBase.getDoc(ref);
+        },
         setDoc:deniedApi('setDoc'), updateDoc:deniedApi('updateDoc'), deleteDoc:deniedApi('deleteDoc'),
         onSnapshot:deniedApi('onSnapshot'),
         async getDocs(query) {

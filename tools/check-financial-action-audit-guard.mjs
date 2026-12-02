@@ -49,7 +49,7 @@ const r4 = usesQuarterReadOnlyContract();
 const auditOwner = r4 ? restoreR3Runtime(process.cwd()).restored['app.js'] : app;
 if (r4) {
   const owner = app.slice(app.indexOf('window.cancelExamPayment = async'), app.indexOf('// ─── Phase 4K-4H: Debug helpers'));
-  must(owner.includes('examWriteHoldMessage') && owner.includes('return false') &&
+  must(/exam(?:WriteHold|Cancellation)Message/.test(owner) && owner.includes('return false') &&
     !/(guardFinancialWriteIntent|recordFinancialActionAudit|\.cancelExamPayment\(|deleteDoc\()/.test(owner),
     'R4 Exam cancel holds before audit and writes');
 }

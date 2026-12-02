@@ -7958,7 +7958,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                 : 'Chưa tải đủ chứng từ quý. Chỉ hiện số liệu đã xác minh.';
         }
         setText('examQuarterEvidenceStatus', message);
-        setText('examQuarterWriteStatus', window.FinanceService?.examWriteHoldMessage?.() || 'Tạm khóa thu và hủy lệ phí thi.');
+        setText('examQuarterWriteStatus', view?.canCollect ? '' : window.FinanceService?.examWriteHoldMessage?.());
         setText('exam_registered_count_tab', showCount ? ledger.count + ' người' : 'Chưa đủ dữ liệu');
         setText('sum_exam_tab', showRevenue ? money(ledger.revenue) : '—');
         setText('sum_exam_expense_tab', showExpense ? money(ledger.expenseTotal) : '—');
@@ -8047,10 +8047,10 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             if (isAdmin) {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'btn-sm bg-slate-100 text-slate-500';
+                button.className = 'btn-sm bg-blue-50 text-blue-700';
                 button.textContent = payment ? 'Hủy' : '💰 Thu phí';
-                button.disabled = true;
-                button.title = 'Chờ kích hoạt thu và hủy lệ phí theo quý';
+                button.disabled = !!payment || !view?.canCollect;
+                button.addEventListener('click', () => window.quickCollectExam(id, profile.branch));
                 action.append(button);
             }
             output.append(row);
@@ -8073,8 +8073,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
     // ─── Phase 4K-4H: cancelExamPayment ─────────────────────────────────────
     window.cancelExamPayment = async function(txId, studentName) {
-        if (window.userRole === 'admin') window.showToast(window.FinanceService?.examWriteHoldMessage?.()
-            || 'Đang tạm khóa hủy lệ phí thi theo quý.');
+        if (window.userRole === 'admin') window.showToast(window.FinanceService?.examCancellationMessage?.());
         return false;
     };
 
@@ -9725,10 +9724,6 @@ window.processMultiItem = async (action) => {
     const tuition = Number(document.getElementById('mi_tuition_actual').value) || 0;
     const _miRejectInvalidAmount = value => window.exportReceipt(name,value,'Khoản thu',getLocalToday(),tuitionMonth,branch,'','PHIẾU BÁO HỌC PHÍ');
     const hasExam = document.getElementById('mi_exam_toggle').checked;
-    if (action === 'pay' && hasExam && window.FinanceService?.examWriteHoldMessage) {
-        window.showToast?.(window.FinanceService.examWriteHoldMessage());
-        return;
-    }
     const examTitle = hasExam ? (document.getElementById('mi_exam_title').value.trim() || 'Lệ phí thi') : '';
     const examAmountInput = document.getElementById('mi_exam_actual');
     const examFee = hasExam ? (Number(examAmountInput.value) || 0) : 0;
@@ -9836,7 +9831,7 @@ window.processMultiItem = async (action) => {
     let _miExpectedContext = null;
     let _miContextCurrent = () => action !== 'pay';
     let _miAuditIntent = null;
-    let _miOwnsAtomicLock = false;
+    let _miOwnsAtomicLock = false, _miExamIntent;
     const _miAuditPayload = {
         studentName: name,
         branch: branch,
@@ -9878,6 +9873,13 @@ window.processMultiItem = async (action) => {
             const today = getLocalToday();
             const _runMultiItemPrimary = async () => {
                 if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
+                if (hasExam) {
+                    const decision = await window.FinanceService.requireExamUnpaidForWrite({
+                        studentName: name, examTitle, amount: examFee, expectedContext: _miExpectedContext,
+                    });
+                    if (decision.status === 'PAID') return { examAlreadyPaid: true };
+                    _miExamIntent = decision.intent;
+                }
                 const _miProfileAtEntry=((window.__store&&window.__store.profiles)||window.allProfiles||allProfiles||{})[name]||profile;
                 if(!_miSameBranch(branch,_miProfileAtEntry.branch||branch)){const e=new Error('Cơ sở của võ sinh vừa thay đổi. Vui lòng xác nhận lại khoản thu.');e.code='multiitem/stale-profile-branch';throw e;}
                 if(hasTuition){
@@ -9894,7 +9896,6 @@ window.processMultiItem = async (action) => {
                     profile=tuitionDecision.profile||latestProfile;if(!_miSameBranch(branch,profile.branch||branch)){const e=new Error('Cơ sở của võ sinh vừa thay đổi. Vui lòng xác nhận lại khoản thu.');e.code='multiitem/stale-profile-branch';throw e;}packageMonths=latestMonths;lastMonth=packageMonths.length?packageMonths[packageMonths.length-1]:refMonth;_previousPaidUntil=normalizeYYYYMM(profile.paidUntil||'');_candidatePaidUntil=packageMonths.length?normalizeYYYYMM(lastMonth):'';
                     _resultPaidUntil=canonical.reconcilePaidUntilFromMonthEvidence(profile,(Array.isArray(profile.paidMonths)?profile.paidMonths:[]).concat(packageMonths),{allowRegression:false})||_previousPaidUntil;Object.assign(_miAuditPayload,{packageMonths:packageMonths.slice(),paidUntil:_resultPaidUntil,previousPaidUntil:_previousPaidUntil,candidatePaidUntil:_candidatePaidUntil,resultPaidUntil:_resultPaidUntil});
                 }
-                if(hasExam&&examFee>0){if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}const examOwner=window.FinanceService;if(!examOwner?.resolveExamPaymentForWrite)throw new Error('Exam write-evidence owner chưa sẵn sàng.');const examDecision=await examOwner.resolveExamPaymentForWrite({profile,studentName:name,month:refMonth,reason:'processMultiItem.exam'});if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}if(examDecision?.status==='PAID'){const e=new Error('Lệ phí thi kỳ này đã được ghi nhận. Vui lòng bỏ khoản Lệ phí thi khỏi giao dịch.');e.code='exam/already-paid';throw e;}if(examDecision?.status!=='VERIFIED_UNPAID'){const e=new Error('Chưa xác minh đủ dữ liệu giao dịch. Khoản thu chưa được thực hiện. Vui lòng thử lại khi kết nối ổn định.');e.code=examDecision?.code||'EXAM_EVIDENCE_UNVERIFIED';throw e;}}
 
             // H8R2 C3 — PREPARE → VALIDATE → ONE ATOMIC COMMIT.
             // This remains inside the existing multi-item owner and reuses the
@@ -9985,7 +9986,7 @@ window.processMultiItem = async (action) => {
 
             // Count canonical writes BEFORE committing. A logical financial action
             // must never be split into independent batches.
-            let _opCount = 1; // bundle transaction
+            let _opCount = _miExamIntent ? 2 : 1;
             if(hasTuition && packageMonths.length > 0) _opCount += 1;
             if(_preparedInventory) {
                 _opCount += 1; // inventory item
@@ -10028,8 +10029,12 @@ window.processMultiItem = async (action) => {
                 _batch.update(doc(db, 'clubs', _miClubId, 'inventory', id), _inventoryDebtPaidPatch);
             });
             if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
-            _batch.set(_bundleDocRef, _canonicalTxPayload(_bundleTx, 'payment-bundle-atomic'));
-            await _batch.commit();
+            const _payment = _canonicalTxPayload(_bundleTx, 'payment-bundle-atomic');
+            if (_miExamIntent) Object.assign(_bundleTx, window.FinanceService.stageExamReceipt(_batch, _bundleDocRef, _payment, _miExamIntent));
+            else _batch.set(_bundleDocRef, _payment);
+            try { await _batch.commit(); }
+            catch (error) { throw _miExamIntent ? await window.FinanceService.examCommitError(error, _miExamIntent) : error; }
+            if (_miExamIntent) window.FinanceService.refreshExamAfterCollection(_miExamIntent);
             const _postCommitContextCurrent=_miContextCurrent();
             if(_postCommitContextCurrent){
                 if (_preparedInventory && _preparedInventory.runtimeItem) window.mergeInventoryIntoRuntimeStore?.(_preparedInventory.runtimeItem, 'processMultiItem-atomic-inventory');
@@ -10043,6 +10048,7 @@ window.processMultiItem = async (action) => {
             let _primaryResult;
             if(hasTuition){const laneOwner=window.TuitionCommandBoundary;if(!laneOwner?.runInProfileTuitionMutationLane)throw new Error('[F1D1] Tuition profile lane chưa sẵn sàng.');_primaryResult=await laneOwner.runInProfileTuitionMutationLane({studentName:name,profileId:profile.profileId||profile.id||profile.memberId||name,reason:'processMultiItem.tuition'},_runMultiItemPrimary);}
             else _primaryResult=await _runMultiItemPrimary();
+            if(_primaryResult?.examAlreadyPaid){window.showToast?.('Võ sinh đã nộp lệ phí thi quý này.');return;}
             if(_primaryResult?.alreadySettled){window.showToast?.('ℹ️ Khoản học phí này đã được thu. Không tạo giao dịch trùng.');return;}
             if(_primaryResult?.primaryCommitted&&_primaryResult.postCommitContextCurrent===false){window.showToast?.('✅ Khoản thu đã được ghi tại CLB trước. Phiên hiện tại đã thay đổi; không thu lại khoản tiền này.');return;}
             window.showToast('✅ Đã ghi sổ thành công!');

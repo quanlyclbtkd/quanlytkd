@@ -9,7 +9,7 @@ let pass=0, fail=0;
 const check=(n,ok,d='')=>{console.log(`${ok?'PASS':'FAIL'} ${n}${d?` :: ${d}`:''}`);ok?pass++:fail++;};
 const { identity, currentManifest } = resolveCheckerAuthority(ROOT);
 const sourceManifest = currentManifest ?? JSON.parse(fs.readFileSync(path.join(ROOT,'tools/v11r2/manifests/V11R6_A9R18_QR_MULTIITEM_MONTH_AUTHORITY_R1_2D1.json'),'utf8'));
-const isQuarterReadScope = identity.examWriteContract === 'quarter-read-only-v1';
+const isQuarterReadScope = ['quarter-read-only-v1','quarter-guarded-receipt-v1'].includes(identity.examWriteContract);
 const expectedOwnerBudget = isQuarterReadScope ? '25/42/16' : currentManifest ? '24/43/16' : '26/43/16';
 console.log(`SYSTEM_SYNC_SOURCE_IDENTITY=${identity.id}`);
 if (currentManifest) console.log(`SYSTEM_SYNC_CURRENT_MANIFEST_SHA256=${identity.manifestSHA256}`);

@@ -92,7 +92,8 @@ function fixture() {
         _guardAllowed: () => true,
         _finCtx: () => ({}),
         _finCtxCurrent: () => true,
-        FinanceService: { requireExamUnpaidForWrite: async () => ({ status: 'VERIFIED_UNPAID' }),
+        FinanceService: { getExamQuarterView: () => ({ canCollect: true }),
+            requireExamUnpaidForWrite: async () => ({ status: 'UNPAID', intent: { period: '2026-Q4' } }),
             addTransaction: async tx => ops.collected.push(tx) },
     });
     function context(club = 'a', generation = 1, role = 'admin') {

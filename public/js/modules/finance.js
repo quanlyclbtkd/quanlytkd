@@ -7,7 +7,7 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-quarter-recovery-r8-20261202";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-guarded-collection-r9-20261202";
 import { StudentService } from "../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
 import { attachTransactionPageProjection } from './finance/finance.pagination.js?v=a9r18-qr-memo-r1-2d-20261103';
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
@@ -207,7 +207,7 @@ export function initFinance() {
             try{await window.InventoryService.deleteItem(hint,{previous,reason:'inventory-row-delete-no-finance-tx'});window.showToast?.('✅ Đã xóa!');return true;}catch(error){console.error('[finance.js] inventory delete lỗi:',error);alert('Không thể xóa mục Kho.');return false;}
         }
         if (FinanceService.isExamPaymentRecord?.(txToDelete)) {
-            window.showToast?.(FinanceService.examWriteHoldMessage());
+            window.showToast?.(FinanceService.examCancellationMessage());
             return false;
         }
         const impact = window.TransactionDeleteIntegrity
@@ -349,25 +349,9 @@ export function initFinance() {
             name = String(name || '').trim();
             const profile = _profiles()[name];
             const month = String(document.getElementById('filterMonth')?.value || getLocalToday().slice(0, 7)).trim();
-            if (!_clubId() || !profile || !_vMonth(month)
-                || typeof window.buildCanonicalExamPaymentLedger !== 'function'
-                || typeof window.mergeTransactionIntoRuntimeStore !== 'function') return false;
-
-            if (FinanceService.examWriteHoldMessage) {
-                const decision = await FinanceService.resolveExamPaymentForWrite({ studentName: name });
-                window.showToast(decision.status === 'PAID' ? 'ℹ️ Võ sinh đã nộp lệ phí thi kỳ này.' : FinanceService.examWriteHoldMessage());
-                return false;
-            }
-            const paid = () => {
-                const st = window.__store || {};
-                const rows = [
-                    ...(Array.isArray(st.allTransactions) ? st.allTransactions : []),
-                    ...(Array.isArray(st.transactions) ? st.transactions : []),
-                ];
-                return !!window.buildCanonicalExamPaymentLedger({ month, transactions: rows })?.byName?.[name];
-            };
-            if (paid()) {
-                window.showToast('ℹ️ Võ sinh đã nộp lệ phí thi kỳ này.');
+            if (!_clubId() || !profile || !_vMonth(month)) return false;
+            if (!FinanceService.getExamQuarterView()?.canCollect) {
+                window.showToast(FinanceService.examWriteHoldMessage());
                 return false;
             }
 
@@ -387,10 +371,10 @@ export function initFinance() {
             const ctx = _finCtx();
             if (!_finCtxCurrent(ctx)) return false;
             const examDecision = await FinanceService.requireExamUnpaidForWrite({
-                profile,
                 studentName: name,
-                month,
-                reason: 'finance.quickCollectExam',
+                examTitle: title,
+                amount,
+                expectedContext: ctx,
             });
             if (examDecision.status === 'PAID') {
                 window.showToast('ℹ️ Võ sinh đã nộp lệ phí thi kỳ này.');
@@ -416,7 +400,7 @@ export function initFinance() {
                 currentBeltAtPayment: curBelt,
                 examTargetBelt: nextBelt,
                 timestamp: Date.now(),
-            });
+            }, { examIntent: examDecision.intent, expectedContext: ctx });
             if (!_finCtxCurrent(ctx)) {
                 window.showToast('✅ Lệ phí thi đã ghi tại CLB trước. Phiên đã đổi; không thu lại.', 7000);
                 return true;
@@ -426,7 +410,8 @@ export function initFinance() {
             return true;
         } catch (error) {
             console.error('[finance.js] quickCollectExam failed:', error);
-            window.showToast('❌ Chưa lưu được lệ phí thi.');
+            window.showToast(error?.code?.startsWith('exam/') || error?.code === 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION'
+                ? error.message : '❌ Chưa lưu được lệ phí thi.');
             return false;
         } finally {
             window.quickCollectExam.__inFlight = false;
@@ -500,10 +485,6 @@ export function initFinance() {
             window.showToast('⚠️ Lệ phí thi không hợp lệ.');
             return false;
         }
-        if ((type === 'Lệ phí thi' || type === 'Học phí + Lệ phí thi') && FinanceService.examWriteHoldMessage) {
-            window.showToast(FinanceService.examWriteHoldMessage());
-            return false;
-        }
         if (isTuition && !_guardAllowed('tuition.transactionForm', {
             amount,
             studentName: name,
@@ -567,15 +548,15 @@ export function initFinance() {
                     if (!_finCtxCurrent(ctx))
                         throw Object.assign(new Error('Financial write context stale'), { code: 'finance/write-context-stale' });
 
-                    const freshProfile = tuitionDecision.profile || _profiles()[name];
+                    let examIntent;
                     if (type === 'Học phí + Lệ phí thi') {
                         if (!_finCtxCurrent(ctx))
                             throw Object.assign(new Error('Financial write context stale'), { code: 'finance/write-context-stale' });
                         const examDecision = await FinanceService.requireExamUnpaidForWrite({
-                            profile: freshProfile,
                             studentName: name,
-                            month: txMonth,
-                            reason: 'finance.transactionForm.mixedExam',
+                            examTitle,
+                            amount: examAmount,
+                            expectedContext: ctx,
                         });
                         if (!_finCtxCurrent(ctx))
                             throw Object.assign(new Error('Financial write context stale'), { code: 'finance/write-context-stale' });
@@ -584,14 +565,19 @@ export function initFinance() {
                             er.code = 'exam/already-paid';
                             throw er;
                         }
+                        examIntent = examDecision.intent;
                     }
 
                     const paidUntil = tuitionDecision.paidUntil;
                     const finalTx = { ...txData, txMonth, packageMonths: monthsToRecord };
-                    if (type === 'Học phí + Lệ phí thi') Object.assign(finalTx, { tuitionAmount: amount, examAmount, examTitle });
+                    if (examIntent) {
+                        const belt = examIntent.belt || 'Đai trắng - Cấp 10';
+                        Object.assign(finalTx, { profileId: name, tuitionAmount: amount, examAmount, examTitle,
+                            currentBeltAtPayment: belt, examTargetBelt: window.BELT_NEXT?.[belt] || '' });
+                    }
                     const atomic = await FinanceService.commitAtomicWritePlan({
                         expectedContext: ctx,
-                        transactions: [{ data: finalTx, reason: 'transaction-form-tuition' }],
+                        transactions: [{ data: finalTx, examIntent, reason: 'transaction-form-tuition' }],
                         profileUpdates: [{
                             studentName: name,
                             data: { paidUntil, paidMonths: FinanceService._arrayUnion(...monthsToRecord) },
@@ -649,6 +635,10 @@ export function initFinance() {
             console.error('[finance.js] transactionForm atomic save failed:', error);
             if (error?.code === 'finance/write-context-stale') {
                 _staleTuitionToast();
+                return false;
+            }
+            if (error?.code?.startsWith('exam/') || error?.code === 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION') {
+                window.showToast(error.message);
                 return false;
             }
             window.showToast(error?.code === 'finance/atomic-plan-too-large'
@@ -796,7 +786,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-exam-quarter-recovery-r8-20261202").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-exam-guarded-collection-r9-20261202").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }

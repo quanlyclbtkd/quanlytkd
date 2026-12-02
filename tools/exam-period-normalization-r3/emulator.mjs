@@ -19,20 +19,11 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
     const scope = privileged ? { projectId, clubId, uid, fenceRevision: syntheticFenceRevision } : { projectId, clubId, uid };
     const env = await testing.initializeTestEnvironment({ projectId, firestore: { host, port: Number(port) } });
     const db = env.authenticatedContext(uid, privileged ? { role: 'super_admin' } : {}).firestore();
-    const { collection, deleteField, doc, documentId, getDocFromServer, getDocsFromServer,
-        limit, orderBy, query, runTransaction, startAfter, where } = sdk;
-
-    const clubRef = doc(db, 'clubs', clubId);
-    const requireFence = snap => {
-        const seal = snap.data()?.examQuarterSealV1;
-        assert(verified(snap) && seal?.phase === 'normalizing' && seal.revision === syntheticFenceRevision,
-            'Synthetic normalization fence changed or is missing');
-    };
-
+    const clubRef = sdk.doc(db, 'clubs', clubId);
     try {
-        if (privileged) requireFence(await getDocFromServer(clubRef));
+        if (privileged) assertNormalizationFence(await sdk.getDocFromServer(clubRef), syntheticFenceRevision);
         else {
-            const operator = await getDocFromServer(doc(db, 'users', uid));
+            const operator = await sdk.getDocFromServer(sdk.doc(db, 'users', uid));
             const user = operator.data();
             assert(verified(operator) && user?.clubId === clubId && ['admin', 'owner'].includes(user.role)
                 && !['locked', 'disabled', 'suspended'].includes(user.status), 'Authenticated demo tenant Admin or Owner required');
@@ -41,6 +32,21 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
         await env.cleanup();
         throw error;
     }
+    return createNormalizationSession({ db, sdk, scope, strictHistory: privileged, checkFence: privileged, close: () => env.cleanup() });
+}
+
+function assertNormalizationFence(snap, revision) {
+    const seal = snap.data()?.examQuarterSealV1;
+    assert(verified(snap) && seal?.phase === 'normalizing' && seal.revision === revision,
+        'Normalization fence changed or is missing');
+}
+
+export function createNormalizationSession({ db, sdk, scope, strictHistory = false, checkFence = false, close = () => {} }) {
+    const { clubId, fenceRevision } = scope;
+    const { collection, deleteField, doc, documentId, getDocFromServer, getDocsFromServer,
+        limit, orderBy, query, runTransaction, startAfter, where } = sdk;
+    const clubRef = doc(db, 'clubs', clubId);
+    const requireFence = snap => assertNormalizationFence(snap, fenceRevision);
 
     function newState() {
         return { scope, profiles: initialPage(), transactions: initialPage() };
@@ -53,7 +59,7 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
         const response = await getDocsFromServer(query(collection(db, 'clubs', clubId, name), ...range));
         assert(verified(response), 'Inventory requires acknowledged server data');
         const capture = name === 'profiles' ? captureProfile : captureTransaction;
-        state.rows.push(...response.docs.map(snap => capture(snap, sdk, privileged)));
+        state.rows.push(...response.docs.map(snap => capture(snap, sdk, strictHistory)));
         state.cursor = response.docs.at(-1)?.id ?? state.cursor;
         state.queries += 1;
         state.results += response.size;
@@ -61,7 +67,7 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
     }
     async function inventory(state = newState(), { pageSize = 300, maxPages = 8, onPage = () => {} } = {}) {
         requireScope(state);
-        if (privileged) requireFence(await getDocFromServer(clubRef));
+        if (checkFence) requireFence(await getDocFromServer(clubRef));
         assert(Number.isSafeInteger(pageSize) && pageSize >= 1 && pageSize <= 500);
         assert(Number.isSafeInteger(maxPages) && maxPages >= 1 && maxPages <= 100);
         const work = structuredClone(state);
@@ -73,7 +79,7 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
                 remaining -= 1;
             }
         }
-        if (privileged) requireFence(await getDocFromServer(clubRef));
+        if (checkFence) requireFence(await getDocFromServer(clubRef));
         const complete = work.profiles.complete && work.transactions.complete;
         return { state: work, complete, report: complete ? buildInventory(scope, work.profiles.rows, work.transactions.rows) : null };
     }
@@ -100,11 +106,11 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
             if (processed >= maxRecords) break;
             const ref = txRef(item.docId);
             const result = await runTransaction(db, async tx => {
-                if (privileged) requireFence(await tx.get(clubRef));
+                if (checkFence) requireFence(await tx.get(clubRef));
                 const snap = await tx.get(ref);
                 if (!snap.exists()) return 'MISSING';
                 const data = snap.data();
-                const current = captureTransaction(snap, sdk, privileged);
+                const current = captureTransaction(snap, sdk, strictHistory);
                 if (operation === 'apply') {
                     if (data.examPeriod === item.examPeriod && current.invariantDigest === item.invariantDigest) {
                         return 'ALREADY_NORMALIZED';
@@ -153,5 +159,5 @@ export async function openNormalizationEmulator({ testing, sdk, clubId, uid, syn
             }
         }
     }
-    return { scope, newState, inventory, apply, quarterEvidence, close: () => env.cleanup() };
+    return { scope, newState, inventory, apply, quarterEvidence, close };
 }
