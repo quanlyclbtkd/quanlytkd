@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isExactR4, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
+import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
 
 function read(path) {
@@ -45,7 +45,7 @@ const financeDeleteAudit = stage => new RegExp(`recordFinancialActionAudit\\?\\.
 must(tuitionBoundary.includes("_audit('transaction.delete', 'before'") && tuitionBoundary.includes("_audit('transaction.delete', 'after'") && tuitionBoundary.includes("_audit('transaction.delete', 'error'") && ['before','after','error'].every(financeDeleteAudit), 'deleteTx có audit before/after/error ở đúng owner');
 must((inventory.includes("guardFinancialWriteIntent('inventory.markPaid'") || inventory.includes("_financialIntent('inventory.markPaid'")) && inventory.includes('InventoryService.markPaid(invId)'), 'markInvPaid tại owner Kho có Write Intent Guard');
 must((inventory.includes("recordFinancialActionAudit?.('inventory.markPaid', stage") || inventory.includes("_financialAudit('inventory.markPaid', stage")) && ["audit('before'", "audit('after'", "audit('error'"].every(x => inventory.includes(x)), 'markInvPaid tại owner Kho có audit before/after/error');
-const r4 = isExactR4();
+const r4 = usesQuarterReadOnlyContract();
 const auditOwner = r4 ? restoreR3Runtime(process.cwd()).restored['app.js'] : app;
 if (r4) {
   const owner = app.slice(app.indexOf('window.cancelExamPayment = async'), app.indexOf('// ─── Phase 4K-4H: Debug helpers'));

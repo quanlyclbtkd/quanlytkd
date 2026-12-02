@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {isExactR4,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
+import {usesQuarterReadOnlyContract,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 /**
  * check-exam-export-download.mjs
  * Phase 4K-5G — Kiểm tra exportExamPaidList:
@@ -40,7 +40,7 @@ function readFile(rel) {
 }
 
 const liveReports = readFile('js/modules/reports.js') || '';
-const r4 = isExactR4(ROOT);
+const r4 = usesQuarterReadOnlyContract(ROOT);
 const reportsJs = r4 ? restoreR3Runtime(ROOT).restored['js/modules/reports.js'] : liveReports;
 if (r4) {
     check('R4 export revalidates the quarter and uses the normal workbook download',

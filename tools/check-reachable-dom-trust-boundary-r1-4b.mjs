@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isExactR4 } from './exam-quarter-r4/scope.mjs';
+import { usesQuarterReadOnlyContract } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -94,7 +94,7 @@ check('CANONICAL_ADMISSION_UNIFORM_SIZE_OPTION_SAFE', /escapeHtml\(String\(size/
 check('LEGACY_ADMISSION_UNIFORM_SIZE_OPTION_SAFE', /(?:_legacyEscapeHtmlFailClosed|window\.escapeHtml)\(String\(size/.test(renderApp) && !/<option value=\"\$\{size\}/.test(renderApp));
 
 // Legacy Exam inline handlers carry encoded profile identity.
-check('LEGACY_EXAM_PROFILE_IDENTITY_TOKEN_SAFE', isExactR4()
+check('LEGACY_EXAM_PROFILE_IDENTITY_TOKEN_SAFE', usesQuarterReadOnlyContract()
     ? examRender.includes("document.createElement('button')") && /\.textContent\s*=\s*name/.test(examRender)
         && /\.addEventListener\('click'/.test(examRender) && !/\.innerHTML\s*=|onclick=/.test(examRender)
     : /const _examNameToken\s*=\s*encodeURIComponent/.test(examRender) && /quickCollectExam\(decodeURIComponent\('\$\{_examNameToken\}'\)\)/.test(examRender));

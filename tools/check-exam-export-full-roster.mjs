@@ -1,10 +1,10 @@
-import {isExactR4,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
+import {usesQuarterReadOnlyContract,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 import {installVerifiedAdmin} from './current-release-contract-adjudication-r1/synthetic-authority.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 const liveReports = fs.readFileSync('js/modules/reports.js', 'utf8');
-const r4 = isExactR4();
+const r4 = usesQuarterReadOnlyContract();
 const reportsSrc = r4 ? restoreR3Runtime(process.cwd()).restored['js/modules/reports.js'] : liveReports;
 const appSrc = fs.readFileSync('app.js', 'utf8');
 let pass = 0, fail = 0;

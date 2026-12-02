@@ -8,6 +8,7 @@ import {runtimeHash} from './v11r2/cutover.mjs';
 import {examFeeCheckpoint} from './exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from './exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from './exam-quarter-r4/pin.mjs';
+import {mobileProfileFix} from './exam-mobile-profile-fix/pin.mjs';
 import {checkpointRuntimeSHA256} from './debt-filter-render-cache-key-r1/pin.mjs';
 import {runtimeSHA256 as debtFilterRuntime} from './debt-filter-accessible-name-r1/pin.mjs';
 import {requireBrowserEvidence} from './debt-filter-accessible-name-r1/browser-evidence.mjs';
@@ -70,7 +71,7 @@ check('13. Tuition transaction semantic card classes remain', ['tx-date-cell','t
 const nav = (html.match(/<nav id="mobileBottomNav"[\s\S]*?<\/nav>/) || [''])[0];
 const navIds = [...nav.matchAll(/id="(mobileNav[^"]+)"/g)].map((m) => m[1]);
 check('14. Bottom Nav order preserved', JSON.stringify(navIds) === JSON.stringify(['mobileNavTuition','mobileNavDebt','mobileNavAttendance','mobileNavStudents','mobileNavMore']));
-const more = (html.match(/id="mobileMenuSheet"[\s\S]*?<\/div><\/div><script>window\.openMobileMenu/) || [''])[0];
+const more = (html.match(/<div id="mobileMenuSheet"[\s\S]*?<script\b/) || [''])[0];
 check('15. Dashboard remains in More', !navIds.includes('mobileNavDashboard') && more.includes('id="mobileMoreDashboard"') && more.includes("switchTab('dashboard')"));
 check('16. Debt is not duplicated in More', navIds.includes('mobileNavDebt') && !/mobileMoreDebt|switchTab\('debt'\)/.test(more));
 
@@ -131,7 +132,7 @@ check('22. Mobile top-right More trigger is presentation-hidden while Bottom Nav
 check('23. Empty legacy transactionForm shell collapses without removing the form lifecycle', /id="transactionForm"[^>]*data-ui-empty-shell="collapse"/.test(html) && /#transactionForm\[data-ui-empty-shell="collapse"\]:not\(:has\(/.test(css));
 check('24. canonical filterBranch exists exactly once with no mobile proxy/clone', count(/id="filterBranch"/g, html) === 1 && !/mobileFilterBranch|filterBranchProxy|cloneNode\([^)]*filterBranch/.test(html + css));
 if (hasAdjudicatedAuthority(root)) {
-  const historical=![debtFilterRuntime,checkpointRuntimeSHA256,examFeeCheckpoint.runtimeSHA256,examFeeOrderingCheckpoint.runtimeSHA256,examQuarterR4.runtimeSHA256].includes(runtimeHash(root));
+  const historical=![debtFilterRuntime,checkpointRuntimeSHA256,examFeeCheckpoint.runtimeSHA256,examFeeOrderingCheckpoint.runtimeSHA256,examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256].includes(runtimeHash(root));
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'a9r18-ui-contract-'));
   try {
     const out=path.join(scratch,'mobile-filters.json');

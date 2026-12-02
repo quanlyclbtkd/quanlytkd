@@ -1,6 +1,7 @@
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
+import {mobileProfileFix} from '../exam-mobile-profile-fix/pin.mjs';
 import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
 import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
 import {runtimeHash} from '../v11r2/cutover.mjs';
@@ -9,6 +10,7 @@ import {verifySourceIdentity} from '../v11r2/source-identity.mjs';
 const known=new Map([
   [examFeeOrderingCheckpoint.runtimeSHA256,examFeeOrderingCheckpoint.id],
   [examQuarterR4.runtimeSHA256,examQuarterR4.id],
+  [mobileProfileFix.runtimeSHA256,mobileProfileFix.id],
   [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
   [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
   [debtFilterPin.runtimeSHA256,debtFilterPin.id],

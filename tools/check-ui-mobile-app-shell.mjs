@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mobileProfileFix } from './exam-mobile-profile-fix/pin.mjs';
+import { runtimeHash } from './v11r2/cutover.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=(f)=>fs.readFileSync(path.join(root,f),'utf8');
@@ -81,7 +83,10 @@ check(iconOnly.length===0,'31. All static icon-only close/add buttons have an ac
 
 const coachDomPredicate='body:has(#btn_dashboard[style*="display: none"]):has(#btn_tx[style*="display: none"]):has(#btn_active[style*="display: none"]):has(#tab_attendance.active)';
 const viewerBlock=extractBetween(app,"if(window.userRole === 'viewer') {",'profRef = collection');
-const moreScript=extractBetween(html,'<script>window.openMobileMenu','</script>');
+const hasFocusFix = runtimeHash(root) === mobileProfileFix.runtimeSHA256;
+const menuMarkup = extractBetween(html,'<div id="mobileMenuSheet"','id="expiryModal"');
+const moreScript = hasFocusFix ? extractBetween(menuMarkup,'<script>','</script>')
+    : extractBetween(html,'<script>window.openMobileMenu','</script>');
 const shellGuardSource=nav+extractBetween(html,'<div id="filterArea"','<div id="home_birthday_banner"')+extractBetween(html,'<div id="mobileMenuSheet"','</script>')+css;
 
 check(css.includes(':not(:has(#superAdminView[style*="display: block"]))')&&css.includes('body:has(#superAdminView[style*="display: block"]) .ui-bottom-nav'),'33. SuperAdmin root view suppresses tenant Bottom Navigation');
@@ -141,10 +146,21 @@ check(canonicalOpen.includes("[aria-controls=\"mobileMenuSheet\"]")&&canonicalOp
 check(canonicalOpen.includes("document.body.style.overflow = 'hidden'"),'61. Canonical openMobileMenu locks body scroll');
 check(canonicalClose.includes("sheet.setAttribute('aria-hidden', 'true')"),'62. Canonical closeMobileMenu sets aria-hidden=true');
 check(canonicalClose.includes("[aria-controls=\"mobileMenuSheet\"]")&&canonicalClose.includes("setAttribute('aria-expanded', 'false')"),'63. Canonical closeMobileMenu resets every trigger aria-expanded=false');
-check(canonicalClose.includes("document.body.style.overflow = ''"),'64. Canonical closeMobileMenu restores body overflow');
+check(canonicalClose.includes(hasFocusFix ? 'document.body.style.overflow = mobileMenuBodyOverflow' : "document.body.style.overflow = ''"),'64. Canonical closeMobileMenu restores body overflow');
 check(canonicalOpen.includes("typeof window.isSuperAdminRole === 'function'")&&canonicalOpen.includes("? 'block'")&&canonicalOpen.includes(": 'none'"),'65. Canonical SuperAdmin mmsAdminBtn visibility behavior is preserved');
-check(moreScript.includes("typeof window.isSuperAdminRole==='function'")&&moreScript.includes("sheet.setAttribute('aria-hidden','false')")&&moreScript.includes("setAttribute('aria-expanded','true')")&&moreScript.includes("document.body.style.overflow = 'hidden'")&&moreScript.includes("sheet.setAttribute('aria-hidden','true')")&&moreScript.includes("setAttribute('aria-expanded','false')")&&moreScript.includes("document.body.style.overflow = ''"),'66. Legacy inline rollback fallback has open/close presentation parity including SuperAdmin visibility');
-check(emergencyOpen.includes("global.isSuperAdminRole")&&emergencyOpen.includes("setAttribute('aria-hidden', 'false')")&&emergencyOpen.includes("setAttribute('aria-expanded', 'true')")&&emergencyOpen.includes("style.overflow = 'hidden'")&&emergencyClose.includes("setAttribute('aria-hidden', 'true')")&&emergencyClose.includes("setAttribute('aria-expanded', 'false')")&&emergencyClose.includes("style.overflow = ''"),'67. Emergency legacyUiFallbacks More-menu path has canonical presentation parity');
+check(hasFocusFix
+  ? moreScript.includes("event.key === 'Escape' && menu?.classList.contains('open') && window.closeMobileMenu?.()")
+    && !/window\.(?:open|close)MobileMenu\s*=/.test(moreScript)
+    && /id="mobileMenuSheet"[^>]*\binert\b/.test(menuMarkup)
+  : moreScript.includes("typeof window.isSuperAdminRole==='function'")&&moreScript.includes("sheet.setAttribute('aria-hidden','false')")&&moreScript.includes("setAttribute('aria-expanded','true')")&&moreScript.includes("document.body.style.overflow = 'hidden'")&&moreScript.includes("sheet.setAttribute('aria-hidden','true')")&&moreScript.includes("setAttribute('aria-expanded','false')")&&moreScript.includes("document.body.style.overflow = ''"),'66. Escape uses the owned menu close handler and startup has a single fallback');
+check(emergencyOpen.includes("global.isSuperAdminRole")&&emergencyOpen.includes("setAttribute('aria-hidden', 'false')")&&emergencyOpen.includes("setAttribute('aria-expanded', 'true')")&&emergencyOpen.includes("style.overflow = 'hidden'")&&emergencyClose.includes("setAttribute('aria-hidden', 'true')")&&emergencyClose.includes("setAttribute('aria-expanded', 'false')")&&emergencyClose.includes(hasFocusFix ? 'style.overflow = mobileMenuBodyOverflow' : "style.overflow = ''"),'67. Emergency legacyUiFallbacks More-menu path has canonical presentation parity');
+if (hasFocusFix) {
+  for (const [label,open,close] of [['Canonical',canonicalOpen,canonicalClose],['Startup',emergencyOpen,emergencyClose]]) {
+    check(open.includes('sheet.inert = false') && open.includes(".ui-more-close") && close.includes('sheet.inert = true')
+      && close.indexOf('trigger?.focus(') > -1 && close.indexOf('trigger?.focus(') < close.indexOf('sheet.inert = true'),
+      label+' mobile dialog moves focus before making the menu inert');
+  }
+}
 check(!fsApi.test(canonicalOpen+canonicalClose+emergencyOpen+emergencyClose+moreScript),'68. No Firestore API appears in canonical or fallback More-menu owners');
 check(!/(mobileMenuV2|mobileMenuController2|mobileSheetManager|newMobileMenuOwner)/.test(legacyUiShell+legacyUiFallbacks+moreScript)&&/GlobalOwnershipRegistry\.register\(name, fn/.test(legacyUiShell),'69. No competing More-menu global owner/controller was introduced');
 check(counts.getDoc<=29&&counts.getDocs<=51&&counts.onSnapshot<=16,`70. Firestore static budget remains <=29/51/16 (${counts.getDoc}/${counts.getDocs}/${counts.onSnapshot})`);

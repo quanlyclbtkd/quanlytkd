@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import {examFeeCheckpoint} from './exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from './exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from './exam-quarter-r4/pin.mjs';
+import {mobileProfileFix} from './exam-mobile-profile-fix/pin.mjs';
 import {restoreR2Runtime} from './exam-fee-ordering-r3/scope.mjs';
 import {restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 import {debtRenderCheckpoint} from './debt-filter-render-cache-key-r1/pin.mjs';
@@ -45,12 +46,12 @@ export function verifyQrMultiitemMemoR1_2DAppWaiver(targetRoot=root){
   const source=fs.readFileSync(path.join(targetRoot,'app.js'),'utf8');
   const exactRuntime=runtimeHash(targetRoot);
   const r3=exactRuntime===examFeeOrderingCheckpoint.runtimeSHA256;
-  const r4=exactRuntime===examQuarterR4.runtimeSHA256;
+  const r4=[examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256].includes(exactRuntime);
   const lockCandidate=r4 || r3 || exactRuntime===MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE.runtimeSHA256 || exactRuntime===debtFilterPin.runtimeSHA256 || exactRuntime===debtRenderCheckpoint.runtimeSHA256 || exactRuntime===examFeeCheckpoint.runtimeSHA256;
   if (lockCandidate || exactRuntime===QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE.runtimeSHA256 ||
       exactRuntime===QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE.runtimeSHA256) {
     const pin=verifySourceIdentity(targetRoot,exactRuntime);
-    const expectedApp=r4?examQuarterR4.appSHA256:r3?examFeeOrderingCheckpoint.appSHA256:lockCandidate?MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE.appSHA256:APP_SHA256;
+    const expectedApp=r4?pin.appSHA256:r3?examFeeOrderingCheckpoint.appSHA256:lockCandidate?MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE.appSHA256:APP_SHA256;
     if (sha(source)!==expectedApp) return {ok:false,reason:'GENERIC_MEMO_APP_SHA_MISMATCH'};
     if (lockCandidate) revertAuthorizedLockHunks(r4 || r3 ? restoreR2Runtime(targetRoot, r4 ? restoreR3Runtime(targetRoot).restored : {}).restored['app.js'] : source);
     if (runtimeHash(path.join(targetRoot,'public'))!==exactRuntime) return {ok:false,reason:'GENERIC_MEMO_PUBLIC_RUNTIME_MISMATCH'};

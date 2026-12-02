@@ -32,9 +32,13 @@ function _asDate(value) {
   return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
 }
 
+let mobileMenuOpener;
+let mobileMenuBodyOverflow = '';
+
 export function openMobileMenu() {
   const sheet = _getElement('mobileMenuSheet');
   if (!sheet) return false;
+  if (sheet.classList.contains('open')) return true;
 
   const adminBtn = _getElement('mmsAdminBtn');
   if (adminBtn) {
@@ -50,24 +54,41 @@ export function openMobileMenu() {
     coachAction.style.display = v?.ready === true && ['admin','owner','super_admin'].includes(v.role)
       && window.userRole === v.role && window.__store?.currentUser?.uid === v.uid ? 'flex' : 'none';
   }
-  sheet.classList.add('open');
+  mobileMenuOpener = document.activeElement;
+  mobileMenuBodyOverflow = document.body?.style.overflow || '';
+  sheet.inert = false;
   sheet.setAttribute('aria-hidden', 'false');
+  sheet.classList.add('open');
   document.querySelectorAll('[aria-controls="mobileMenuSheet"]').forEach((trigger) => {
     trigger.setAttribute('aria-expanded', 'true');
   });
   if (document.body) document.body.style.overflow = 'hidden';
+  sheet.querySelector?.('.ui-more-close')?.focus({ preventScroll: true });
   return true;
 }
 
 export function closeMobileMenu() {
   const sheet = _getElement('mobileMenuSheet');
   if (!sheet) return false;
-  sheet.classList.remove('open');
+  if (!sheet.classList.contains('open')) return true;
+  const triggers = document.querySelectorAll('[aria-controls="mobileMenuSheet"]');
+  const focused = document.activeElement;
+  if (sheet.contains?.(focused)) {
+    const openerIsVisible = Array.from(triggers).includes(mobileMenuOpener)
+      && mobileMenuOpener.getClientRects().length && !mobileMenuOpener.disabled;
+    const trigger = openerIsVisible ? mobileMenuOpener
+      : Array.from(triggers).find(button => !button.disabled && button.getClientRects().length);
+    trigger?.focus({ preventScroll: true });
+    if (sheet.contains(document.activeElement)) document.activeElement.blur();
+  }
+  sheet.inert = true;
   sheet.setAttribute('aria-hidden', 'true');
-  document.querySelectorAll('[aria-controls="mobileMenuSheet"]').forEach((trigger) => {
+  sheet.classList.remove('open');
+  triggers.forEach((trigger) => {
     trigger.setAttribute('aria-expanded', 'false');
   });
-  if (document.body) document.body.style.overflow = '';
+  if (document.body) document.body.style.overflow = mobileMenuBodyOverflow;
+  mobileMenuOpener = null;
   return true;
 }
 

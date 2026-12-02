@@ -4,6 +4,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { examQuarterR4, runtimeDeltaSHA256 } from './pin.mjs';
 import { runtimeHash } from '../v11r2/cutover.mjs';
+import { mobileProfileFix } from '../exam-mobile-profile-fix/pin.mjs';
+import { restoreR4Runtime } from '../exam-mobile-profile-fix/scope.mjs';
 import { examFeeOrderingCheckpoint as ancestor } from '../exam-fee-ordering-r3/pin.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -13,7 +15,14 @@ export function isExactR4(root = process.cwd()) {
     return runtimeHash(root) === examQuarterR4.runtimeSHA256;
 }
 
+export function usesQuarterReadOnlyContract(root = process.cwd()) {
+    const runtime = runtimeHash(root);
+    return runtime === examQuarterR4.runtimeSHA256 || runtime === mobileProfileFix.runtimeSHA256;
+}
+
 export function restoreR3Runtime(root) {
+    const r4 = runtimeHash(root) === mobileProfileFix.runtimeSHA256 ? restoreR4Runtime(root) : {};
+    const r4Bytes = name => Object.hasOwn(r4,name) ? Buffer.from(r4[name]) : read(root,name);
     const delta = read(root,'tools/exam-quarter-r4/runtime-delta.json');
     const manifest = read(root,ancestor.manifest);
     assert.equal(sha(delta),runtimeDeltaSHA256);
@@ -22,7 +31,7 @@ export function restoreR3Runtime(root) {
     const parent = JSON.parse(manifest);
     const restored = {};
     for (const [name,hunks] of Object.entries(changes)) {
-        const data = read(root,name), parts = [];
+        const data = r4Bytes(name), parts = [];
         let cursor = 0;
         for (const {offset,length,sha256,previousHex} of hunks) {
             assert(Number.isSafeInteger(offset) && Number.isSafeInteger(length) && offset>=cursor && length>=0 && offset+length<=data.length);
@@ -35,6 +44,6 @@ export function restoreR3Runtime(root) {
         assert.equal(sha(original),name==='firestore.rules'?ancestor.rulesSHA256:parent.canonicalRuntimeFiles[name],'R3 source: '+name);
         restored[name]=original.toString('utf8');
     }
-    for (const [name,hash] of Object.entries(newRuntime)) assert.equal(sha(read(root,name)),hash);
+    for (const [name,hash] of Object.entries(newRuntime)) assert.equal(sha(r4Bytes(name)),hash);
     return {restored, parent, newRuntime};
 }

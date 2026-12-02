@@ -64,9 +64,13 @@
     return true;
   }
 
+  let mobileMenuOpener;
+  let mobileMenuBodyOverflow = '';
+
   function openMobileMenu() {
     var sheet = getElement('mobileMenuSheet');
     if (!sheet) return false;
+    if (sheet.classList?.contains('open')) return true;
     var adminBtn = getElement('mmsAdminBtn');
     if (adminBtn) {
       adminBtn.style.display =
@@ -80,8 +84,11 @@
       coachAction.style.display = v && v.ready === true && ['admin','owner','super_admin'].includes(v.role)
         && global.userRole === v.role && global.__store && global.__store.currentUser && global.__store.currentUser.uid === v.uid ? 'flex' : 'none';
     }
-    if (sheet.classList) sheet.classList.add('open');
+    mobileMenuOpener = global.document?.activeElement;
+    mobileMenuBodyOverflow = global.document?.body?.style?.overflow || '';
+    sheet.inert = false;
     if (typeof sheet.setAttribute === 'function') sheet.setAttribute('aria-hidden', 'false');
+    if (sheet.classList) sheet.classList.add('open');
     if (global.document && typeof global.document.querySelectorAll === 'function') {
       global.document.querySelectorAll('[aria-controls="mobileMenuSheet"]').forEach(function(trigger) {
         if (trigger && typeof trigger.setAttribute === 'function') trigger.setAttribute('aria-expanded', 'true');
@@ -90,22 +97,35 @@
     if (global.document && global.document.body && global.document.body.style) {
       global.document.body.style.overflow = 'hidden';
     }
+    sheet.querySelector?.('.ui-more-close')?.focus({ preventScroll: true });
     return true;
   }
 
   function closeMobileMenu() {
     var sheet = getElement('mobileMenuSheet');
     if (!sheet) return false;
-    if (sheet.classList) sheet.classList.remove('open');
+    if (!sheet.classList?.contains('open')) return true;
+    const doc = global.document;
+    const triggers = doc.querySelectorAll?.('[aria-controls="mobileMenuSheet"]') || [];
+    const focused = doc.activeElement;
+    if (sheet.contains?.(focused)) {
+      const openerIsVisible = Array.from(triggers).includes(mobileMenuOpener)
+        && mobileMenuOpener.getClientRects().length && !mobileMenuOpener.disabled;
+      const trigger = openerIsVisible ? mobileMenuOpener
+        : Array.from(triggers).find(button => !button.disabled && button.getClientRects().length);
+      trigger?.focus({ preventScroll: true });
+      if (sheet.contains(doc.activeElement)) doc.activeElement.blur();
+    }
+    sheet.inert = true;
     if (typeof sheet.setAttribute === 'function') sheet.setAttribute('aria-hidden', 'true');
-    if (global.document && typeof global.document.querySelectorAll === 'function') {
-      global.document.querySelectorAll('[aria-controls="mobileMenuSheet"]').forEach(function(trigger) {
-        if (trigger && typeof trigger.setAttribute === 'function') trigger.setAttribute('aria-expanded', 'false');
-      });
-    }
+    sheet.classList.remove('open');
+    triggers.forEach(function(trigger) {
+      if (trigger && typeof trigger.setAttribute === 'function') trigger.setAttribute('aria-expanded', 'false');
+    });
     if (global.document && global.document.body && global.document.body.style) {
-      global.document.body.style.overflow = '';
+      global.document.body.style.overflow = mobileMenuBodyOverflow;
     }
+    mobileMenuOpener = null;
     return true;
   }
 

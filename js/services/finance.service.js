@@ -457,14 +457,22 @@ export const FinanceService = {
         return slot.view;
     },
 
-    async loadExamQuarterEvidence({ refresh = false } = {}) {
+    async loadExamQuarterEvidence({ refresh = false, afterPending = false } = {}) {
         const context = _examContext();
         if (!context) {
             examQuarterSlot = null;
             return null;
         }
         const previous = examQuarterSlot?.context.key === context.key ? examQuarterSlot : null;
-        if (!refresh && previous?.flight) return previous.flight;
+        if (previous?.flight) {
+            // A committed remote change needs one fresh pass after the current read.
+            if (refresh && afterPending && !previous.followup) {
+                previous.followup = previous.flight.then(() => _quarterSlotCurrent(previous)
+                    ? this.loadExamQuarterEvidence({ refresh: true })
+                    : null);
+            }
+            return previous.followup || previous.flight;
+        }
         if (!refresh && previous?.view?.loadedAt && Date.now() - previous.view.loadedAt <= EXAM_CACHE_AGE_MS) return previous.view;
         const slot = { context, view: { period: context.period.periodKey, label: examPeriodLabel(context.period.periodKey), state: 'LOADING', canCollect: false,
             ledger: previous?.view?.ledger || null }, flight: null, previousRows: previous?.rows || [], rows: [] };

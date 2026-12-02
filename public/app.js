@@ -4248,7 +4248,7 @@ window.invCustomCategories = [];
             ) {
                 _lastCommittedTxFingerprint = _committedTxFingerprint;
                 if (window.FinanceService?.examEvidenceAffectedBy?.(previousExamRows, allTransactions)) {
-                    window.requestExamQuarterRefresh?.('exam-remote-receipt-change', { refresh: true });
+                    window.requestExamQuarterRefresh?.('exam-remote-receipt-change', { refresh: true, afterPending: true });
                 }
                 if (typeof window._moduleDashboard?.markStatsDirty === 'function') {
                     window._moduleDashboard.markStatsDirty(monthStr, 'transactions-live-mutation', 'finance');
@@ -6188,7 +6188,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         } finally {
             window.__examUpgradeInFlight = false;
             if(btn) {
-                btn.disabled = false;
+                btn.disabled = !window.BELT_NEXT[document.getElementById('exam_filter_belt')?.value];
                 btn.removeAttribute('aria-busy');
                 btn.textContent = btn.dataset.originalText || '⚡ Xác nhận thăng đai';
             }
@@ -7910,8 +7910,9 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
     window.renderExamList = () => {
         const tbody = document.getElementById('examList');
-        const filterBelt = document.getElementById('exam_filter_belt')?.value;
-        if (!tbody || !filterBelt) return;
+        const beltFilter = document.getElementById('exam_filter_belt');
+        if (!tbody || !beltFilter) return;
+        const filterBelt = beltFilter.value;
         const isSingleBranch = clubConfig.branchCount === 1;
         const normalize = window.normalizeVNForSearch || (value => String(value || '').normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim().replace(/\s+/g, ' '));
@@ -8000,7 +8001,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         for (const [id, profile] of Object.entries(profiles).sort(([a], [b]) => a.localeCompare(b, 'vi'))) {
             const belt = profile.belt || 'Đai trắng - Cấp 10';
             const active = (window.classifyProfileStatus?.(profile) ?? profile.status) === 'active';
-            if (!active || (!search && belt !== filterBelt)) continue;
+            if (!active || (!search && filterBelt && belt !== filterBelt)) continue;
             const name = window.ProfileCanonicalStore?.resolveDisplayName?.(id, profile)
                 || String(profile.displayName || profile.name || profile.fullName || profile.studentName || id).trim();
             const searchable = [name, id, profile.name, profile.fullName, profile.studentName,
@@ -8046,9 +8047,19 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             output.append(row);
         }
         if (output.childNodes.length) tbody.replaceChildren(output);
-        else empty(tbody, search ? 'Không tìm thấy võ sinh phù hợp' : 'Không có võ sinh nào ở cấp đai này', isSingleBranch ? 5 : 6);
+        else {
+            const profilesReady = window.getProfilesListenerMetrics?.()?.fullAuthorityComplete;
+            const message = !Object.keys(profiles).length && profilesReady === false
+                ? 'Đang tải danh sách võ sinh…'
+                : search ? 'Không tìm thấy võ sinh phù hợp'
+                : filterBelt ? 'Không có võ sinh nào ở cấp đai này' : 'Không có võ sinh đang tập';
+            empty(tbody, message, isSingleBranch ? 5 : 6);
+        }
         const master = document.getElementById('checkAllExam');
-        if (master) master.checked = false;
+        if (master) {
+            master.checked = false;
+            master.disabled = !tbody.querySelector('.exam-check:enabled');
+        }
     };
 
     // ─── Phase 4K-4H: cancelExamPayment ─────────────────────────────────────
@@ -8353,10 +8364,15 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
     };
 
     window.updateNextBeltPreview = () => {
-        const cur = document.getElementById('exam_filter_belt').value;
+        const cur = document.getElementById('exam_filter_belt')?.value;
         const next = window.BELT_NEXT[cur];
         const el = document.getElementById('nextBeltPreview');
-        if(el) el.textContent = next ? `→ Thăng lên: ${next}` : '→ Đã là cấp cao nhất';
+        if (el) el.textContent = next ? `→ Thăng lên: ${next}`
+            : cur ? '→ Đã là cấp cao nhất' : 'Chọn một cấp đai để thực hiện thăng đai';
+        for (const id of ['btnBatchUpgrade','selectPaidExamStudents']) {
+            const button = document.getElementById(id);
+            if (button) button.disabled = !next || !!window.__examUpgradeInFlight;
+        }
     };
 
     // Phase 4K-5R: selectPaidStudents dùng canonical ledger
@@ -8405,7 +8421,9 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
 // ═══ THU GỘP NHIỀU KHOẢN (Multi-Item Receipt) ═══════════════
 
-window.openMultiItemModal = () => {resetMultiItemExamAmount();window.resetMultiItemTuitionPackageManualState&&window.resetMultiItemTuitionPackageManualState('open-modal');const m=document.getElementById('multiItemModal');m.dataset.reportEpoch=+(m.dataset.reportEpoch||0)+1;document.getElementById('multiItemModal').style.display='flex';const fm=document.getElementById('filterMonth');if(fm&&fm.value)document.getElementById('mi_tuition_month').value=fm.value;document.getElementById('mi_name').value='';delete document.getElementById('mi_name').dataset.profileId;delete document.getElementById('mi_name').dataset.memberId;document.getElementById('mi_profile_info').style.display='none';document.getElementById('mi_history_panel').style.display='none';document.getElementById('mi_history_body').style.display='none';document.getElementById('mi_history_toggle_icon').textContent='▼';document.getElementById('mi_history_list').innerHTML='';document.getElementById('mi_tuition_discount').checked=false;document.getElementById('mi_discount_pct').value='10';document.getElementById('mi_discount_saved').style.display='none';document.getElementById('mi_tuition_actual').value='';document.getElementById('mi_tuition_display').value='';document.getElementById('mi_exam_toggle').checked=false;document.getElementById('mi_other_toggle').checked=false;document.getElementById('mi_exam_section').style.display='none';document.getElementById('mi_other_section').style.display='none';document.getElementById('mi_inv_toggle').checked=false;document.getElementById('mi_inv_section').style.display='none';document.getElementById('mi_inv_total_actual').value='0';document.getElementById('mi_inv_price_actual').value='';document.getElementById('mi_inv_price_display').value='';document.getElementById('mi_inv_qty').value='1';document.getElementById('mi_inv_size_text').value='';document.getElementById('mi_inv_total_display').value='';document.getElementById('mi_inv_debt_panel').style.display='none';document.getElementById('mi_inv_debt_list').innerHTML='';document.getElementById('mi_inv_debt_total_actual').value='0';document.getElementById('mi_inv_debt_total_display').textContent='0 ₫';const prevDebtOpt=document.getElementById('mi_tuition_pkg').querySelector('option[data-debt="true"]');if(prevDebtOpt)prevDebtOpt.remove();document.getElementById('mi_tuition_pkg').value='1';if(window._setupMiAutocomplete)window._setupMiAutocomplete();updateMultiItemTotal();};
+let multiItemProfileRevision = 0;
+
+window.openMultiItemModal = () => {resetMultiItemExamAmount();window.resetMultiItemTuitionPackageManualState&&window.resetMultiItemTuitionPackageManualState('open-modal');const m=document.getElementById('multiItemModal');m.dataset.reportEpoch=+(m.dataset.reportEpoch||0)+1;document.getElementById('multiItemModal').style.display='flex';const fm=document.getElementById('filterMonth');if(fm&&fm.value)document.getElementById('mi_tuition_month').value=fm.value;document.getElementById('mi_name').value='';delete document.getElementById('mi_name').dataset.profileId;delete document.getElementById('mi_name').dataset.memberId;document.getElementById('mi_name_search').value='';document.getElementById('mi_profile_info').style.display='none';document.getElementById('mi_history_panel').style.display='none';document.getElementById('mi_history_body').style.display='none';document.getElementById('mi_history_toggle_icon').textContent='▼';document.getElementById('mi_history_list').innerHTML='';document.getElementById('mi_tuition_discount').checked=false;document.getElementById('mi_discount_pct').value='10';document.getElementById('mi_discount_saved').style.display='none';document.getElementById('mi_tuition_actual').value='';document.getElementById('mi_tuition_display').value='';document.getElementById('mi_exam_toggle').checked=false;document.getElementById('mi_other_toggle').checked=false;document.getElementById('mi_exam_section').style.display='none';document.getElementById('mi_other_section').style.display='none';document.getElementById('mi_inv_toggle').checked=false;document.getElementById('mi_inv_section').style.display='none';document.getElementById('mi_inv_total_actual').value='0';document.getElementById('mi_inv_price_actual').value='';document.getElementById('mi_inv_price_display').value='';document.getElementById('mi_inv_qty').value='1';document.getElementById('mi_inv_size_text').value='';document.getElementById('mi_inv_total_display').value='';document.getElementById('mi_inv_debt_panel').style.display='none';document.getElementById('mi_inv_debt_list').innerHTML='';document.getElementById('mi_inv_debt_total_actual').value='0';document.getElementById('mi_inv_debt_total_display').textContent='0 ₫';const prevDebtOpt=document.getElementById('mi_tuition_pkg').querySelector('option[data-debt="true"]');if(prevDebtOpt)prevDebtOpt.remove();document.getElementById('mi_tuition_pkg').value='1';if(window._setupMiAutocomplete)window._setupMiAutocomplete();updateMultiItemTotal();};
 
 function resetMultiItemExamAmount() {
     const actual = document.getElementById('mi_exam_actual');
@@ -8583,12 +8601,8 @@ window.toggleMiTuitionSection = () => {
 window.updateMultiItemAutoFee = () => {
     const nameEl = document.getElementById('mi_name');
     const name = nameEl ? nameEl.value.trim() : '';
-    let profile = allProfiles[name];
-    if (!profile && name) {
-        const nameLower = name.toLowerCase();
-        const matchKey = Object.keys(allProfiles).find(k => k.toLowerCase() === nameLower);
-        if (matchKey) profile = allProfiles[matchKey];
-    }
+    const profiles = window.__store?.profiles || allProfiles;
+    const profile = Object.hasOwn(profiles, name) ? profiles[name] : null;
     const baseFee = profile ? (Number(profile.tuitionFee) || 0) : 0;
     // Phase 4K-5M/6K-D: ưu tiên data-months chỉ khi đang chọn option thu nợ tự sinh.
     // Nếu HLV chọn gói chuẩn 3/6/9/12, phải tôn trọng lựa chọn thủ công và không để _refreshMiHistoryBadges ghi đè về 1 tháng/thu nợ.
@@ -8661,8 +8675,27 @@ window.updateMultiItemAutoFee = () => {
 };
 
 window._refreshMiHistoryBadges = async (name, profile) => {
-    // Guard: prevent infinite recursion with updateMultiItemAutoFee
-    if (window._miRefreshingBadges) return;
+    const refresh = window._refreshMiHistoryBadges;
+    const selected = document.getElementById('mi_name');
+    const modal = document.getElementById('multiItemModal');
+    const owner = window.FinanceService;
+    const context = owner?.captureFinancialWriteContext?.();
+    const epoch = modal?.dataset.reportEpoch;
+    const revision = multiItemProfileRevision;
+    const token = JSON.stringify([name, epoch, revision, context]);
+    const current = request => modal?.style.display !== 'none' && selected?.value.trim() === request.name
+        && modal?.dataset.reportEpoch === request.epoch
+        && multiItemProfileRevision === request.revision
+        && (!request.context || owner?.isFinancialWriteContextCurrent?.(request.context));
+    const request = { name, epoch, revision, context };
+    if (!current(request)) return;
+
+    // Reuse the running inventory hydration. Only the latest selection needs a follow-up.
+    if (window._miRefreshingBadges) {
+        if (refresh.token !== token) refresh.pending = request;
+        return;
+    }
+    refresh.token = token;
     window._miRefreshingBadges = true;
     try {
     const panel = document.getElementById('mi_history_panel');
@@ -8761,7 +8794,8 @@ window._refreshMiHistoryBadges = async (name, profile) => {
         ensureResult = await window.ensureMultiItemInventoryReady('multi-item-refresh-badges');
     }
 
-    const _miNameEl = document.getElementById('mi_name');
+    if (!current(request)) return;
+    const _miNameEl = selected;
     const _miDebtIdentity = {
         profileId: String((_miNameEl && _miNameEl.dataset && _miNameEl.dataset.profileId) || name || '').trim(),
         memberId: String((_miNameEl && _miNameEl.dataset && _miNameEl.dataset.memberId) || (profile && profile.memberId) || '').trim(),
@@ -8841,6 +8875,12 @@ window._refreshMiHistoryBadges = async (name, profile) => {
         console.warn('[multiItem] refresh badges failed:', e);
     } finally {
         window._miRefreshingBadges = false;
+        const pending = refresh.pending;
+        refresh.pending = null;
+        if (pending && current(pending)) {
+            const newest = (window.__store?.profiles || allProfiles)[pending.name];
+            if (newest) void refresh(pending.name, newest);
+        }
     }
 };
 
@@ -8880,6 +8920,13 @@ window.toggleMiHistory = async () => {
 };
 
 window.loadMiPaymentHistory = async (name) => {
+    const modal = document.getElementById('multiItemModal');
+    const selected = document.getElementById('mi_name');
+    const revision = multiItemProfileRevision;
+    const epoch = modal.dataset.reportEpoch;
+    const isCurrent = () => modal.style.display !== 'none' && selected.value.trim() === name
+        && multiItemProfileRevision === revision && modal.dataset.reportEpoch === epoch;
+    if (!isCurrent()) return;
     const list = document.getElementById('mi_history_list');
     const loading = document.getElementById('mi_history_loading');
     const empty = document.getElementById('mi_history_empty');
@@ -8893,6 +8940,7 @@ window.loadMiPaymentHistory = async (name) => {
             orderBy('description'),
             limit(30)
         ));
+        if (!isCurrent()) return;
         loading.style.display = 'none';
         const txs = [];
         snap.forEach(d => {
@@ -8914,6 +8962,7 @@ window.loadMiPaymentHistory = async (name) => {
             list.appendChild(row);
         });
     } catch(err) {
+        if (!isCurrent()) return;
         loading.style.display = 'none';
         list.innerHTML = '<div style="font-size:0.68rem;color:#ef4444;padding:4px 0;">Không thể tải dữ liệu</div>';
     }
@@ -8949,74 +8998,112 @@ window.updateMultiItemTotal = () => {
 };
 
 window._setupMiAutocomplete = () => {
-    const inp = document.getElementById('mi_name');
-    const listEl = document.getElementById('mi-autocomplete-list');
-    if(!inp || !listEl) return;
-    Object.assign(listEl.style, {
-        position: 'fixed', zIndex: '99999', borderRadius: '0 0 10px 10px',
-        boxShadow: '0 8px 24px rgba(0,0,0,0.15)', border: '1px solid #e2e8f0',
-        background: '#fff', maxHeight: '240px', overflowY: 'auto', display: 'none'
+    const search = document.getElementById('mi_name_search');
+    const selected = document.getElementById('mi_name');
+    const list = document.getElementById('mi-autocomplete-list');
+    if (!search || !selected || !list) return;
+    Object.assign(list.style, {
+        position: 'static', marginTop: '4px', borderRadius: '10px',
+        border: '1px solid #e2e8f0', maxHeight: '240px', display: 'none'
     });
-    const positionList = () => {
-        const rect = inp.getBoundingClientRect();
-        listEl.style.left = rect.left + 'px';
-        listEl.style.top = rect.bottom + 'px';
-        listEl.style.width = rect.width + 'px';
+    if (search._miListenersAdded) return;
+    search._miListenersAdded = true;
+    const profiles = () => window.__store?.profiles || allProfiles;
+    const active = profile => !!profile && (window.classifyProfileStatus?.(profile) ?? profile.status) === 'active';
+    const display = (key, profile) => window.ProfileCanonicalStore?.resolveDisplayName?.(key, profile)
+        || String(profile.displayName || profile.name || profile.fullName || profile.studentName || key).trim();
+    const normalize = _legacyNormalizeSearch;
+    const clearProfileAmounts = () => {
+        const tuition = document.getElementById('mi_tuition_actual');
+        tuition.removeAttribute('data-raw');
+        tuition.value = '';
+        document.getElementById('mi_tuition_display').value = '';
+        const packageSelect = document.getElementById('mi_tuition_pkg');
+        const autoDebt = packageSelect.querySelector('option[data-debt="true"]');
+        if (autoDebt?.selected) {
+            packageSelect.value = '1';
+            document.getElementById('mi_tuition_month').value = document.getElementById('filterMonth').value;
+        }
+        autoDebt?.remove();
+        packageSelect.removeAttribute('data-months');
+        document.getElementById('mi_inv_debt_list').replaceChildren();
+        document.getElementById('mi_inv_debt_panel').style.display = 'none';
+        document.getElementById('mi_inv_debt_total_actual').value = '0';
+        document.getElementById('mi_inv_debt_total_display').textContent = '0 ₫';
+        document.getElementById('mi_history_panel').style.display = 'none';
+        document.getElementById('mi_history_body').style.display = 'none';
+        document.getElementById('mi_history_toggle_icon').textContent = '▼';
+        document.getElementById('mi_history_list').replaceChildren();
     };
-    const pickName = (nm) => {
-        inp.value = nm;
-        const selectedProfile = allProfiles[nm] || {};
-        inp.dataset.profileId = nm;
-        inp.dataset.memberId = String(selectedProfile.memberId || selectedProfile.memberCode || '');
-        listEl.style.display = 'none';
+    const setSelection = (key, profile) => {
+        if (selected.value !== key) {
+            multiItemProfileRevision++;
+            if (selected.value) window.resetMultiItemTuitionPackageManualState?.('profile-selection');
+            clearProfileAmounts();
+        }
+        selected.value = key;
+        if (profile) {
+            selected.dataset.profileId = key;
+            selected.dataset.memberId = String(profile.memberId || profile.memberCode || '');
+        } else {
+            delete selected.dataset.profileId;
+            delete selected.dataset.memberId;
+        }
         updateMultiItemAutoFee();
     };
-    const renderMatches = (val) => {
-        listEl.innerHTML = '';
-        const allActive = Object.keys(allProfiles).filter(n => (typeof window.classifyProfileStatus === 'function' ? window.classifyProfileStatus(allProfiles[n]) : allProfiles[n].status) === 'active');
-        const matches = val ? allActive.filter(n => n.toLowerCase().includes(val.toLowerCase())).slice(0, 12) : allActive.slice(0, 12);
-        if(matches.length === 0) { listEl.style.display = 'none'; return; }
-        positionList();
-        listEl.style.display = 'block';
-        matches.forEach(nm => {
-            const div = document.createElement('div');
-            div.style.cssText = 'padding:10px 13px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #f1f5f9;font-size:0.92rem;';
-            div.onmouseenter = () => div.style.background = '#f0f4ff';
-            div.onmouseleave = () => div.style.background = '';
-            const p2 = allProfiles[nm];
-            const beltStr = p2 ? (p2.belt || '') : '';
-            const feeStr = p2 && p2.tuitionFee ? ' · ' + Number(p2.tuitionFee).toLocaleString('vi-VN') + '₫' : '';
-            const _escMi = window.escapeHtml || _legacyEscapeHtmlFailClosed;
-            div.innerHTML = '<span style="font-weight:700;color:#1e293b;">' + _escMi(nm) + '</span><span style="color:#94a3b8;font-size:0.72rem;">' + _escMi(beltStr) + feeStr + '</span>';
-            div.addEventListener('mousedown', e => { e.preventDefault(); pickName(nm); });
-            div.addEventListener('touchend', e => { e.preventDefault(); pickName(nm); });
-            listEl.appendChild(div);
-        });
+    const pickName = key => {
+        const profile = profiles()[key];
+        if (!active(profile)) return;
+        search.value = display(key, profile);
+        list.style.display = 'none';
+        setSelection(key, profile);
     };
-    if(!inp._miListenersAdded) {
-        inp._miListenersAdded = true;
-        inp.addEventListener('input', function() {
-            if (this.dataset.profileId && this.value.trim() !== this.dataset.profileId) {
-                delete this.dataset.profileId;
-                delete this.dataset.memberId;
+    const renderMatches = ({ syncSelection = false } = {}) => {
+        const query = normalize(search.value);
+        const matches = [];
+        const exact = [];
+        for (const [key, profile] of Object.entries(profiles())) {
+            if (!active(profile)) continue;
+            const label = display(key, profile);
+            const alias = normalize(key);
+            const normalizedLabel = normalize(label);
+            if (!query || normalizedLabel.includes(query) || alias.includes(query)) {
+                if (matches.length < 12) matches.push({ key, label, profile });
+                if (query && (normalizedLabel === query || alias === query)) exact.push({ key, profile });
             }
-            renderMatches(this.value.trim());
-            updateMultiItemAutoFee();
-        });
-        inp.addEventListener('focus', function() { renderMatches(this.value.trim()); });
-        inp.addEventListener('blur', function() { setTimeout(() => { listEl.style.display = 'none'; }, 200); });
-    }
-    if(!window._miClickOutsideRegistered) {
-        window._miClickOutsideRegistered = true;
-        document.addEventListener('mousedown', e => {
-            const i = document.getElementById('mi_name'); const l = document.getElementById('mi-autocomplete-list');
-            if(i && l && e.target !== i && !l.contains(e.target)) l.style.display = 'none';
-        });
-        document.addEventListener('touchstart', e => {
-            const i = document.getElementById('mi_name'); const l = document.getElementById('mi-autocomplete-list');
-            if(i && l && e.target !== i && !l.contains(e.target)) l.style.display = 'none';
-        }, { passive: true });
-    }
+        }
+        if (syncSelection) {
+            const match = exact.length === 1 ? exact[0] : null;
+            setSelection(match?.key || '', match?.profile);
+        }
+        list.replaceChildren();
+        list.style.display = matches.length ? 'block' : 'none';
+        if (!matches.length) return;
+        for (const { key, label, profile } of matches) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.style.cssText = 'padding:10px 13px;width:100%;cursor:pointer;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #f1f5f9;font-size:0.92rem;background:#fff;';
+            row.addEventListener('mousedown', event => event.preventDefault());
+            row.addEventListener('click', () => pickName(key));
+            const name = document.createElement('span');
+            name.className = 'text-slate-800 font-bold text-left';
+            name.textContent = label;
+            const details = document.createElement('span');
+            details.className = 'text-slate-500 text-xs';
+            const fee = profile.tuitionFee ? Number(profile.tuitionFee).toLocaleString('vi-VN') + ' ₫' : '';
+            details.textContent = [profile.memberId || profile.memberCode, profile.belt, fee].filter(Boolean).join(' · ');
+            row.append(name, details);
+            list.appendChild(row);
+        }
+    };
+    search.addEventListener('input', () => renderMatches({ syncSelection: true }));
+    search.addEventListener('focus', () => renderMatches());
+    search.closest('.autocomplete-container')?.addEventListener('focusout', event => {
+        if (event.relatedTarget !== search && !list.contains(event.relatedTarget)) list.style.display = 'none';
+    });
+    document.getElementById('multiItemModal')?.addEventListener('pointerdown', event => {
+        if (event.target !== search && !list.contains(event.target)) list.style.display = 'none';
+    });
 };
 
 document.getElementById('multiItemModal').addEventListener('click', e => {

@@ -9,6 +9,7 @@ import {releaseCacheLineage} from '../qr-report-release-closure-r1-1/release-pol
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
+import {mobileProfileFix} from '../exam-mobile-profile-fix/pin.mjs';
 import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
 import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
 import {lockCacheLineage} from '../multiitem-single-flight-lock-ownership-r1/lineage.mjs';
@@ -2194,7 +2195,8 @@ export function verifySourceIdentity(root, actualRuntimeSHA256) {
   ?? (actualRuntimeSHA256===debtRenderCheckpoint.runtimeSHA256 ? debtRenderCheckpoint : undefined)
   ?? (actualRuntimeSHA256===examFeeCheckpoint.runtimeSHA256 ? examFeeCheckpoint : undefined)
   ?? (actualRuntimeSHA256===examFeeOrderingCheckpoint.runtimeSHA256 ? examFeeOrderingCheckpoint : undefined)
-  ?? (actualRuntimeSHA256===examQuarterR4.runtimeSHA256 ? examQuarterR4 : undefined);
+  ?? (actualRuntimeSHA256===examQuarterR4.runtimeSHA256 ? examQuarterR4 : undefined)
+  ?? (actualRuntimeSHA256===mobileProfileFix.runtimeSHA256 ? mobileProfileFix : undefined);
  if(!exact&&fs.existsSync(path.join(root,'STAGING_SOURCE_ONLY.json')))return verifyDerivedStaging(root,actualRuntimeSHA256,pinned);
  const p = exact||ACCEPTED_SOURCE, manifestPath = path.join(root,p.manifest);
  need(fs.existsSync(manifestPath) && sha(fs.readFileSync(manifestPath)) === p.manifestSHA256,'SOURCE_MANIFEST_NOT_ACCEPTED');

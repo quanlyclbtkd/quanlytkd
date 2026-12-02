@@ -7,15 +7,18 @@ import {verifyDebtCheckpoint} from '../debt-filter-render-cache-key-r1/check-gov
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
 import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
+import {mobileProfileFix} from '../exam-mobile-profile-fix/pin.mjs';
 import {verifyExamFeeCheckpoint} from '../exam-fee-setting-context-r2/check-governance.mjs';
 import {verifyExamFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/check-governance.mjs';
 import {verifyCandidate} from './check-governance.mjs';
 import {verifyExamQuarterR4} from '../exam-quarter-r4/check-governance.mjs';
+import {verifyMobileProfileFix} from '../exam-mobile-profile-fix/check-governance.mjs';
 
 const root = path.resolve(process.argv[2] ?? process.cwd());
 const runtime = runtimeHash(root);
-if (runtime === examQuarterR4.runtimeSHA256) {
-    console.log(JSON.stringify(verifyExamQuarterR4(root), null, 2));
+if (runtime === examQuarterR4.runtimeSHA256 || runtime === mobileProfileFix.runtimeSHA256) {
+    const verify = runtime === mobileProfileFix.runtimeSHA256 ? verifyMobileProfileFix : verifyExamQuarterR4;
+    console.log(JSON.stringify(verify(root), null, 2));
     for (const name of ['debt-filter-render-cache-key-r1/fixture.mjs', 'exam-fee-setting-context-r2/fixture.mjs',
         'exam-fee-ordering-r3/fixture.mjs', 'exam-period-normalization-r3/fixture.mjs', 'exam-quarter-r4/runtime-contract.mjs']) {
         const result = spawnSync(process.execPath, [path.join(root, 'tools', name), root], { cwd: root, stdio: 'inherit' });

@@ -1,11 +1,11 @@
-import { isExactR4, restoreR3Runtime } from '../exam-quarter-r4/scope.mjs';
+import { usesQuarterReadOnlyContract, restoreR3Runtime } from '../exam-quarter-r4/scope.mjs';
 import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path';
 const ROOT=process.env.ROOT||process.cwd(); const src=fs.readFileSync(path.join(ROOT,'app.js'),'utf8');
 const owner = src => {
  const a=src.indexOf('window.cancelExamPayment = async function(txId, studentName) {'); const b=src.indexOf('\n    // ─── Phase 4K-4H: Debug helpers',a); if(a<0||b<a)throw new Error('cancel owner not found');
  return src.slice(a,b);
 };
-const r4 = isExactR4(ROOT);
+const r4 = usesQuarterReadOnlyContract(ROOT);
 const ev={audit:[],invalid:[],render:0,toast:[],service:0};
 global.confirm=()=>true;global.alert=()=>{};global.db={};global.currentClubId='A';global.allTransactions=[];
 function setCtx(club,gen,seed=true){window.__store.clubId=club;window.currentClubId=club;global.currentClubId=club;window.__verifiedAuthContextState={ready:true,uid:'u',generation:gen,sessionEpoch:1,authGeneration:1};if(seed){window.__store.transactions=[{id:'same-id',type:'Lệ phí thi',amount:250000,studentName:'BStudent'}];window.__store.allTransactions=[...window.__store.transactions];global.allTransactions=[...window.__store.transactions];}}

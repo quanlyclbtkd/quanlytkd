@@ -38,7 +38,13 @@ check('Club switch clears old stock map', app.includes("window.__liveInvMapSourc
 check('MultiItem read-only UI rebuilds stock map before using _liveInvMap', readOnlySrc.includes('force: true') && readOnlySrc.indexOf('buildInventoryStockMapForMultiItem') < readOnlySrc.indexOf('window._liveInvMap-fallback'));
 check('Modern Inventory module force-refreshes MultiItem stock', inventoryModule.includes("buildInventoryStockMapForMultiItem?.({ reason: 'toggle-mi-category', force: true })") || inventoryModule.includes("renderer({ reason: 'inventory-module-toggle-category' })"));
 check('MultiItem debt lookup accepts identity object', safetySrc.includes('resolveMultiItemInventoryDebts(studentOrProfile') && safetySrc.includes('lookupTarget'));
-check('MultiItem autocomplete stores profileId/memberId', app.includes('inp.dataset.profileId = nm') && app.includes('inp.dataset.memberId'));
+const picker = app.slice(app.indexOf('window._setupMiAutocomplete = () =>'),app.indexOf("document.getElementById('multiItemModal').addEventListener('click'"));
+const stablePickerIdentity = /<input type="hidden" id="mi_name">/.test(read('index.html'))
+  && picker.includes("const selected = document.getElementById('mi_name')")
+  && picker.includes('selected.value = key') && picker.includes('selected.dataset.profileId = key')
+  && picker.includes('selected.dataset.memberId = String(profile.memberId || profile.memberCode');
+const legacyPickerIdentity = picker.includes('inp.dataset.profileId = nm') && picker.includes('inp.dataset.memberId');
+check('MultiItem autocomplete stores profileId/memberId', stablePickerIdentity || legacyPickerIdentity);
 check('MultiItem debt lookup passes selected identity', app.includes('const _miDebtIdentity = {') && app.includes('resolveMultiItemInventoryDebts(_miDebtIdentity'));
 
 // Dynamic module verification: no inventory history is present.

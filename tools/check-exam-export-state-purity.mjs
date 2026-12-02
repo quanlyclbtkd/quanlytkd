@@ -1,4 +1,4 @@
-import {isExactR4,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
+import {usesQuarterReadOnlyContract,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 import {installVerifiedAdmin} from './current-release-contract-adjudication-r1/synthetic-authority.mjs';
 /**
  * Phase 4K-6V5U6H6 — Exam Export State Purity
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 const liveReports = readFileSync(resolve(root, 'js/modules/reports.js'), 'utf8');
-const r4 = isExactR4(root);
+const r4 = usesQuarterReadOnlyContract(root);
 const reportsSrc = r4 ? restoreR3Runtime(root).restored['js/modules/reports.js'] : liveReports;
 let pass = 0, fail = 0;
 const check = (name, ok, detail='') => {

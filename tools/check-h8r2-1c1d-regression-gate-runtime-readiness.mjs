@@ -37,7 +37,7 @@ check('11. mobile shell canonical owner unchanged', shell.includes("const owner 
 const nav=(html.match(/<nav id="mobileBottomNav"[\s\S]*?<\/nav>/)||[''])[0];
 const ids=[...nav.matchAll(/id="(mobileNav[^"]+)"/g)].map(m=>m[1]);
 check('12. nav order correct', JSON.stringify(ids)===JSON.stringify(['mobileNavTuition','mobileNavDebt','mobileNavAttendance','mobileNavStudents','mobileNavMore']));
-const more=(html.match(/id="mobileMenuSheet"[\s\S]*?<\/div><\/div><script>window\.openMobileMenu/)||[''])[0];
+const more=(html.match(/<div id="mobileMenuSheet"[\s\S]*?<script\b/)||[''])[0];
 check('13. Dashboard moved to More', !ids.includes('mobileNavDashboard') && more.includes('id="mobileMoreDashboard"') && more.includes("switchTab('dashboard')"));
 check('14. Debt not duplicated in More', ids.includes('mobileNavDebt') && !/mobileMoreDebt|switchTab\('debt'\)/.test(more));
 check('15. Tuition semantic card classes remain', ['tx-date-cell','tx-month-cell','tx-name-cell name-link','tx-amount-cell','tx-actions-cell action-btns'].every(x=>app.includes(x)) && html.includes('#tbl_tx tbody td.tx-date-cell{grid-column:1 / -1;grid-row:3'));

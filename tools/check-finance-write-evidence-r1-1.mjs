@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isExactR4 } from './exam-quarter-r4/scope.mjs';
+import { usesQuarterReadOnlyContract } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
 let fail=0; const ok=(n,c,d='')=>{if(c)console.log('✅',n);else{fail++;console.error('❌',n,d)}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -81,7 +81,7 @@ evidenceRows=[];profileUpdates=0;d=await B.deleteTuitionTransaction({txId:'del2'
 evidenceFail=true;profileUpdates=0;d=await B.deleteTuitionTransaction({txId:'del3',transaction:{id:'del3',type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('EVIDENCE_FAILURE_DOES_NOT_LOWER_PROFILE',d.transactionDeleted===true&&d.profileReconcileVerified===false&&profileUpdates===0);
 // exam resolver server existing, failure
 window.FinanceService=FinanceService;window.__store.profiles={'Nguyen A':{profileId:'p1'}};window.getCanonicalStudentName=(x)=>x;window.buildCanonicalExamPaymentLedger=({month,transactions})=>{const found=(transactions||[]).find(t=>(t.type==='Lệ phí thi'||t.examAmount>0)&&t.txMonth===month);return{byName:found?{'Nguyen A':found}:{}}};
-resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',studentName:'Nguyen A',profileId:'p1',txMonth:'2026-09',amount:250000}],metadata:trusted}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};d=await FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});if (isExactR4()) {
+resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',studentName:'Nguyen A',profileId:'p1',txMonth:'2026-09',amount:250000}],metadata:trusted}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};d=await FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});if (usesQuarterReadOnlyContract()) {
     ok('QUICKCOLLECT_MONTHLY_READ_IS_NOT_QUARTER_AUTHORITY',d.status==='UNKNOWN');
     window.__store.selectedMonth='2026-09';
     window.__store.currentUser={uid:'u1'};

@@ -1,4 +1,4 @@
-import {isExactR4} from './exam-quarter-r4/scope.mjs';
+import {usesQuarterReadOnlyContract} from './exam-quarter-r4/scope.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -79,7 +79,7 @@ export async function runLegacyMutations(){
 for(const n of ['scale','search','shift','finance','exam','display','auth','hydrate','zero','coach','partial'])assert.equal(await contract(n),true,n);
 await financeSuccessContract();
 await financeSuccessContract(mutateFinanceErrorResets);
-if (isExactR4()) {
+if (usesQuarterReadOnlyContract()) {
  assert.equal(await examContract(undefined,{quarterHold:true}),true);
  let changed=false;
  await assert.rejects(examContract(source=>{

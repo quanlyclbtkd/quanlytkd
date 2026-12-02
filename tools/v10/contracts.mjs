@@ -1,4 +1,4 @@
-import {isExactR4,restoreR3Runtime} from '../exam-quarter-r4/scope.mjs';
+import {usesQuarterReadOnlyContract,restoreR3Runtime} from '../exam-quarter-r4/scope.mjs';
 import {ReceiptHelpers} from "../../js/modules/receiptHelpers.js";
 // Test-only contracts for historical gates. Executes production function bodies.
 import fs from 'node:fs';
@@ -73,7 +73,7 @@ export async function financeContract(change=x=>x){
 }
 
 export async function examContract(change=x=>x,{quarterHold=false}={}){
-  const historical=isExactR4()&&!quarterHold ? restoreR3Runtime(process.cwd()).restored : {};
+  const historical=usesQuarterReadOnlyContract()&&!quarterHold ? restoreR3Runtime(process.cwd()).restored : {};
   const historicalService=historical['js/services/finance.service.js'];
   const implementation=historicalService
     ? (await loadCode(importsToAbsolute(historicalService,'js/services/finance.service.js'))).FinanceService

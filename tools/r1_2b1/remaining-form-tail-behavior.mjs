@@ -1,4 +1,4 @@
-import { isExactR4 } from '../exam-quarter-r4/scope.mjs';
+import { usesQuarterReadOnlyContract } from '../exam-quarter-r4/scope.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const ROOT=process.env.ROOT||process.cwd();let pass=0,fail=0;
@@ -20,7 +20,7 @@ async function other(sw='B',reject=false){const{put}=env(),f=setupOther(put);sdk
 async function expCreate(exam=false,sw='B',reject=false){const{put}=env(),f=setupExpense(put,exam);sdk({switchAfterAdd:sw==='none'?'':sw,addReject:reject});await init(`exp-${exam}-${sw}-${reject}`);const ok=await f.onsubmit({preventDefault(){},target:f});return{ok,writes:[...__writes],effects:[...__effects]}}
 async function expEdit(sw='B',reject=false){const{put}=env();put('eexp_txId','e1');put('eexp_branch','CS1');put('eexp_desc','Edit A');put('eexp_amountActual','120000');put('eexp_date','2026-11-03');put('editExpModal').style.display='flex';window.__editingExpenseOriginal={id:'e1',branch:'CS1',description:'Old',amount:100000,date:'2026-11-02',type:'Chi phí'};sdk({switchAfterUpdate:sw==='none'?'':sw,updateReject:reject});await init(`edit-${sw}-${reject}`);const ok=await window.saveEditExpense();return{ok,writes:[...__writes],effects:[...__effects],editing:window.__editingExpenseOriginal,modal:document.getElementById('editExpModal').style.display}}
 let r=await qEvidenceStale();check('QUICKEXAM_EVIDENCE_STALE_ZERO_WRITE',r.ok===false&&r.writes.length===0,JSON.stringify(r));
-const r4 = isExactR4(ROOT);
+const r4 = usesQuarterReadOnlyContract(ROOT);
 let quickExamPrimaryOriginalClub=false;
 if (r4) {
     for (const [name,test] of [['A-to-B',()=>qAck('B')],['A-to-A',()=>qAck('none')],
