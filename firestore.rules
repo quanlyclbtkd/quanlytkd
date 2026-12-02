@@ -448,10 +448,10 @@ service cloud.firestore {
       }
       function acceptsLegacyReview(coverage, profile, confirmation) {
         let review = coverage.get('legacyReview', {});
-        let needsReview = profile in coverage.blockedProfiles || review.get('unassignedCount', 0) > 0
-          || review.get('byProfile', {}).get(profile, []).size() > 0;
-        return (!needsReview && confirmation == null)
-          || (needsReview && confirmation is map && confirmation.keys().hasOnly(['uid', 'digest'])
+        let linkedReview = profile in coverage.blockedProfiles || review.get('byProfile', {}).get(profile, []).size() > 0;
+        return (!linkedReview && confirmation == null)
+          || ((linkedReview || review.get('unassignedCount', 0) > 0)
+            && confirmation is map && confirmation.keys().hasOnly(['uid', 'digest'])
             && confirmation.get('uid', '') == request.auth.uid
             && confirmation.get('digest', '') == coverage.historyDigest);
       }

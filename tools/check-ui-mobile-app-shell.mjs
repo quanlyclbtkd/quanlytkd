@@ -1,3 +1,4 @@
+import { examUsability } from './exam-usability-r13/pin.mjs';
 import { examLegacyScope } from './exam-legacy-scope-r12/pin.mjs';
 import { examAutoCollection } from './exam-auto-collection-r11/pin.mjs';
 import {examActivation} from './exam-activation-r10/pin.mjs';
@@ -89,7 +90,7 @@ check(iconOnly.length===0,'31. All static icon-only close/add buttons have an ac
 
 const coachDomPredicate='body:has(#btn_dashboard[style*="display: none"]):has(#btn_tx[style*="display: none"]):has(#btn_active[style*="display: none"]):has(#tab_attendance.active)';
 const viewerBlock=extractBetween(app,"if(window.userRole === 'viewer') {",'profRef = collection');
-const hasFocusFix = [mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256].includes(runtimeHash(root));
+const hasFocusFix = [mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256].includes(runtimeHash(root));
 const menuMarkup = extractBetween(html,'<div id="mobileMenuSheet"','id="expiryModal"');
 const moreScript = hasFocusFix ? extractBetween(menuMarkup,'<script>','</script>')
     : extractBetween(html,'<script>window.openMobileMenu','</script>');

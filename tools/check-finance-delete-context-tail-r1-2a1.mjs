@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { restoreR12Runtime } from './exam-usability-r13/scope.mjs';
+import { examUsability } from './exam-usability-r13/pin.mjs';
 import { restoreR11Runtime } from './exam-legacy-scope-r12/scope.mjs';
 import { examLegacyScope } from './exam-legacy-scope-r12/pin.mjs';
 import { restoreR10Runtime } from './exam-auto-collection-r11/scope.mjs';
@@ -47,7 +49,8 @@ const r4Rules = usesQuarterReadOnlyContract(root);
 const rulesBeforeQuarterSeal = r4Rules
     ? crypto.createHash('sha256').update(restoreR3Runtime(root).restored['firestore.rules']).digest('hex')
     : sha('firestore.rules');
-const r11 = runtimeHash(root) === examLegacyScope.runtimeSHA256 ? restoreR11Runtime(root) : {};
+const r12 = runtimeHash(root) === examUsability.runtimeSHA256 ? restoreR12Runtime(root) : {};
+const r11 = runtimeHash(root, r12) === examLegacyScope.runtimeSHA256 ? restoreR11Runtime(root, r12) : {};
 const r10 = runtimeHash(root, r11) === examAutoCollection.runtimeSHA256 ? restoreR10Runtime(root, r11) : {};
 const r9 = runtimeHash(root, r10) === examActivation.runtimeSHA256 ? restoreR9Runtime(root, r10) : {};
 const readOnlyRulesHash = runtimeHash(root, r9) === examGuardedCollection.runtimeSHA256

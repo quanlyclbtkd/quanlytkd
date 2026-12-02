@@ -1062,24 +1062,26 @@ export function initReports() {
     // ════════════════════════════════════════════════════════════
 
     window.exportExamPaidList = async () => {
-        const _exportGuard = _reportExportGuard([]);
+        const _exportGuard = _reportExportGuard(['filterMonth']);
         const _examStartMs = Date.now();
         const finance = window.FinanceService;
         const period = finance?.getExamQuarterView?.()?.period;
         if (!period) return window.showToast?.('Chưa xác định được quý cần xuất.');
-        const view = await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true }));
-        const valid = () => view?.period === period && view.verifiedComplete
-            && finance.getExamQuarterView() === view;
-        if (!valid()) return window.showToast?.('Chưa đủ dữ liệu quý để xuất danh sách đã nộp.');
-        if (!view.ledger.records.length) return window.showToast?.('Quý này chưa có đăng ký đã nộp.');
-
-        const knownTargets = new Set(Object.values(window.BELT_NEXT || {}));
-        if (view.ledger.records.some(record => !record.targetBelt || !knownTargets.has(record.targetBelt))) {
-            return window.showToast?.('Một số chứng từ chưa xác minh được đai đăng ký. Vui lòng đối soát trước khi xuất.');
-        }
+        const available = () => {
+            const candidate = finance.getExamQuarterView();
+            return candidate?.period === period && !candidate.accessDenied && !candidate.retainedEvidence
+                && candidate.state !== 'LOADING' && Array.isArray(candidate.ledger?.records) ? candidate : null;
+        };
+        await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true }));
+        let view = available();
+        if (!view) return window.showToast?.('Chưa tải được danh sách đã nộp từ máy chủ.');
+        if (!view.ledger.records.length) return window.showToast?.('Quý này chưa có đăng ký đã nộp được xác nhận.');
 
         await _exportGuard.wait(() => window.ensureXlsxReady?.('reports-export-exam-paid-list'));
-        if (!valid()) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
+        view = available();
+        if (!view?.ledger.records.length) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
+        const partial = view.verifiedComplete !== true;
+        const knownTargets = new Set(Object.values(window.BELT_NEXT || {}));
         window.__reportsModuleMetrics.examPaidExportCalls++;
         window.__reportsModuleMetrics.lastExportType = 'exam-paid';
         const quarterLabel = view.label;
@@ -1093,7 +1095,7 @@ export function initReports() {
             examRosterData[record.profileId] = {
                 profile: { ...profile, displayName: record.displayName, belt: record.beltAtPayment },
                 branch: record.branch, currentBelt: record.beltAtPayment,
-                targetBelt: record.targetBelt, paid: true, amount: record.amount, txId: record.id,
+                targetBelt: knownTargets.has(record.targetBelt) ? record.targetBelt : '', paid: true, amount: record.amount, txId: record.id,
             };
         }
 
@@ -1155,9 +1157,10 @@ export function initReports() {
 
             const totalStudents = sortedEntries.length;
             const paidStudents = sortedEntries.filter(e => e.paid === true).length;
-            const unpaidStudents = totalStudents - paidStudents;
             const totalFee = sortedEntries.reduce((sum, entry) => sum + (entry.paid ? Number(entry.amount || 0) : 0), 0);
-            const titleLine2 = `Tổng võ sinh: ${totalStudents}  |  Đã nộp phí: ${paidStudents}  |  Chưa nộp phí: ${unpaidStudents}  |  Tổng lệ phí đã thu: ${totalFee.toLocaleString('vi-VN')} ₫  |  Ngày xuất: ${formatDate(getLocalToday())}`;
+            const scope = partial ? 'Phần đã xác minh · ' : '';
+            const unpaid = partial ? '' : `  |  Chưa nộp phí: ${totalStudents - paidStudents}`;
+            const titleLine2 = `${scope}Tổng võ sinh: ${totalStudents}  |  Đã nộp phí: ${paidStudents}${unpaid}  |  Tổng lệ phí đã thu: ${totalFee.toLocaleString('vi-VN')} ₫  |  Ngày xuất: ${formatDate(getLocalToday())}`;
 
             const ws_data = [
                 [mc(titleLine1, fTitle, fillTitle, bBold, cCenter),
@@ -1185,7 +1188,7 @@ export function initReports() {
                     cc(p.memberId || '', alt),
                     cc(_branchName(entry.branch || p.branch || 'CS1'), alt),
                     nc(p.belt || 'Chưa cập nhật', alt),
-                    nc(entry.targetBelt || '', alt),
+                    nc(entry.targetBelt || 'Chưa xác định', alt),
                     cc(p.cccd || '', alt),
                     paidCell,
                     mc('', fNorm, alt ? fillAlt : null, bAll, cCenter),
@@ -1194,7 +1197,7 @@ export function initReports() {
 
             ws_data.push([
                 mc('TỔNG CỘNG', fTot, fillTot, bBold, cCenter),
-                mc(`${totalStudents} võ sinh — Đã nộp: ${paidStudents} — Chưa nộp: ${unpaidStudents} — Tổng phí: ${totalFee.toLocaleString('vi-VN')} ₫`, fTot, fillTot, bBold, cLeft),
+                mc(`${totalStudents} võ sinh — Đã nộp: ${paidStudents} — Tổng phí: ${totalFee.toLocaleString('vi-VN')} ₫`, fTot, fillTot, bBold, cLeft),
                 ...Array.from({length: NCOLS-2}, () => mc('', fTot, fillTot, bBold, cCenter)),
             ]);
 
@@ -1238,7 +1241,7 @@ export function initReports() {
             for (let _bi = 1; _bi <= bCount; _bi++) {
                 const branchCode  = 'CS' + _bi;
                 const branchName  = _branchName(branchCode);
-                const branchSubset = {};
+                const branchSubset = Object.create(null);
                 Object.keys(examRosterData).forEach(name => {
                     const entryBranchRaw = examRosterData[name].branch || (allProfiles[name] || {}).branch || 'CS1';
                     const entryBranch = window.BranchIdentity?.normalize
@@ -1257,7 +1260,7 @@ export function initReports() {
         }
 
         _exportGuard.ensure();
-        if (!valid()) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
+        if (available() !== view) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
         XLSX.writeFile(wb, `DS_DangKyThi_${period}.xlsx`);
         // Phase 4.0A-2: Record duration
         window.__reportsModuleMetrics.lastExportDurationMs = Date.now() - _examStartMs;

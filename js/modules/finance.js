@@ -7,7 +7,7 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-legacy-scope-r12-20261202";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-usability-r13-20261202";
 import { StudentService } from "../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
 import { attachTransactionPageProjection } from './finance/finance.pagination.js?v=a9r18-qr-memo-r1-2d-20261103';
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
@@ -409,7 +409,7 @@ export function initFinance() {
             window.renderExamList?.();
             return true;
         } catch (error) {
-            if (error?.code === 'exam/review-declined') return false;
+            if (error?.code === 'exam/review-required') return false;
             console.error('[finance.js] quickCollectExam failed:', error);
             window.showToast(error?.code?.startsWith('exam/') || error?.code === 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION'
                 ? error.message : '❌ Chưa lưu được lệ phí thi.');
@@ -633,7 +633,7 @@ export function initFinance() {
             window.showToast('✅ Đã lưu khoản thu!');
             return true;
         } catch (error) {
-            if (error?.code === 'exam/review-declined') return false;
+            if (error?.code === 'exam/review-required') return false;
             console.error('[finance.js] transactionForm atomic save failed:', error);
             if (error?.code === 'finance/write-context-stale') {
                 _staleTuitionToast();
@@ -788,7 +788,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-exam-legacy-scope-r12-20261202").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-exam-usability-r13-20261202").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }

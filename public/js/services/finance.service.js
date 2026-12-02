@@ -20,10 +20,10 @@
 import { InventoryService } from "./inventory.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
-import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-legacy-scope-r12-20261202";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-legacy-scope-r12-20261202";
+import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-usability-r13-20261202";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-usability-r13-20261202";
 
-import { AUTOMATIC_EXAM_SCHEMA, activeExamCoverage, examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-exam-legacy-scope-r12-20261202";
+import { AUTOMATIC_EXAM_SCHEMA, activeExamCoverage, examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-exam-usability-r13-20261202";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -215,6 +215,12 @@ function _sealedQuarterCoverage(snapshot, periodKey) {
 async function _serverExamAuthority(context, period, snap) {
     const sdk = _sdk();
     if (!snap) snap = await sdk.getDocFromServer(sdk.doc(_db(), 'clubs', context.clubId));
+    if (snap?.metadata?.fromCache === false && snap.metadata.hasPendingWrites && _financialWriteContextCurrent(context)) {
+        // The local club stats publication can overlay the server root. Read the committed root before deciding exam authority.
+        const db = _db();
+        const rootRef = sdk.doc(db, 'clubs', context.clubId);
+        snap = await sdk.runTransaction(db, tx => tx.get(rootRef), { maxAttempts: 2 });
+    }
     if (!_verifiedSnapshot(snap) || !snap.exists()) return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED };
     const root = snap.data();
     const compatible = _sealedQuarterCoverage(snap, period);
@@ -242,7 +248,7 @@ function _prepareExamQuarter(context, period) {
     const run = async () => {
         if (!current()) throw _examError('finance/write-context-stale', 'Phiên đã thay đổi. Vui lòng mở lại khoản thu.');
         window.showToast?.('Đang kiểm tra phiếu lệ phí thi cũ cho lần thu đầu tiên của quý…', 4500);
-        const { prepareExamQuarter } = await import('./examQuarterAutoPrepare.js?v=a9r18-exam-legacy-scope-r12-20261202');
+        const { prepareExamQuarter } = await import('./examQuarterAutoPrepare.js?v=a9r18-exam-usability-r13-20261202');
         if (!current()) throw _examError('finance/write-context-stale', 'Phiên đã thay đổi. Vui lòng mở lại khoản thu.');
         return prepareExamQuarter({ db: _db(), sdk: _sdk(), clubId: context.clubId, period, current });
     };
@@ -346,27 +352,59 @@ async function _readExamWriteStatus(context, period, view) {
     return EXAM_STATUS_UNVERIFIED;
 }
 
-async function _confirmExamLegacyReview(intent, review) {
-    const lines = [];
-    const sdk = _sdk();
-    for (const id of review.ids.slice(0, 3)) {
-        if (!_currentExamIntent(intent)) break;
-        let receipt;
-        try {
-            const snap = await sdk.getDocFromServer(sdk.doc(_db(), 'clubs', intent.clubId, 'transactions', id));
-            if (_verifiedSnapshot(snap) && snap.exists()) receipt = snap.data();
-        } catch (_) { /* The stored reference is still shown. */ }
-        const amount = Number(receipt?.examAmount || receipt?.amount);
-        lines.push([id, receipt?.date, Number.isSafeInteger(amount) && amount > 0 ? amount.toLocaleString('vi-VN') + ' đ' : '',
-            receipt?.studentName || receipt?.profileName].filter(Boolean).join(' · '));
+let examReviewApproval = null;
+let examReviewNotice = null;
+
+if (typeof window !== 'undefined') window.addEventListener?.('app:context-ready', () => {
+    examReviewNotice?.remove();
+    examReviewNotice = null;
+    examReviewApproval = null;
+});
+
+function _examReviewKey(intent, review) {
+    return JSON.stringify([intent.contextKey, intent.profileId, intent.period, intent.amount, review.digest]);
+}
+
+function _showExamLegacyReview(intent, review, host) {
+    const doc = globalThis.document;
+    const key = _examReviewKey(intent, review);
+    examReviewNotice?.remove();
+    if (!host || !doc?.createElement) {
+        window.showToast?.('Hồ sơ có phiếu cũ cần đối chiếu.');
+        return;
     }
-    if (!_currentExamIntent(intent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
+    const notice = doc.createElement('div');
+    notice.className = 'text-sm p-2 my-2 rounded border border-amber-200 bg-amber-50 text-amber-900';
+    notice.setAttribute('role', 'group');
+    notice.setAttribute('aria-label', 'Đối chiếu hồ sơ lệ phí thi');
     const profile = _examProfile(intent.profileId);
-    const name = profile.displayName || profile.fullName || profile.name || intent.profileId;
-    const message = ['Đối chiếu phiếu cũ · ' + examPeriodLabel(intent.period), ...lines,
-        review.ids.length + review.more > lines.length ? 'Còn phiếu cần kiểm tra trong sổ thu.' : '',
-        'Đối chiếu sổ thu trước khi xác nhận ' + name + ' chưa nộp lệ phí của quý này.'].filter(Boolean).join('\n');
-    return window.confirm?.(message) === true;
+    const name = profile?.displayName || profile?.name || profile?.fullName || intent.profileId;
+    const hint = doc.createElement('div');
+    hint.textContent = name + ' · ' + examPeriodLabel(intent.period) + ' · Phiếu cũ cần đối chiếu'
+        + (review.ids.length ? ' · ' + review.ids.join(', ') : '') + '.';
+    const confirm = doc.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'btn-sm mt-1';
+    confirm.textContent = 'Xác nhận võ sinh chưa đóng quý này';
+    const dismiss = () => {
+        notice.remove();
+        if (examReviewNotice === notice) examReviewNotice = null;
+    };
+    confirm.addEventListener('click', () => {
+        dismiss();
+        if (!_currentExamIntent(intent)) return;
+        examReviewApproval = key;
+        window.showToast?.('Đã đối chiếu hồ sơ. Bấm thu lại để ghi lệ phí.');
+    });
+    const close = doc.createElement('button');
+    close.type = 'button';
+    close.className = 'btn-sm mt-1 ml-2';
+    close.textContent = 'Đóng';
+    close.addEventListener('click', dismiss);
+    notice.append(hint, confirm, close);
+    host.prepend(notice);
+    examReviewNotice = notice;
+    notice.scrollIntoView?.({ block: 'nearest' });
 }
 
 function _examError(code = 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION', message = EXAM_READ_ONLY_MESSAGE) {
@@ -668,6 +706,12 @@ export const FinanceService = {
     examQuarterForMonth(month) { return quarterFromMonth(month).periodKey; },
     isExamPaymentRecord(row) { return hasExamPayment(row); },
     examWriteHoldMessage() { return this.getExamQuarterView()?.writeStatus?.message || EXAM_READ_ONLY_MESSAGE; },
+    examUnpaidLabel(profileId, view) {
+        if (view?.state === 'LOADING' || view?.state === 'WAITING') return 'Đang tải trạng thái phí';
+        if (examLegacyReviewForProfile(view?.writeStatus?.coverage, profileId)) return 'Cần đối chiếu phiếu cũ';
+        if (view?.verifiedComplete) return 'Chưa đóng phí';
+        return 'Chưa ghi nhận đóng phí';
+    },
     examCancellationMessage() { return EXAM_CANCEL_MESSAGE; },
 
     async resolveExamPaymentForWrite({ studentName: profileId, examTitle, amount, expectedContext } = {}) {
@@ -723,14 +767,23 @@ export const FinanceService = {
     },
 
     async requireExamUnpaidForWrite(args = {}) {
+        const doc = globalThis.document;
+        const modal = (args?.reviewModal && doc?.getElementById?.(args.reviewModal)) || doc?.activeElement?.closest?.('.modal');
+        const host = modal?.querySelector?.('.modal-content') || doc?.getElementById?.('examQuarterWriteStatus')?.parentElement;
         const d = await this.resolveExamPaymentForWrite(args);
         if (d.status === 'UNKNOWN') throw _examError(d.code, d.message);
-        if (d.status !== 'REVIEW_REQUIRED') return d;
-        if (!await _confirmExamLegacyReview(d.intent, d.review)) {
-            window.showToast?.('Đã dừng khoản thu để đối chiếu phiếu cũ.');
-            throw _examError('exam/review-declined', 'Đã dừng khoản thu để đối chiếu phiếu cũ.');
+        if (d.status !== 'REVIEW_REQUIRED') {
+            examReviewNotice?.remove();
+            examReviewNotice = null;
+            return d;
         }
         if (!_currentExamIntent(d.intent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
+        const key = _examReviewKey(d.intent, d.review);
+        if (examReviewApproval !== key) {
+            _showExamLegacyReview(d.intent, d.review, host);
+            throw _examError('exam/review-required', 'Hồ sơ có phiếu cũ cần đối chiếu.');
+        }
+        examReviewApproval = null;
         return { status: 'UNPAID', period: d.period, intent: Object.freeze({ ...d.intent,
             examHistoryReview: { uid: d.intent.uid, digest: d.review.digest } }) };
     },

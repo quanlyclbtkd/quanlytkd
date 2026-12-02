@@ -8044,8 +8044,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             if (!isSingleBranch) cell(row, branchName(profile.branch || 'CS1')).className = 'col-branch';
             cell(row, belt);
             cell(row, payment ? `Đã nộp (${money(payment.amount)})${previousEvidence ? ' · lần xác minh trước' : ''}`
-                : complete ? 'Chưa nộp — đã xác minh'
-                : view?.state === 'LOADING' ? 'Đang xác minh' : 'Chưa xác minh trạng thái');
+                : window.FinanceService?.examUnpaidLabel?.(id, view) || 'Chưa ghi nhận đóng phí');
             const action = cell(row);
             if (isAdmin) {
                 const button = document.createElement('button');
@@ -9878,7 +9877,7 @@ window.processMultiItem = async (action) => {
                 if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
                 if (hasExam) {
                     const decision = await window.FinanceService.requireExamUnpaidForWrite({
-                        studentName: name, examTitle, amount: examFee, expectedContext: _miExpectedContext,
+                        studentName: name, examTitle, amount: examFee, expectedContext: _miExpectedContext, reviewModal: 'multiItemModal',
                     });
                     if (decision.status === 'PAID') return { examAlreadyPaid: true };
                     _miExamIntent = decision.intent;
@@ -10064,7 +10063,7 @@ window.processMultiItem = async (action) => {
         document.getElementById('multiItemModal').style.display = 'none';
         if (action === 'report') return _miReceiptResult;
     } catch(err) {
-        if(err?.code==='exam/review-declined')return;
+        if(err?.code==='exam/review-required')return;
         if (action === 'pay' && typeof window.recordFinancialActionAudit === 'function') window.recordFinancialActionAudit('multiitem.pay', 'error', Object.assign({}, _miAuditPayload, { error: err && err.message || String(err) }), { intent: _miAuditIntent });
         console.error(err); alert(err?.code==='finance/write-context-stale'||err?.code==='multiitem/stale-profile-branch'?'CLB hoặc dữ liệu thanh toán đã thay đổi. Khoản thu chưa được ghi. Vui lòng mở lại thao tác Thu.':'Lỗi: ' + err.message);
     } finally {
