@@ -55,6 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-quarter-r4-2e873760f812";
+
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
 }
@@ -165,6 +167,10 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
  * @returns {{accepted:boolean,coalesced?:boolean,deduped?:boolean,reason?:string}}
  */
 export function requestExamPresentationRefresh(reason = 'profiles-server-fresh', profileAuthority = null) {
+    if (_isExamActive()) {
+        if (!FinanceService.getExamQuarterView()?.ledger) requestExamQuarterRefresh('exam-profile-ready');
+        else FinanceService.refreshExamQuarterProfileProjection();
+    }
     return _triggerExamRender(reason, {
         dedupeProfileAuthority: true,
         profileAuthority,
@@ -186,6 +192,7 @@ export function mountExamListeners(context = {}) {
         || 'unknown';
     const key = _examKey(clubId);
 
+    requestExamQuarterRefresh('exam-tab-entry');
     if (hasListener(key)) {
         // Đã mount — trigger render thôi
         markListenerSnapshot(key);
@@ -217,4 +224,20 @@ export function mountExamListeners(context = {}) {
 export function cleanupExamListeners(reason = 'tab-leave') {
     const clubId = (window.__store && window.__store.clubId) || 'unknown';
     removeListener(_examKey(clubId), reason);
+}
+
+/** All quarter load triggers share the existing tab presentation owner. */
+export function requestExamQuarterRefresh(reason = 'exam-quarter-refresh', options = {}) {
+    if (!_isExamActive()) return;
+    const pending = FinanceService.loadExamQuarterEvidence(options);
+    _triggerExamRender(reason);
+    void pending.then(evidence => {
+        if (evidence && evidence === FinanceService.getExamQuarterView()) _triggerExamRender('exam-quarter-evidence');
+    });
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.requestExamQuarterRefresh = requestExamQuarterRefresh;
+    window.examQuarterForMonth = month => FinanceService.examQuarterForMonth(month);
+    window.addEventListener('app:context-ready', () => requestExamQuarterRefresh('exam-context-ready'));
 }

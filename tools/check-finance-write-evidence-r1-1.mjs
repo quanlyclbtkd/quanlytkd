@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isExactR4 } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
 let fail=0; const ok=(n,c,d='')=>{if(c)console.log('✅',n);else{fail++;console.error('❌',n,d)}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -80,7 +81,27 @@ evidenceRows=[];profileUpdates=0;d=await B.deleteTuitionTransaction({txId:'del2'
 evidenceFail=true;profileUpdates=0;d=await B.deleteTuitionTransaction({txId:'del3',transaction:{id:'del3',type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('EVIDENCE_FAILURE_DOES_NOT_LOWER_PROFILE',d.transactionDeleted===true&&d.profileReconcileVerified===false&&profileUpdates===0);
 // exam resolver server existing, failure
 window.FinanceService=FinanceService;window.__store.profiles={'Nguyen A':{profileId:'p1'}};window.getCanonicalStudentName=(x)=>x;window.buildCanonicalExamPaymentLedger=({month,transactions})=>{const found=(transactions||[]).find(t=>(t.type==='Lệ phí thi'||t.examAmount>0)&&t.txMonth===month);return{byName:found?{'Nguyen A':found}:{}}};
-resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',studentName:'Nguyen A',profileId:'p1',txMonth:'2026-09',amount:250000}],metadata:trusted}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};d=await FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});ok('QUICKCOLLECT_EXISTING_SERVER_PAYMENT_ZERO_WRITE_DECISION',d.status==='PAID');
+resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',studentName:'Nguyen A',profileId:'p1',txMonth:'2026-09',amount:250000}],metadata:trusted}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};d=await FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});if (isExactR4()) {
+    ok('QUICKCOLLECT_MONTHLY_READ_IS_NOT_QUARTER_AUTHORITY',d.status==='UNKNOWN');
+    window.__store.selectedMonth='2026-09';
+    window.__store.currentUser={uid:'u1'};
+    window.__store.profiles={ 'nguyen-a':{profileId:'p1',displayName:'Nguyen A'} };
+    window._fb_init.getDoc=async()=>({metadata:trusted,exists:()=>true,data:()=>({
+        examQuarterSealV1:{phase:'sealed-read-only',revision:'verified-1',periods:{'2026-Q3':{documents:1,unresolved:0}}},
+    })});
+    window._fb_init.getDocsFromServer=async()=>snap({metadata:trusted,rows:[
+        {id:'exam1',type:'Lệ phí thi',profileId:'p1',studentName:'Nguyen A',txMonth:'2026-09',
+            date:'2026-09-10',examPeriod:'2026-Q3',examTitle:'Thi Quý 3/2026',amount:250000},
+    ]});
+    await FinanceService.loadExamQuarterEvidence();
+    d=await FinanceService.resolveExamPaymentForWrite({studentName:'nguyen-a'});
+    ok('QUICKCOLLECT_VERIFIED_QUARTER_POSITIVE_ZERO_WRITE_DECISION',d.status==='PAID'&&d.period==='2026-Q3');
+    delete window.__store.currentUser;
+    delete window._fb_init.getDocsFromServer;
+    delete window._fb_init.getDoc;
+} else {
+    ok('QUICKCOLLECT_EXISTING_SERVER_PAYMENT_ZERO_WRITE_DECISION',d.status==='PAID');
+}
 resetCoverage();sourcePages={byTxMonth:[{rows:[],metadata:{fromCache:true,hasPendingWrites:false}}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};d=await FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});ok('EXAM_EVIDENCE_FAILURE_ZERO_WRITE_DECISION',d.status==='UNKNOWN');
 // Exam decision must also fail closed when the captured auth/session context becomes stale mid-read.
 resetCoverage();sourcePages={byTxMonth:[{rows:[],metadata:trusted}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};delayMs=20;const examStaleP=FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});await sleep(2);window.__verifiedAuthContextState={...window.__verifiedAuthContextState,generation:8};d=await examStaleP;ok('EXAM_CONTEXT_STALE_ZERO_WRITE',d.status==='UNKNOWN');window.__verifiedAuthContextState={...window.__verifiedAuthContextState,generation:7};delayMs=0;

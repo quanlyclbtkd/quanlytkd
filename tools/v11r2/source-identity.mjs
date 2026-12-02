@@ -7,6 +7,8 @@ import {buildTag} from './import-graph.mjs';
 import {stagingRuntimeOverrides} from '../v11r3/staging-source.mjs';
 import {releaseCacheLineage} from '../qr-report-release-closure-r1-1/release-policy.mjs';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
+import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
+import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
 import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
 import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
 import {lockCacheLineage} from '../multiitem-single-flight-lock-ownership-r1/lineage.mjs';
@@ -2190,7 +2192,9 @@ export function verifySourceIdentity(root, actualRuntimeSHA256) {
     ? MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE : undefined)
   ?? (actualRuntimeSHA256===debtFilterPin.runtimeSHA256 ? debtFilterPin : undefined)
   ?? (actualRuntimeSHA256===debtRenderCheckpoint.runtimeSHA256 ? debtRenderCheckpoint : undefined)
-  ?? (actualRuntimeSHA256===examFeeCheckpoint.runtimeSHA256 ? examFeeCheckpoint : undefined);
+  ?? (actualRuntimeSHA256===examFeeCheckpoint.runtimeSHA256 ? examFeeCheckpoint : undefined)
+  ?? (actualRuntimeSHA256===examFeeOrderingCheckpoint.runtimeSHA256 ? examFeeOrderingCheckpoint : undefined)
+  ?? (actualRuntimeSHA256===examQuarterR4.runtimeSHA256 ? examQuarterR4 : undefined);
  if(!exact&&fs.existsSync(path.join(root,'STAGING_SOURCE_ONLY.json')))return verifyDerivedStaging(root,actualRuntimeSHA256,pinned);
  const p = exact||ACCEPTED_SOURCE, manifestPath = path.join(root,p.manifest);
  need(fs.existsSync(manifestPath) && sha(fs.readFileSync(manifestPath)) === p.manifestSHA256,'SOURCE_MANIFEST_NOT_ACCEPTED');

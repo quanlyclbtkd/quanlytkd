@@ -1,0 +1,34 @@
+[
+  {
+    "from": "index.html",
+    "to": "app.js",
+    "kind": "html-script",
+    "before": "app.js?v=a9r18-mi-lock-r1-a9c92d0246b0",
+    "after": "app.js?v=a9r18-exam-fee-ordering-r3-app-478bdc721c0f",
+    "token": "a9r18-exam-fee-ordering-r3-app-478bdc721c0f"
+  },
+  {
+    "from": "index.html",
+    "to": "js/main.js",
+    "kind": "script-loader",
+    "before": "./js/main.js?v=a9r18-exam-fee-context-r2-main-6a784338253b",
+    "after": "./js/main.js?v=a9r18-exam-fee-ordering-r3-main-81503797d528",
+    "token": "a9r18-exam-fee-ordering-r3-main-81503797d528"
+  },
+  {
+    "from": "js/main.js",
+    "to": "js/modules/finance.js",
+    "kind": "static",
+    "before": "./modules/finance.js?v=a9r18-inventory-stock-authority-r1-20261108",
+    "after": "./modules/finance.js?v=a9r18-exam-fee-ordering-r3-finance-f61accbc6d33",
+    "token": "a9r18-exam-fee-ordering-r3-finance-f61accbc6d33"
+  },
+  {
+    "from": "js/main.js",
+    "to": "app.js",
+    "kind": "script-loader",
+    "before": "app.js?v=a9r18-inventory-stock-authority-r1-20261108",
+    "after": "app.js?v=a9r18-exam-fee-ordering-r3-app-478bdc721c0f",
+    "token": "a9r18-exam-fee-ordering-r3-app-478bdc721c0f"
+  }
+]

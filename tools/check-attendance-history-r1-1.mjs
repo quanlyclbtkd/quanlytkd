@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { examQuarterR4 } from './exam-quarter-r4/pin.mjs';
+import { isExactR4, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import {pathToFileURL} from 'node:url';
 import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
 import {buildImportGraph} from './v11r2/import-graph.mjs';
@@ -73,7 +75,14 @@ check('COACH_LEGACY_HISTORY_DENIED',!rows.some(r=>r.id==='ns'));
 if(process.env.ATT_R1_1_SKIP_CACHE!=='1'){
  check('ATTENDANCE_R1_1_INDEX_MAIN_USES_ACCEPTED_PARENT_TOKEN',!!ACCEPTED_PARENT_LINEAGE&&!!_mainEdge&&html.includes(_mainEdge.url)&&new URL(_mainEdge.url,'https://qa/').searchParams.get('v')===ACCEPTED_PARENT_LINEAGE);
  check('ATTENDANCE_R1_1_MAIN_ATTENDANCE_USES_NEW_TOKEN',main.includes(`./modules/attendance.js?v=${NEW}`));
- check('ATTENDANCE_R1_1_MAIN_REPORT_PARENT_USES_NEW_TOKEN',main.includes(`./modules/reports/reportExportFacade.js?v=${NEW}`));
+ const reportEdge = './modules/reports/reportExportFacade.js?v=';
+ const reportParent = isExactR4(root)
+    ? examQuarterR4.cacheLineageScopes.find(({edges}) => edges.some(([from,to]) =>
+        from === 'js/main.js' && to === 'js/modules/reports/reportExportFacade.js'))?.token
+    : NEW;
+ const originalReportParent = isExactR4(root) ? restoreR3Runtime(root).restored['js/main.js'] : main;
+ check('ATTENDANCE_R1_1_MAIN_REPORT_PARENT_USES_NEW_TOKEN', !!reportParent && main.includes(reportEdge+reportParent)
+    && originalReportParent.includes(reportEdge+NEW));
  check('ATTENDANCE_R1_1_ATTENDANCE_SERVICE_USES_NEW_TOKEN',att.includes(`../services/attendance.service.js?v=${NEW}`));
  check('ATTENDANCE_R1_1_REPORT_EXCEL_USES_NEW_TOKEN',reportFacade.includes(`./attendanceExcelReport.js?v=${NEW}`));
  const old='qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029';

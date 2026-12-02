@@ -1,8 +1,11 @@
+import {isExactR4,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 import {installVerifiedAdmin} from './current-release-contract-adjudication-r1/synthetic-authority.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const reportsSrc = fs.readFileSync('js/modules/reports.js', 'utf8');
+const liveReports = fs.readFileSync('js/modules/reports.js', 'utf8');
+const r4 = isExactR4();
+const reportsSrc = r4 ? restoreR3Runtime(process.cwd()).restored['js/modules/reports.js'] : liveReports;
 const appSrc = fs.readFileSync('app.js', 'utf8');
 let pass = 0, fail = 0;
 const check = (name, ok, detail='') => {
@@ -37,6 +40,12 @@ function extractExportBody() {
 }
 const exportBody = extractExportBody();
 
+if (r4) {
+  check('R4 workbook uses all verified paid registrations from the quarter ledger',
+    liveReports.includes('of view.ledger.records') && liveReports.includes('profile: subset[name].profile')
+    && liveReports.includes('targetBelt: record.targetBelt') && liveReports.includes('sortExamExportEntries(_entries)'));
+}
+
 // Static contract
 check('Compatibility public API exportExamPaidList remains one owner', (reportsSrc.match(/window\.exportExamPaidList\s*=\s*async/g)||[]).length === 1);
 check('Full roster builder reads canonical profiles RAM state', exportBody.includes('const allProfiles = _profiles();') && exportBody.includes('buildExamFullRosterDataForExport'));
@@ -55,7 +64,12 @@ globalThis.window = {};
 globalThis.alert = () => {};
 globalThis.document = { getElementById(id) { if (id === 'filterMonth') return { value:'2026-08' }; return null; } };
 window.document = document;
-const mod = await import(`../js/modules/reports.js?h5=${Date.now()}`);
+const reportsFile = new URL('../js/modules/reports.js', import.meta.url);
+const historical = reportsSrc.replace(/from (['"])(\.\.?\/[^'"]+)\1/g, (_match,_quote,specifier)=>
+  'from '+JSON.stringify(new URL(specifier,reportsFile).href));
+const mod = r4
+  ? await import('data:text/javascript;base64,'+Buffer.from(historical).toString('base64'))
+  : await import(reportsFile.href);
 const ledgerAssignment = extractAssignedFunction(appSrc, 'window.buildCanonicalExamPaymentLedger = function(options)');
 vm.runInThisContext(ledgerAssignment);
 

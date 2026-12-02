@@ -19,6 +19,9 @@
 
 import { InventoryService } from "./inventory.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
 
+import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth } from "../core/examPeriod.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-quarter-r4-2e873760f812";
+
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
 function _clubId() { const id = (window.__store || {}).clubId; if (!id) throw new Error('[FinanceService] clubId chưa sẵn sàng'); return id; }
@@ -121,22 +124,138 @@ function _recordEvidenceAudit(row) {
     metrics.requests.push({ ...row, at: Date.now() });
     if (metrics.requests.length > 100) metrics.requests.shift();
 }
-async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 500, maxPages = 100 }) {
+async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 500, maxPages = 100, quarterRead = null }) {
     const { getDocs, startAfter } = _sdk();
     let cursor = null, pageCount = 0, paginationComplete = false, allPagesServerConfirmed = true;
     const rows = [];
     for (let i = 0; i < maxPages; i++) {
-        const snap = await getDocs(buildQuery(cursor, pageSize, startAfter));
+        if (quarterRead && !quarterRead.current()) break;
+        let snap;
+        try {
+            snap = await (quarterRead?.getPage || getDocs)(buildQuery(cursor, pageSize, startAfter));
+        } catch (error) {
+            if (!quarterRead) throw error;
+            allPagesServerConfirmed = false;
+            pageCount++;
+            break;
+        }
         pageCount++;
         const meta = snap && snap.metadata;
-        if (!meta || meta.fromCache !== false || meta.hasPendingWrites !== false) allPagesServerConfirmed = false;
-        for (const d of (snap?.docs || [])) rows.push({ id: d.id, ...d.data() });
+        const confirmed = meta?.fromCache === false && meta.hasPendingWrites === false;
+        if (!confirmed) allPagesServerConfirmed = false;
+        if (quarterRead && (!confirmed || !quarterRead.current())) break;
+        for (const d of (snap?.docs || [])) {
+            rows.push(quarterRead ? { ...d.data(), id: d.id } : { id: d.id, ...d.data() });
+        }
         if ((snap?.docs?.length || 0) < pageSize) { paginationComplete = true; break; }
         cursor = snap.docs[snap.docs.length - 1];
         if (!cursor) break;
     }
     return { source, rows, pageCount, documentCount: rows.length, paginationComplete, allPagesServerConfirmed };
 }
+const EXAM_READ_ONLY_MESSAGE = 'Đang tạm khóa thu và hủy lệ phí thi theo quý. Danh sách đã nộp vẫn có thể xem.';
+const EXAM_CACHE_AGE_MS = 60_000;
+const EXAM_ROLES = new Set(['admin', 'owner', 'viewer', 'super_admin']);
+let examQuarterSlot = null;
+
+function _examContext() {
+    const st = window.__store || {};
+    const auth = window.__verifiedAuthContextState || {};
+    const actor = st.auth?.currentUser || st.currentUser;
+    const context = _financialWriteContext();
+    const selected = globalThis.document?.getElementById('filterMonth')?.value || st.selectedMonth || '';
+    const period = quarterFromMonth(selected);
+    if (!_financialWriteContextCurrent(context) || actor?.uid !== context.uid
+        || auth.branchSelectionPending === true || auth.clubId !== context.clubId || !EXAM_ROLES.has(auth.role) || auth.role !== window.userRole
+        || !period.periodKey || !st.db) return null;
+    return { ...context, role: auth.role, period, key: JSON.stringify([context, auth.role, period.periodKey]) };
+}
+
+function _quarterSlotCurrent(slot) {
+    return examQuarterSlot === slot && _examContext()?.key === slot.context.key;
+}
+
+function _verifiedSnapshot(snapshot) {
+    return snapshot?.metadata?.fromCache === false && snapshot.metadata.hasPendingWrites === false;
+}
+
+function _sealedQuarterCoverage(snapshot, periodKey) {
+    if (!_verifiedSnapshot(snapshot) || !snapshot.exists()) return null;
+    const authority = snapshot.data()?.examQuarterSealV1;
+    const coverage = authority?.periods?.[periodKey];
+    if (authority?.phase !== 'sealed-read-only' || typeof authority.revision !== 'string' || !authority.revision
+        || !Number.isSafeInteger(coverage?.documents) || coverage.documents < 0
+        || coverage.unresolved !== 0) return null;
+    return { revision: authority.revision, documents: coverage.documents };
+}
+
+async function _loadExamQuarterSlot(slot) {
+    const sdk = _sdk(), db = _db(), { clubId, period } = slot.context;
+    const col = sdk.collection(db, 'clubs', clubId, 'transactions');
+    const root = sdk.doc(db, 'clubs', clubId);
+    const current = () => _quarterSlotCurrent(slot);
+    const readCoverage = async () => {
+        try {
+            return _sealedQuarterCoverage(await sdk.getDoc(root), period.periodKey);
+        } catch (_) {
+            return null; // Positive evidence can still be queried independently.
+        }
+    };
+    const coverage = await readCoverage();
+    if (!current()) return null;
+    const exact = (source, constraints) => _readCompleteQuerySource({
+        ctx: slot.context,
+        source,
+        quarterRead: { current, getPage: sdk.getDocsFromServer },
+        pageSize: 200,
+        maxPages: 12,
+        buildQuery: (cursor, size, startAfter) => sdk.query(col, ...constraints,
+            ...(cursor ? [startAfter(cursor)] : []), sdk.limit(size)),
+    });
+    const canonical = exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)]);
+    const sources = await Promise.all(coverage ? [canonical] : [
+        canonical,
+        exact('legacy-title', [sdk.where('examTitle', 'in', examPeriodSearchTerms(period.periodKey))]),
+        exact('legacy-standalone', [
+            sdk.where('type', 'in', ['Lệ phí thi', 'Chi phí kỳ thi']),
+            sdk.where('txMonth', '>=', period.startMonth), sdk.where('txMonth', '<=', period.endMonth),
+            sdk.orderBy('txMonth'), sdk.orderBy('timestamp', 'desc'),
+        ]),
+    ]);
+    if (!current()) return null;
+    const checkedCoverage = coverage ? await readCoverage() : null;
+    if (!current()) return null;
+    const queryComplete = sources.every(s => s.paginationComplete && s.allPagesServerConfirmed);
+    const exactCount = new Set(sources[0].rows.map(row => row.id)).size;
+    slot.verifiedSeal = !!checkedCoverage && checkedCoverage.revision === coverage.revision
+        && checkedCoverage.documents === coverage.documents && queryComplete && coverage.documents === exactCount;
+    const rows = new Map();
+    // New confirmed data takes precedence, including a cancellation for an old positive.
+    for (const source of sources) for (const row of source.rows) if (!rows.has(row.id)) rows.set(row.id, row);
+    if (!queryComplete) {
+        for (const row of slot.previousRows) if (!rows.has(row.id)) rows.set(row.id, row);
+    }
+    slot.rows = Array.from(rows.values());
+    const ledger = buildExamQuarterLedger(period.periodKey, slot.rows, {
+        profiles: window.__store?.profiles, verifiedSeal: slot.verifiedSeal,
+    });
+    const verifiedComplete = slot.verifiedSeal && !ledger.issues.length && !ledger.duplicates.length;
+    const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
+        verifiedComplete, canCollect: false, ledger, coverageRevision: checkedCoverage?.revision || null,
+        queryComplete, queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount,
+            complete: s.paginationComplete && s.allPagesServerConfirmed })), coverageReads: coverage ? 2 : 1,
+        contextKey: slot.context.key, loadedAt: Date.now() };
+    return evidence;
+}
+
+function _assertExamPaymentWritable(row) {
+    if (hasExamPayment(row)) {
+        const err = new Error(EXAM_READ_ONLY_MESSAGE);
+        err.code = 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION';
+        throw err;
+    }
+}
+
 async function _readServerCompleteMonth(ctx, reason) {
     const sdk = _sdk();
     const { query, collection, where, limit } = sdk;
@@ -193,6 +312,7 @@ export const FinanceService = {
      * @returns {string} ID của doc vừa tạo
      */
     async addTransaction(data) {
+        _assertExamPaymentWritable(data);
         const { addDoc } = _sdk();
         const colRef = _colRef();
         if (!colRef) throw new Error('[FinanceService] colRef chưa sẵn sàng');
@@ -258,31 +378,10 @@ export const FinanceService = {
         catch (error) { console.warn('[FinanceService] committed delete projection failed:', error); }
     },
 
-    /** Narrow exam cancellation; identity/amount fields cannot be caller patched. */
-    async cancelExamPayment(tx) {
-        const id = String(tx?.id || '').trim();
-        if (!id || id === 'undefined' || tx?.examPaidCancelled === true) throw new Error('[FinanceService] Lệ phí thi không hợp lệ.');
-        if (tx.type === 'Lệ phí thi') {
-            const impact = window.TransactionDeleteIntegrity?.analyzeTransactionDeleteImpact?.(tx);
-            if (!impact?.safeToHardDelete || impact.hasTuition || impact.hasInventory
-                || !Number.isFinite(Number(tx.amount)) || Number(tx.amount) <= 0) throw new Error('[FinanceService] Không thể xóa lệ phí thi có liên kết.');
-            await this.deleteTransaction(id);
-            return { id, deleted: true };
-        }
-        if (tx.type !== 'Học phí + Lệ phí thi' || !Number.isFinite(Number(tx.tuitionAmount))
-            || Number(tx.tuitionAmount) <= 0 || !Number.isFinite(Number(tx.examAmount))
-            || Number(tx.examAmount) <= 0 || tx.relatedInvId
-            || (Array.isArray(tx.components) && tx.components.some(c => c?.kind === 'inventory'))) {
-            throw new Error('[FinanceService] Không thể hủy thành phần lệ phí thi trong giao dịch này.');
-        }
-        const patch = {
-            type: 'Học phí', amount: Number(tx.tuitionAmount), examAmount: 0,
-            examPaidCancelled: true, examPaidCancelledAt: Date.now(),
-            examPaidCancelledBy: window.currentUserEmail || ''
-        };
-        const { doc, updateDoc } = _sdk();
-        await updateDoc(doc(_db(), 'clubs', _clubId(), 'transactions', id), patch);
-        return { id, deleted: false, patch };
+    async cancelExamPayment() {
+        const err = new Error(EXAM_READ_ONLY_MESSAGE);
+        err.code = 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION';
+        throw err;
     },
 
     /**
@@ -345,27 +444,79 @@ export const FinanceService = {
     getRuntimeTransactionRowsForEvidence() { return _runtimeTransactionRows(); },
     getWriteEvidenceMetrics() { return { requests: _evidenceMetrics.requests.map(x => ({ ...x })), singleFlightHits: _evidenceMetrics.singleFlightHits, reads: _evidenceMetrics.reads }; },
 
-    async resolveExamPaymentForWrite({ profile, studentName, month, reason = 'exam-write' } = {}) {
-        const name = String(studentName || '').trim();
-        const ctx = _evidenceContext(month);
-        const build = window.buildCanonicalExamPaymentLedger;
-        if (!name || !ctx.month || typeof build !== 'function') return { status: 'UNKNOWN', code: 'EXAM_EVIDENCE_UNVERIFIED', context: ctx };
-        const canonicalName = typeof window.getCanonicalStudentName === 'function' ? window.getCanonicalStudentName(name, window.__store?.profiles || window.allProfiles || {}) : name;
-        const hasPayment = rows => !!build({ month: ctx.month, transactions: rows })?.byName?.[canonicalName];
-        const currentRows = _runtimeTransactionRows();
-        if (hasPayment(currentRows)) return { status: 'PAID', source: 'positive-current-evidence', rows: currentRows, context: ctx };
-        const current = this.getCurrentMonthEvidenceForWrite({ month: ctx.month });
-        if (current.strictCurrentCoverageComplete) return { status: 'VERIFIED_UNPAID', source: 'strict-current-coverage', rows: current.rows, context: ctx };
-        const complete = await this.getCompleteMonthEvidence({ month: ctx.month, reason, expectedContext: ctx });
-        if (!complete.serverComplete || !complete.contextStillCurrent || !_evidenceContextCurrent(ctx)) return { status: 'UNKNOWN', code: complete.code || 'EXAM_EVIDENCE_UNVERIFIED', context: ctx, evidence: complete };
-        return hasPayment(complete.rows)
-            ? { status: 'PAID', source: 'server-complete-evidence', rows: complete.rows, context: ctx }
-            : { status: 'VERIFIED_UNPAID', source: 'server-complete-evidence', rows: complete.rows, context: ctx };
+    /** This checkpoint exposes read evidence and never grants a collection decision. */
+    getExamQuarterView() {
+        const context = _examContext();
+        if (!context) return null;
+        const slot = examQuarterSlot;
+        if (slot?.context.key !== context.key) return { period: context.period.periodKey,
+            label: examPeriodLabel(context.period.periodKey), state: 'WAITING', canCollect: false };
+        if (slot.view?.verifiedComplete && Date.now() - slot.view.loadedAt > EXAM_CACHE_AGE_MS) {
+            return { ...slot.view, state: 'PARTIAL', verifiedComplete: false };
+        }
+        return slot.view;
+    },
+
+    async loadExamQuarterEvidence({ refresh = false } = {}) {
+        const context = _examContext();
+        if (!context) {
+            examQuarterSlot = null;
+            return null;
+        }
+        const previous = examQuarterSlot?.context.key === context.key ? examQuarterSlot : null;
+        if (!refresh && previous?.flight) return previous.flight;
+        if (!refresh && previous?.view?.loadedAt && Date.now() - previous.view.loadedAt <= EXAM_CACHE_AGE_MS) return previous.view;
+        const slot = { context, view: { period: context.period.periodKey, label: examPeriodLabel(context.period.periodKey), state: 'LOADING', canCollect: false,
+            ledger: previous?.view?.ledger || null }, flight: null, previousRows: previous?.rows || [], rows: [] };
+        examQuarterSlot = slot;
+
+        slot.flight = _loadExamQuarterSlot(slot).then(evidence => {
+            if (!_quarterSlotCurrent(slot) || !evidence) return null;
+            slot.view = evidence;
+            return evidence;
+        }).catch(() => {
+            if (!_quarterSlotCurrent(slot)) return null;
+            slot.view = { ...slot.view, state: 'PARTIAL', verifiedComplete: false, loadedAt: Date.now() };
+            return slot.view;
+        }).finally(() => { slot.flight = null; });
+        return slot.flight;
+    },
+
+    refreshExamQuarterProfileProjection() {
+        const slot = examQuarterSlot;
+        if (!slot?.view?.loadedAt || !_quarterSlotCurrent(slot) || !slot.rows.length) return;
+        const fresh = Date.now() - slot.view.loadedAt <= EXAM_CACHE_AGE_MS;
+        const verifiedSeal = fresh && slot.verifiedSeal;
+        const ledger = buildExamQuarterLedger(slot.view.period, slot.rows, {
+            profiles: window.__store?.profiles, verifiedSeal,
+        });
+        const verifiedComplete = verifiedSeal && !ledger.issues.length && !ledger.duplicates.length;
+        slot.view = { ...slot.view, ledger, verifiedComplete, state: verifiedComplete ? 'COMPLETE' : 'PARTIAL' };
+    },
+    examEvidenceAffectedBy(previous, next) {
+        const context = _examContext();
+        if (!context) return false;
+        const fingerprint = rows => JSON.stringify(rows.filter(row =>
+            (hasExamPayment(row) || row.examPaidCancelled === true || row.type === 'Chi phí kỳ thi')
+            && (!row.examPeriod || row.examPeriod === context.period.periodKey))
+            .map(row => [row.id, row.profileId, row.type, row.examAmount, row.amount, row.examPeriod, row.date,
+                row.txMonth, row.branch, row.examTitle, row.examTargetBelt, row.examPaidCancelled, row.components])
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+        return fingerprint(previous) !== fingerprint(next);
+    },
+    examQuarterForMonth(month) { return quarterFromMonth(month).periodKey; },
+    isExamPaymentRecord(row) { return hasExamPayment(row); },
+    examWriteHoldMessage() { return EXAM_READ_ONLY_MESSAGE; },
+
+    async resolveExamPaymentForWrite({ studentName } = {}) {
+        const view = this.getExamQuarterView();
+        if (view?.ledger?.byProfile?.[studentName]) return { status: 'PAID', period: view.period, source: 'verified-quarter-positive' };
+        return { status: 'UNKNOWN', code: 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION', period: view?.period };
     },
 
     async requireExamUnpaidForWrite(args = {}) {
         const d = await this.resolveExamPaymentForWrite(args);
-        if (d?.status === 'UNKNOWN') { const e = new Error('Chưa xác minh đủ dữ liệu giao dịch. Khoản thu chưa được thực hiện. Vui lòng thử lại khi kết nối ổn định.'); e.code = d.code || 'EXAM_EVIDENCE_UNVERIFIED'; throw e; }
+        if (d?.status === 'UNKNOWN') { const e = new Error(EXAM_READ_ONLY_MESSAGE); e.code = d.code; throw e; }
         return d;
     },
 
@@ -587,6 +738,7 @@ export const FinanceService = {
             throw new Error('[FinanceService] Firestore atomic batch chưa sẵn sàng.');
         }
         const transactions = Array.isArray(plan.transactions) ? plan.transactions : [];
+        for (const item of transactions) _assertExamPaymentWritable(item.data);
         const profileUpdates = Array.isArray(plan.profileUpdates) ? plan.profileUpdates : [];
         const operationCount = transactions.length + profileUpdates.length;
         const SAFE_LIMIT = 400;

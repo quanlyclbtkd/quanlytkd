@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {isExactR4,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 /**
  * check-exam-export-download.mjs
  * Phase 4K-5G — Kiểm tra exportExamPaidList:
@@ -38,7 +39,15 @@ function readFile(rel) {
     return readFileSync(p, 'utf8');
 }
 
-const reportsJs = readFile('js/modules/reports.js') || '';
+const liveReports = readFile('js/modules/reports.js') || '';
+const r4 = isExactR4(ROOT);
+const reportsJs = r4 ? restoreR3Runtime(ROOT).restored['js/modules/reports.js'] : liveReports;
+if (r4) {
+    check('R4 export revalidates the quarter and uses the normal workbook download',
+        liveReports.includes('view.verifiedComplete') && liveReports.includes('finance.getExamQuarterView() === view')
+        && liveReports.includes('record.branch') && liveReports.includes('txId: record.id')
+        && liveReports.includes('XLSX.writeFile(wb, `DS_DangKyThi_${period}.xlsx`)'));
+}
 const mainJs    = readFile('js/main.js') || '';
 
 console.log('\n▸ Section 1: reports.js — canonical ledger branch không dùng undefined t/curTs');

@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { examQuarterR4, runtimeDeltaSHA256 } from './pin.mjs';
+import { runtimeHash } from '../v11r2/cutover.mjs';
+import { examFeeOrderingCheckpoint as ancestor } from '../exam-fee-ordering-r3/pin.mjs';
+
+const sha = data => createHash('sha256').update(data).digest('hex');
+const read = (root, name) => fs.readFileSync(path.join(root, name));
+
+export function isExactR4(root = process.cwd()) {
+    return runtimeHash(root) === examQuarterR4.runtimeSHA256;
+}
+
+export function restoreR3Runtime(root) {
+    const delta = read(root,'tools/exam-quarter-r4/runtime-delta.json');
+    const manifest = read(root,ancestor.manifest);
+    assert.equal(sha(delta),runtimeDeltaSHA256);
+    assert.equal(sha(manifest),ancestor.manifestSHA256);
+    const {changes,newRuntime} = JSON.parse(delta);
+    const parent = JSON.parse(manifest);
+    const restored = {};
+    for (const [name,hunks] of Object.entries(changes)) {
+        const data = read(root,name), parts = [];
+        let cursor = 0;
+        for (const {offset,length,sha256,previousHex} of hunks) {
+            assert(Number.isSafeInteger(offset) && Number.isSafeInteger(length) && offset>=cursor && length>=0 && offset+length<=data.length);
+            const current = data.subarray(offset,offset+length);
+            assert.equal(sha(current),sha256,'R4 byte range: '+name);
+            parts.push(data.subarray(cursor,offset),Buffer.from(previousHex,'hex'));
+            cursor=offset+length;
+        }
+        const original=Buffer.concat([...parts,data.subarray(cursor)]);
+        assert.equal(sha(original),name==='firestore.rules'?ancestor.rulesSHA256:parent.canonicalRuntimeFiles[name],'R3 source: '+name);
+        restored[name]=original.toString('utf8');
+    }
+    for (const [name,hash] of Object.entries(newRuntime)) assert.equal(sha(read(root,name)),hash);
+    return {restored, parent, newRuntime};
+}

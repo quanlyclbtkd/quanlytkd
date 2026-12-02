@@ -7,7 +7,7 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-quarter-r4-2e873760f812";
 import { StudentService } from "../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
 import { attachTransactionPageProjection } from './finance/finance.pagination.js?v=a9r18-qr-memo-r1-2d-20261103';
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
@@ -206,6 +206,10 @@ export function initFinance() {
             if(!confirm('Xóa mục Kho này?'))return false;
             try{await window.InventoryService.deleteItem(hint,{previous,reason:'inventory-row-delete-no-finance-tx'});window.showToast?.('✅ Đã xóa!');return true;}catch(error){console.error('[finance.js] inventory delete lỗi:',error);alert('Không thể xóa mục Kho.');return false;}
         }
+        if (FinanceService.isExamPaymentRecord?.(txToDelete)) {
+            window.showToast?.(FinanceService.examWriteHoldMessage());
+            return false;
+        }
         const impact = window.TransactionDeleteIntegrity
             ? window.TransactionDeleteIntegrity.analyzeTransactionDeleteImpact(txToDelete)
             : null;
@@ -349,6 +353,11 @@ export function initFinance() {
                 || typeof window.buildCanonicalExamPaymentLedger !== 'function'
                 || typeof window.mergeTransactionIntoRuntimeStore !== 'function') return false;
 
+            if (FinanceService.examWriteHoldMessage) {
+                const decision = await FinanceService.resolveExamPaymentForWrite({ studentName: name });
+                window.showToast(decision.status === 'PAID' ? 'ℹ️ Võ sinh đã nộp lệ phí thi kỳ này.' : FinanceService.examWriteHoldMessage());
+                return false;
+            }
             const paid = () => {
                 const st = window.__store || {};
                 const rows = [
@@ -367,8 +376,7 @@ export function initFinance() {
             const curBelt = profile.belt || 'Đai trắng - Cấp 10';
             const nextBelt = window.BELT_NEXT?.[curBelt] || curBelt;
             const title = `Thi lên ${nextBelt}`;
-            const feeEl = document.getElementById('exam_fee_all_actual');
-            const suggested = window.getClubExamFee?.() || feeEl?.value || 250000;
+            const suggested = window.getClubExamFeeState?.().amount ?? '';
             const input = prompt(`Nhập lệ phí thi của ${displayName}:`, suggested);
             if (input == null || !/^[\d.,\s]+$/.test(String(input).trim())) return false;
 
@@ -490,6 +498,10 @@ export function initFinance() {
             ? String(document.getElementById('tx_exam_title').value || '').trim() : '';
         if (type === 'Học phí + Lệ phí thi' && (_positiveAmount(examAmount) == null || !examTitle)) {
             window.showToast('⚠️ Lệ phí thi không hợp lệ.');
+            return false;
+        }
+        if ((type === 'Lệ phí thi' || type === 'Học phí + Lệ phí thi') && FinanceService.examWriteHoldMessage) {
+            window.showToast(FinanceService.examWriteHoldMessage());
             return false;
         }
         if (isTuition && !_guardAllowed('tuition.transactionForm', {
@@ -784,7 +796,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-inventory-stock-authority-r1-20261108").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-exam-quarter-r4-2e873760f812").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -964,7 +976,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-qr-memo-r1-2d-20261103");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1078,7 +1090,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-qr-memo-r1-2d-20261103");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

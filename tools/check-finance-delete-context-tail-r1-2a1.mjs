@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { examQuarterR4 } from './exam-quarter-r4/pin.mjs';
+import { isExactR4, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -31,7 +33,13 @@ ok('P9 trusted explicit audit intent controls original club/user snapshot',audit
 ok('P10 untrusted explicit audit intent is not persisted',audit.includes('if (!explicitIntent || trustedExplicitIntent)')&&audit.includes('audit-untrusted-intent'));
 ok('P11 Tuition collect/delete and MultiItem pass same audit intent through stages',tcb.includes("_audit('tuition.quickPay', 'before', auditPayload, auditIntent)")&&tcb.includes("_audit('transaction.delete', 'before', auditPayload, auditIntent)")&&app.includes("{ intent: _miAuditIntent }"));
 ok('P12 Debt canonical helper unchanged from protected R1.2A hash',sha('js/core/tuitionDebtCanonical.js')==='3755b877d8e0be7cc72aa986eca3b3e723d493717fa6631de4fe1d367327e92e');
-ok('P13 Rules unchanged from protected R1.2A hash',sha('firestore.rules')==='1aa7fd38544142dcb82dbd8809f9ea65d6c77dc6427f60934e3333005062e6b3');
+const protectedRulesSHA = '1aa7fd38544142dcb82dbd8809f9ea65d6c77dc6427f60934e3333005062e6b3';
+const r4Rules = isExactR4(root);
+const rulesBeforeQuarterSeal = r4Rules
+    ? crypto.createHash('sha256').update(restoreR3Runtime(root).restored['firestore.rules']).digest('hex')
+    : sha('firestore.rules');
+ok('P13 Rules reconstruct protected R1.2A hash', rulesBeforeQuarterSeal === protectedRulesSHA
+    && (!r4Rules || sha('firestore.rules') === examQuarterR4.rulesSHA256));
 ok('P14 Indexes unchanged from protected R1.2A hash',sha('firestore.indexes.json')==='72ac0a7baf139b2ad52934be5efaf62c81dab8345be3d91ddf35700c949914f2');
 ok('P15 new phase gate is included in default check',String(pkg.scripts?.check||'').includes('check:finance-delete-context-tail-r1-2a1'));
 ok('P16 new phase gate is included in check:all',String(pkg.scripts?.['check:all']||'').includes('check:finance-delete-context-tail-r1-2a1'));

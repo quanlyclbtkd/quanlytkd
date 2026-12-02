@@ -100,7 +100,16 @@ export function openFixture(auth,id,options={}) {
         _activeTxProjectionEpoch:originalGeneration,transactionCoverage:{clubId:initialClub,month:MONTH,ready:true,
             complete:!options.reads,pageServerComplete:!options.reads,readMode:mode,pageEvidence:{epoch:originalGeneration}}};
     window.allProfiles=profiles; window.allTransactions=[];
-    window.FinanceService=FinanceService;
+    if (FinanceService.examWriteHoldMessage) {
+        // The reference fixture exercises the existing component plans with a synthetic SDK.
+        // Real quarter admission is covered by a separate fail-closed Emulator fixture.
+        const { examWriteHoldMessage, ...planService } = FinanceService;
+        window.FinanceService = { ...planService, async resolveExamPaymentForWrite({ month }) {
+            const evidence = await planService.getCompleteMonthEvidence({ month });
+            if (!evidence.serverComplete || !evidence.contextStillCurrent) return { status: 'UNKNOWN' };
+            return { status: evidence.rows.some(row => planService.isExamPaymentRecord(row)) ? 'PAID' : 'VERIFIED_UNPAID' };
+        }};
+    } else window.FinanceService=FinanceService;
     window.InventoryService=InventoryService;
     window.formatMonthCompact=format.formatMonthCompact;
     window.formatTuitionMonthList=months=>format.formatMonthCompact(months.join(','));

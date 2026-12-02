@@ -1,3 +1,4 @@
+import {isExactR4} from './exam-quarter-r4/scope.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -60,7 +61,9 @@ const controls=[
  ['attendance-shift-filter',dailyContract,s=>s.replace(/if \(shiftId(?: && !historicalReopen)?\) baseConstraints\.push\(where\('shiftId', '==', shiftId\)\);/,'')],
  ['finance-index-errors',financeContract,mutateFinanceErrorResets],
  ['exam-fee-setting',examContract,s=>{
-   const mutated=s.replace(/window\.getClubExamFee\?\.\(\)\s*\|\|\s*(?=feeEl\?\.value)/,'');
+   const successor = "window.getClubExamFeeState?.().amount ?? ''";
+   const mutated = s.includes(successor) ? s.replace(successor, '250000')
+     : s.replace(/window\.getClubExamFee\?\.\(\)\s*\|\|\s*(?=feeEl\?\.value)/,'');
    assert.notEqual(mutated,s,'Missing actual Exam fee source anchor');
    return mutated;
  }],
@@ -76,6 +79,17 @@ export async function runLegacyMutations(){
 for(const n of ['scale','search','shift','finance','exam','display','auth','hydrate','zero','coach','partial'])assert.equal(await contract(n),true,n);
 await financeSuccessContract();
 await financeSuccessContract(mutateFinanceErrorResets);
+if (isExactR4()) {
+ assert.equal(await examContract(undefined,{quarterHold:true}),true);
+ let changed=false;
+ await assert.rejects(examContract(source=>{
+   const next=source.replace('if (FinanceService.examWriteHoldMessage) {','if (false) {');
+   changed=next!==source;
+   return next;
+ },{quarterHold:true}),{message:/Quarter hold precedes prompt/});
+ assert(changed,'R4 mutation must alter reachable Exam hold condition');
+ console.log('CAUGHT exam-quarter-hold-bypassed');
+}
 const results=[];
 for(const [name,test,mutate] of controls){
  let caught=false, changed=false;

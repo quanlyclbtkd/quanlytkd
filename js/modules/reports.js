@@ -1062,167 +1062,39 @@ export function initReports() {
     // ════════════════════════════════════════════════════════════
 
     window.exportExamPaidList = async () => {
-        const _exportGuard=_reportExportGuard(["filterMonth"]);
-        await _exportGuard.wait(()=>(window.ensureXlsxReady?.('reports-export-exam-paid-list')));
-        // Phase 4.0A-2: Metrics
+        const _exportGuard = _reportExportGuard([]);
         const _examStartMs = Date.now();
+        const finance = window.FinanceService;
+        const period = finance?.getExamQuarterView?.()?.period;
+        if (!period) return window.showToast?.('Chưa xác định được quý cần xuất.');
+        const view = await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true }));
+        const valid = () => view?.period === period && view.verifiedComplete
+            && finance.getExamQuarterView() === view;
+        if (!valid()) return window.showToast?.('Chưa đủ dữ liệu quý để xuất danh sách đã nộp.');
+        if (!view.ledger.records.length) return window.showToast?.('Quý này chưa có đăng ký đã nộp.');
+
+        const knownTargets = new Set(Object.values(window.BELT_NEXT || {}));
+        if (view.ledger.records.some(record => !record.targetBelt || !knownTargets.has(record.targetBelt))) {
+            return window.showToast?.('Một số chứng từ chưa xác minh được đai đăng ký. Vui lòng đối soát trước khi xuất.');
+        }
+
+        await _exportGuard.wait(() => window.ensureXlsxReady?.('reports-export-exam-paid-list'));
+        if (!valid()) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
         window.__reportsModuleMetrics.examPaidExportCalls++;
         window.__reportsModuleMetrics.lastExportType = 'exam-paid';
-        const selMonth    = document.getElementById('filterMonth').value;
-        // Phase 4.0A-4: Dual-source load (txMonth + date range) + dedupe by document id
-        // Helper: manual dedupe by document id as fallback
-        const _manualDedupeById = (docs) => {
-            const _seen = new Set();
-            return docs.filter(d => {
-                const _id = (d && (d.id || d._id || (d.ref && d.ref.id)));
-                if (!_id) return true;
-                if (_seen.has(_id)) return false;
-                _seen.add(_id);
-                return true;
-            });
-        };
-
-        // Compute startDate / endDate from selMonth (YYYY-MM)
-        const [_epY, _epM] = (selMonth || '').split('-').map(Number);
-        const _startDate = selMonth ? `${selMonth}-01` : '';
-        const _endDate   = (selMonth && _epY && _epM)
-            ? `${String(_epY).padStart(4,'0')}-${String(_epM).padStart(2,'0')}-${String(new Date(_epY, _epM, 0).getDate()).padStart(2,'0')}`
-            : '';
-
-        let allTransactions = [];
-        let _txMonthCount = 0, _dateCount = 0;
-        try {
-            const _txColRef = _colRef();
-            let _txByMonth = [], _txByDate = [];
-
-            // Source 1: query by txMonth field
-            if (typeof window.loadTransactionsForTxMonthRange === 'function') {
-                _txByMonth = await _exportGuard.wait(()=>(window.loadTransactionsForTxMonthRange({
-                    colRef:     _txColRef,
-                    startMonth: selMonth,
-                    endMonth:   selMonth,
-                    reason:     'exam-paid-export-txMonth',
-                })));
-                _txMonthCount = _txByMonth.length;
-            } else throw new Error('Thiếu nguồn giao dịch txMonth.');
-
-            // Source 2: query by date field (catches docs missing txMonth)
-            if (typeof window.loadTransactionsForDateRange === 'function' && _startDate && _endDate) {
-                _txByDate = await _exportGuard.wait(()=>(window.loadTransactionsForDateRange({
-                    colRef:    _txColRef,
-                    startDate: _startDate,
-                    endDate:   _endDate,
-                    reason:    'exam-paid-export-date',
-                })));
-                _dateCount = _txByDate.length;
-            } else throw new Error('Thiếu nguồn giao dịch theo ngày.');
-
-            // Merge + dedupe by document id
-            const _combined = [..._txByMonth, ..._txByDate];
-            allTransactions = typeof window.dedupeDocsById === 'function'
-                ? window.dedupeDocsById(_combined)
-                : _manualDedupeById(_combined);
-
-            if (window.__reportsModuleMetrics) {
-                window.__reportsModuleMetrics.examPaidPaginatedLoadUsed++;
-                window.__reportsModuleMetrics.examPaidTxMonthDocs = _txMonthCount;
-                window.__reportsModuleMetrics.examPaidDateDocs    = _dateCount;
-                window.__reportsModuleMetrics.examPaidDedupeDocs  = allTransactions.length;
-            }
-            console.debug('[ReportsModule] examPaidList load: txMonth=', _txMonthCount, 'date=', _dateCount, 'deduped=', allTransactions.length);
-        } catch (_txErr) {
-            _exportGuard.ensure();
-            console.error('[ReportsModule] exportExamPaidList incomplete:', _txErr);
-            window.showToast?.('⚠️ Chưa đọc đủ giao dịch. Không thể xuất danh sách thi.', 6000);
-            return;
-        }
+        const quarterLabel = view.label;
         const allProfiles = _profiles();
-        const clubConfig  = _config();
-        const clubData    = _clubData();
-        const XLSX        = _XLSX();
-
-        // Phase 4K-4H: helper fallbacks (nếu chưa có trên window)
-        function _fallbackExtractName(t) {
-            const desc = String(t.description || '').trim();
-            const m = desc.match(/^(.*?)\s*\(Thi lên\s*.*?\)/i);
-            if (m && m[1]) return m[1].trim();
-            const m2 = desc.match(/^(.*?)\s*\(Thi\s+.*?\)/i);
-            if (m2 && m2[1]) return m2[1].trim();
-            const m3 = desc.match(/^(.*?)\s*\([^)]*\)\s*$/);
-            if (m3 && m3[1]) return m3[1].trim();
-            return desc;
-        }
-        function _fallbackGetTargetBelt(t, p) {
-            const desc = String(t.description || '');
-            const m = desc.match(/(Thi lên\s*(.*?))\s*\)?$/i);
-            if (m && m[1]) return m[1].trim();
-            return t.examTitle || 'Kỳ thi';
-        }
-
-        // Phase 4K-5C: Dùng canonical ledger nếu có — đảm bảo dedupe nhất quán với UI
-        let paidData = {};
-        try {
-        if (typeof window.buildCanonicalExamPaymentLedger === 'function') {
-            // H6: export transaction subset is passed explicitly; never mutate canonical runtime store.
-            const _ledger = window.buildCanonicalExamPaymentLedger({
-                month: selMonth,
-                transactions: allTransactions
-            });
-
-            _ledger.records.forEach(r => {
-                const profile = allProfiles[r.studentName] || {};
-                const targetBelt = r.targetBelt
-                    || (typeof window.getExamTargetBeltFromTx === 'function' ? window.getExamTargetBeltFromTx(r.sourceTx, profile) : _fallbackGetTargetBelt(r.sourceTx || {}, profile));
-                paidData[r.studentName] = {
-                    targetBelt,
-                    amount: Number(r.amount || 0),
-                    branch: r.branch || (r.sourceTx && r.sourceTx.branch) || profile.branch || 'CS1',
-                    txId: r.txId || (r.sourceTx && r.sourceTx.id) || '',
-                    timestamp: Number(r.timestamp || (r.sourceTx && r.sourceTx.timestamp) || 0),
-                    sourceType: r.txType || '',
-                    profileFound: !!profile
-                };
-            });
-        } else {
-            // Fallback: dùng raw transactions nếu canonical ledger chưa có
-            allTransactions.forEach(t => {
-                if ((t.type === 'Lệ phí thi' || t.type === 'Học phí + Lệ phí thi') && (t.txMonth === selMonth || (t.date && t.date.startsWith(selMonth)))) {
-                    if (t.examPaidCancelled === true) return;
-                    const feeAmt = t.type === 'Học phí + Lệ phí thi' ? Number(t.examAmount || 0) : Number(t.amount || 0);
-                    if (feeAmt <= 0) return;
-                    const rawName = typeof window.extractExamStudentName === 'function' ? window.extractExamStudentName(t) : _fallbackExtractName(t);
-                    const stuName = typeof window.getCanonicalStudentName === 'function' ? window.getCanonicalStudentName(rawName, allProfiles) : rawName.replace(/\s*\(\s*$/, '').trim();
-                    if (!stuName) return;
-                    const profile = allProfiles[stuName] || {};
-                    const targetBelt = typeof window.getExamTargetBeltFromTx === 'function' ? window.getExamTargetBeltFromTx(t, profile) : _fallbackGetTargetBelt(t, profile);
-                    const old = paidData[stuName];
-                    const curTs = Number(t.timestamp || 0);
-                    if (!old || curTs >= Number(old.timestamp || 0)) {
-                        paidData[stuName] = {
-                            targetBelt,
-                            amount: feeAmt,
-                            branch: t.branch || (profile && profile.branch) || 'CS1',
-                            txId: t.id || t.txId || '',
-                            timestamp: curTs
-                        };
-                    }
-                }
-            });
-        }
-        } catch (_paidDataErr) {
-            _exportGuard.ensure();
-            console.error('[ReportsModule] exportExamPaidList paidData build error:', _paidDataErr && _paidDataErr.message);
-            if (window.__reportsModuleMetrics) window.__reportsModuleMetrics.lastError = String(_paidDataErr && _paidDataErr.message);
-        }
-
-        const examRosterData = buildExamFullRosterDataForExport({
-            profiles: allProfiles,
-            paidByName: paidData,
-            classifyProfileStatus: typeof window.classifyProfileStatus === 'function' ? window.classifyProfileStatus : undefined,
-            beltNext: window.BELT_NEXT || {},
-        });
-        if (Object.keys(examRosterData).length === 0) {
-            return alert('Không có võ sinh đang tập để xuất danh sách.');
+        const clubConfig = _config();
+        const clubData = _clubData();
+        const XLSX = _XLSX();
+        const examRosterData = Object.create(null);
+        for (const record of view.ledger.records) {
+            const profile = allProfiles[record.profileId] || {};
+            examRosterData[record.profileId] = {
+                profile: { ...profile, displayName: record.displayName, belt: record.beltAtPayment },
+                branch: record.branch, currentBelt: record.beltAtPayment,
+                targetBelt: record.targetBelt, paid: true, amount: record.amount, txId: record.id,
+            };
         }
 
         const NCOLS    = 11;
@@ -1273,7 +1145,7 @@ export function initReports() {
             const _entries = Object.keys(subset).map(name => ({
                 name,
                 ...(subset[name] || {}),
-                profile: allProfiles[name] || {},
+                profile: subset[name].profile,
             }));
             const sortedEntries = sortExamExportEntries(_entries);
 
@@ -1290,7 +1162,7 @@ export function initReports() {
             const ws_data = [
                 [mc(titleLine1, fTitle, fillTitle, bBold, cCenter),
                  ...Array.from({length: NCOLS-1}, () => mc('', fTitle, fillTitle, bBold, cCenter))],
-                [mc(`Kỳ thi: ${formatMonth(selMonth)}  —  ${clubName.toUpperCase()}`, fSub, fillSub, bMix, cCenter),
+                [mc(`Kỳ thi: ${quarterLabel}  —  ${clubName.toUpperCase()}`, fSub, fillSub, bMix, cCenter),
                  ...Array.from({length: NCOLS-1}, () => mc('', fSub, fillSub, bMix, cCenter))],
                 [mc(titleLine2, fSub, fillSub, bMixBorder, cCenter),
                  ...Array.from({length: NCOLS-1}, () => mc('', fSub, fillSub, bMixBorder, cCenter))],
@@ -1385,7 +1257,8 @@ export function initReports() {
         }
 
         _exportGuard.ensure();
-            XLSX.writeFile(wb, `DS_DangKyThi_${selMonth}_${clubName.replace(/\s/g,'_')}.xlsx`);
+        if (!valid()) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
+        XLSX.writeFile(wb, `DS_DangKyThi_${period}.xlsx`);
         // Phase 4.0A-2: Record duration
         window.__reportsModuleMetrics.lastExportDurationMs = Date.now() - _examStartMs;
         window.__reportsModuleMetrics.lastError = null;

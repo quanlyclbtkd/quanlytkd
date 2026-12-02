@@ -35,7 +35,7 @@ import {
     renderExamBranchFees,
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
-} from "../modules/dashboard.js?v=a9r18-reachable-dom-trust-r1-4b-20261105";
+} from "../modules/dashboard.js?v=a9r18-exam-quarter-r4-2e873760f812";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';

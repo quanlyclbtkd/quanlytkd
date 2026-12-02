@@ -112,16 +112,16 @@ import { LegacyRenderEntrypoints }            from './core/legacyRenderEntrypoin
 import { InlineHandlerAudit }                from './core/inlineHandlerAudit.js';
 import { EventActionBridge, initEventActionBridge } from './ui/eventActionBridge.js';
 import { initLegacyUiShell }                  from './ui/legacyUiShell.js';
-import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=att-history-r1-1-20261031";
+import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-exam-quarter-r4-2e873760f812";
 import { store, resetStore, installSemanticSourceEpochBridge } from './store.js';
 import { initFirebase }                        from "./firebase/config.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
 import { showToast, registerToastGlobal }      from './ui/toast.js';
 import { registerModalGlobals }                from './ui/modal.js';
-import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { initRender }                          from "./ui/render.js?v=a9r18-debt-render-cache-key-r1";
+import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { initRender }                          from "./ui/render.js?v=a9r18-exam-quarter-r4-2e873760f812";
 // V5U6D compatibility marker: ./ui/render.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 // Phase 3.4: Render Isolation Architecture — island initialisers + legacy shims
-import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-qr-memo-r1-2d-20261103";
+import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812";
 import { initStudentIslands, registerStudentsLegacyGlobals }     from "./ui/render/renderStudents.js?v=a9r18-debt-render-cache-key-r1";
 import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
 import { initAttendanceIslands }                                  from './ui/render/renderAttendance.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d';
@@ -249,7 +249,7 @@ import { SecurityPosture }   from './core/securityPosture.js';
 import { ActionGuard }        from './core/actionGuard.js';
 import { initCanonicalDomainCommandBoundary } from './core/canonicalDomainCommandBoundary.js?v=tuition-command-cutover-20260730-v5u2';
 import { initStudentStatusCommandBoundary } from "./core/studentStatusCommandBoundary.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
-import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-inventory-stock-authority-r1-20261108";
+import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-exam-quarter-r4-2e873760f812";
 // Phase 4K-6E: Transaction Delete Integrity
 import { TransactionDeleteIntegrity } from './core/transactionDeleteIntegrity.js';
 // Phase 4K-6F: Legacy App Kernel Audit + Diagnostics Extraction
@@ -293,7 +293,7 @@ import {
     getQuitStatusValues,
     getProfilesListenerMetrics,
     ensureAllProfilesForExport,
-} from "./listeners/profiles.listeners.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+} from "./listeners/profiles.listeners.js?v=a9r18-exam-quarter-r4-2e873760f812";
 // Compatibility marker: ./listeners/profiles.listeners.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 
 // H8R2.1 cache compatibility: ./listeners/profiles.listeners.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./modules/attendance.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./core/studentStatusCommandBoundary.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1 ; ./modules/inventory.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
@@ -351,7 +351,7 @@ import {
 } from './firebase/paginatedQuery.js';
 
 // ── Phase 2d–3.2A: Business modules (eager — cần khi login) ────
-import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-debt-filter-accessible-name-r1";
+import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-exam-quarter-r4-2e873760f812";
 // V5U6G compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // Compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // PHẦN 1 FIX + Phase 4K-2: Unified Search Controller — real cache + SearchBlob + stale guard
@@ -363,13 +363,13 @@ import {
     debugSearchPerformance,
 } from './modules/searchRuntime.js?v=student-given-name-priority-20260811-v5u3';
 // Compatibility marker: ./modules/finance.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
-import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-inventory-stock-authority-r1-20261108";
+import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-exam-quarter-r4-2e873760f812";
 import { initInventory }                              from "./modules/inventory.js?v=a9r18-inventory-stock-authority-r1-20261108";
 // Compatibility marker: from './modules/attendance.js'
 import { initAttendance }                             from "./modules/attendance.js?v=att-history-r1-1-20261031";
 // Compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // V5U6G1 compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
-import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-reachable-dom-trust-r1-4b-20261105";
+import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-exam-quarter-r4-2e873760f812";
 // V5U6C1 compatibility markers retained for lineage-only regression gates:
 // ./ui/render.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
 // ./listeners/profiles.listeners.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
@@ -1123,8 +1123,11 @@ function _installExamFeeSettingBridges() {
     window.__examFeeSettingBridgesInstalled = true;
 
     const DEFAULT_EXAM_FEE = 250000;
-    let publishedFeeContext = null;
+    let published = null;
+    let activeRead = null;
+    let activeSave = null;
     let saveStatusContext = null;
+    let inputDraftContext = null;
 
     function getExamFeeContext() {
         const store = window.__store || {};
@@ -1136,22 +1139,49 @@ function _installExamFeeSettingBridges() {
             sessionEpoch: auth.sessionEpoch, authGeneration: auth.authGeneration };
     }
 
+    function sameExamFeeContext(left, right) {
+        return !!left && !!right && left.db === right.db && left.clubId === right.clubId
+            && left.uid === right.uid && left.role === right.role
+            && left.generation === right.generation && left.sessionEpoch === right.sessionEpoch
+            && left.authGeneration === right.authGeneration;
+    }
+
     function isExamFeeContextCurrent(expected) {
-        if (!expected) return false;
-        const current = getExamFeeContext();
-        return !!current && current.db === expected.db && current.clubId === expected.clubId
-            && current.uid === expected.uid && current.role === expected.role
-            && current.generation === expected.generation && current.sessionEpoch === expected.sessionEpoch
-            && current.authGeneration === expected.authGeneration;
+        return sameExamFeeContext(getExamFeeContext(), expected);
+    }
+
+    function canSaveExamFee(context) {
+        return !!context && ['admin', 'owner', 'super_admin'].includes(context.role);
     }
 
     function normalizeExamFee(value) {
-        const n = Number(String(value || '').replace(/[^\d]/g, ''));
-        if (!Number.isFinite(n) || n <= 0) return DEFAULT_EXAM_FEE;
-        return Math.round(n);
+        const text = typeof value === 'string' ? value.trim() : '';
+        const amount = typeof value === 'number' ? value
+            : /^\d+$|^\d{1,3}(?:\.\d{3})+$/.test(text) ? Number(text.replaceAll('.', '')) : NaN;
+        return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
     }
 
-    
+    function publishFee(context, status, fee, reason) {
+        published = { context, status, fee };
+        if (fee == null) return;
+        window.clubExamFee = fee;
+        window.__store ??= {};
+        window.__store.clubSettings ??= {};
+        window.__store.clubSettings.examFee = fee;
+        window.__store.examFee = fee;
+        window.__store._lastExamFeeReason = reason;
+        window.__store._lastExamFeeUpdatedAt = Date.now();
+    }
+
+    function inspectSetting(snapshot) {
+        const data = snapshot.exists() ? snapshot.data() : null;
+        const hasFee = !!data && Object.hasOwn(data, 'examFee');
+        const fee = hasFee ? normalizeExamFee(data.examFee) : null;
+        const verified = snapshot.metadata?.fromCache === false && snapshot.metadata?.hasPendingWrites === false;
+        if (!verified || (hasFee && fee == null)) return { status: 'UNVERIFIED', fee };
+        return hasFee ? { status: 'CONFIGURED', fee } : { status: 'ABSENT', fee: null };
+    }
+
 // ══════════════════════════════════════════════════════════════════
 // Phase 4K-5D — VND Money Format Helpers
 // ══════════════════════════════════════════════════════════════════
@@ -1170,132 +1200,96 @@ window.formatVNDText = function(value) {
     return (Number.isFinite(n) ? n : 0).toLocaleString('vi-VN') + ' ₫';
 };
 
-// ── 1. getClubExamFee — nguồn duy nhất cho toàn hệ thống ────
     window.getClubExamFee = function getClubExamFee() {
-        if (publishedFeeContext && !isExamFeeContextCurrent(publishedFeeContext)) return DEFAULT_EXAM_FEE;
-        const st = window.__store || {};
-        const candidates = [
-            st.clubSettings && st.clubSettings.examFee,
-            st.settings && st.settings.examFee,
-            st.examFee,
-            st.currentClub && st.currentClub.examFee,
-            window.clubExamFee
-        ];
-        for (let i = 0; i < candidates.length; i++) {
-            const v = candidates[i];
-            const n = Number(String(v || '').replace(/[^\d]/g, ''));
-            if (Number.isFinite(n) && n > 0) return Math.round(n);
-        }
-        return DEFAULT_EXAM_FEE;
+        return isExamFeeContextCurrent(published?.context) ? published.fee ?? DEFAULT_EXAM_FEE : DEFAULT_EXAM_FEE;
     };
 
-    // ── 2. setClubExamFeeLocal — cập nhật local state ────────────
-    window.setClubExamFeeLocal = function setClubExamFeeLocal(value, reason) {
-        reason = reason || 'manual';
+    window.getClubExamFeeState = function getClubExamFeeState() {
+        if (!isExamFeeContextCurrent(published?.context)) return { status: 'UNVERIFIED', amount: null };
+        const { status, fee } = published;
+        return { status, amount: status === 'CONFIGURED' || status === 'ABSENT' ? fee : null };
+    };
+
+    window.setClubExamFeeLocal = function setClubExamFeeLocal(value, reason = 'manual') {
+        const context = getExamFeeContext();
         const fee = normalizeExamFee(value);
-        publishedFeeContext = getExamFeeContext();
-        window.clubExamFee = fee;
-        if (!window.__store) window.__store = {};
-        if (!window.__store.clubSettings) window.__store.clubSettings = {};
-        window.__store.clubSettings.examFee = fee;
-        window.__store.examFee = fee;
-        window.__store._lastExamFeeReason = reason;
-        window.__store._lastExamFeeUpdatedAt = Date.now();
+        if (!context || fee == null || sameExamFeeContext(activeSave?.context, context)) return null;
+        activeRead = null;
+        publishFee(context, 'UNVERIFIED', fee, reason);
+        window.refreshExamFeeUI?.(reason);
         return fee;
     };
 
-    // ── 3. loadClubExamFeeSetting — đọc từ Firestore theo CLB ────
-    window.loadClubExamFeeSetting = async function loadClubExamFeeSetting(reason) {
-        reason = reason || 'boot';
+    window.loadClubExamFeeSetting = async function loadClubExamFeeSetting(reason = 'boot') {
         const context = getExamFeeContext();
-        if (!context) return null;
+        if (!context || sameExamFeeContext(activeSave?.context, context)) return null;
+        const operation = { context };
+        activeRead = operation;
+        const current = () => activeRead === operation && isExamFeeContextCurrent(context);
+        const previous = isExamFeeContextCurrent(published?.context) ? published.fee : null;
+        published = { context, status: 'LOADING', fee: previous };
+        window.refreshExamFeeUI?.('loading');
+
+        const { getDoc, doc } = window._fb_init || {};
         const { db, clubId } = context;
-
-        const _sdk = window._fb_init || {};
-        const _getDoc = _sdk.getDoc;
-        const _doc = _sdk.doc;
-        if (!_getDoc || !_doc) {
-            console.warn('[exam-fee] Firebase SDK not available, reason:', reason);
-            return window.getClubExamFee();
-        }
-
         try {
-            // Ưu tiên clubs/{clubId}/settings/general
-            try {
-                const generalSnap = await _getDoc(_doc(db, 'clubs', clubId, 'settings', 'general'));
-                if (!isExamFeeContextCurrent(context)) return null;
-                if (generalSnap.exists()) {
-                    const data = generalSnap.data() || {};
-                    if (data.examFee) {
-                        const fee = normalizeExamFee(data.examFee);
-                        window.setClubExamFeeLocal(fee, 'firestore-general-' + reason);
-                        if (typeof window.refreshExamFeeUI === 'function') window.refreshExamFeeUI('loaded-general');
-                        console.info('[exam-fee] loaded from general:', fee, 'club:', clubId);
-                        return fee;
-                    }
-                }
-            } catch (e1) {
-                console.warn('[exam-fee] load general failed:', e1.message || e1);
-            }
-
-            // Fallback: clubs/{clubId}/settings/main_config
-            if (!isExamFeeContextCurrent(context)) return null;
-            try {
-                const mainSnap = await _getDoc(_doc(db, 'clubs', clubId, 'settings', 'main_config'));
-                if (!isExamFeeContextCurrent(context)) return null;
-                if (mainSnap.exists()) {
-                    const data = mainSnap.data() || {};
-                    if (data.examFee) {
-                        const fee = normalizeExamFee(data.examFee);
-                        window.setClubExamFeeLocal(fee, 'firestore-main_config-' + reason);
-                        if (typeof window.refreshExamFeeUI === 'function') window.refreshExamFeeUI('loaded-main_config');
-                        console.info('[exam-fee] loaded from main_config:', fee, 'club:', clubId);
-                        return fee;
-                    }
-                }
-            } catch (e2) {
-                console.warn('[exam-fee] load main_config failed:', e2.message || e2);
-            }
-        } catch (e) {
-            console.warn('[exam-fee] load failed:', e);
+            if (!getDoc || !doc) throw new Error('Exam fee settings SDK unavailable');
+            const general = inspectSetting(await getDoc(doc(db, 'clubs', clubId, 'settings', 'general')));
+            if (!current()) return null;
+            const result = general.status === 'ABSENT'
+                ? inspectSetting(await getDoc(doc(db, 'clubs', clubId, 'settings', 'main_config')))
+                : general;
+            if (!current()) return null;
+            publishFee(context, result.status, result.status === 'ABSENT' ? DEFAULT_EXAM_FEE : result.fee, reason);
+        } catch (error) {
+            if (!current()) return null;
+            published = { context, status: 'UNVERIFIED', fee: null };
+            console.warn('[exam-fee] load failed:', error);
         }
-
-        return isExamFeeContextCurrent(context) ? window.getClubExamFee() : null;
+        window.refreshExamFeeUI?.(reason);
+        return published.fee;
     };
 
-    // ── 4. saveClubExamFeeSetting — lưu Firestore merge:true ─────
     window.saveClubExamFeeSetting = async function saveClubExamFeeSetting(value) {
         const fee = normalizeExamFee(value);
-        const st = window.__store || {};
         const context = getExamFeeContext();
-        if (!context) return null;
-        const { db, clubId } = context;
+        if (!canSaveExamFee(context) || sameExamFeeContext(activeSave?.context, context)) return null;
+        if (fee == null) throw new Error('Invalid exam fee');
+        const { setDoc, doc, serverTimestamp } = window._fb_init || {};
+        if (!setDoc || !doc) throw new Error('Exam fee settings SDK unavailable');
 
-        const _sdk = window._fb_init || {};
-        const _setDoc = _sdk.setDoc;
-        const _doc = _sdk.doc;
-        const _serverTimestamp = _sdk.serverTimestamp;
-
-        if (!_setDoc || !_doc) {
-            throw new Error('Exam fee settings SDK unavailable');
+        const operation = { context };
+        activeSave = operation;
+        activeRead = null;
+        if (published?.status === 'LOADING' && isExamFeeContextCurrent(published.context)) {
+            published = { ...published, status: 'UNVERIFIED' };
         }
-
-        const currentUser = st.currentUser || null;
-
-        await _setDoc(
-            _doc(db, 'clubs', clubId, 'settings', 'general'),
-            {
+        const { db, clubId, uid } = context;
+        const user = window.__store?.currentUser;
+        try {
+            await setDoc(doc(db, 'clubs', clubId, 'settings', 'general'), {
                 examFee: fee,
-                updatedAt: _serverTimestamp ? _serverTimestamp() : Date.now(),
-                updatedBy: currentUser ? (currentUser.email || currentUser.uid || '') : '',
-            },
-            { merge: true }
-        );
-
-        console.info('[exam-fee] saved to Firestore:', fee, 'club:', clubId);
-        if (!isExamFeeContextCurrent(context)) return null;
-        window.setClubExamFeeLocal(fee, 'exam-fee-saved');
-        return fee;
+                updatedAt: serverTimestamp ? serverTimestamp() : Date.now(),
+                updatedBy: user?.uid === uid ? user.email || uid : uid,
+            }, { merge: true });
+            if (activeSave !== operation || !isExamFeeContextCurrent(context)) return null;
+            inputDraftContext = null;
+            publishFee(context, 'CONFIGURED', fee, 'exam-fee-saved');
+            window.refreshExamFeeUI?.('exam-fee-saved');
+            return fee;
+        } catch (error) {
+            if (activeSave === operation && isExamFeeContextCurrent(context)) {
+                const previous = isExamFeeContextCurrent(published?.context) ? published.fee : null;
+                published = { context, status: 'UNVERIFIED', fee: previous };
+                window.refreshExamFeeUI?.('save-failed');
+            }
+            throw error;
+        } finally {
+            if (activeSave === operation) {
+                activeSave = null;
+                if (isExamFeeContextCurrent(context)) window.refreshExamFeeUI?.('save-settled');
+            }
+        }
     };
 
     // ── 5. refreshExamFeeUI — đồng bộ tất cả inputs hiển thị ────
@@ -1306,12 +1300,14 @@ window.formatVNDText = function(value) {
             if (status) status.textContent = '';
             saveStatusContext = null;
         }
-        const fee = window.getClubExamFee ? window.getClubExamFee() : DEFAULT_EXAM_FEE;
-        const fmtFee = window.formatVNDNumber ? window.formatVNDNumber(fee) : fee.toLocaleString('vi-VN');
-
-        // examFeeInput: hiển thị dạng 250.000 (formatted)
+        const state = window.getClubExamFeeState();
+        const fee = state.amount;
+        const fmtFee = fee == null ? '' : window.formatVNDNumber(fee);
         const examFeeInput = document.getElementById('examFeeInput');
-        if (examFeeInput) examFeeInput.value = fmtFee;
+        if (examFeeInput && !isExamFeeContextCurrent(inputDraftContext)) examFeeInput.value = fmtFee;
+        const saveBtn = document.getElementById('saveExamFeeBtn');
+        const context = getExamFeeContext();
+        if (saveBtn) saveBtn.disabled = !canSaveExamFee(context) || sameExamFeeContext(activeSave?.context, context);
 
         // exam_fee_all_display (formatted — dùng bởi formatCurrencyInput)
         const displayEl = document.getElementById('exam_fee_all_display');
@@ -1319,13 +1315,14 @@ window.formatVNDText = function(value) {
 
         // exam_fee_all_actual (raw — chỉ phục vụ luồng thu lệ phí thi; thăng đai không đọc trường này)
         const actualEl = document.getElementById('exam_fee_all_actual');
-        if (actualEl) actualEl.value = String(fee);
+        if (actualEl) actualEl.value = fee == null ? '' : String(fee);
 
         // examFeeDisplay (text node, nếu có)
         const feeDisplayEl = document.getElementById('examFeeDisplay')
             || document.querySelector('[data-role="exam-fee-display"]');
         if (feeDisplayEl) {
-            feeDisplayEl.textContent = window.formatVNDText ? window.formatVNDText(fee) : fee.toLocaleString('vi-VN') + ' ₫';
+            feeDisplayEl.textContent = fee != null ? window.formatVNDText(fee)
+                : state.status === 'LOADING' ? 'Đang tải lệ phí' : 'Chưa xác minh lệ phí';
         }
 
         window.__lastExamFeeReason = reason;
@@ -1343,6 +1340,7 @@ window.formatVNDText = function(value) {
             _feeInput.addEventListener('input', function() {
                 var _raw = window.parseVNDNumber ? window.parseVNDNumber(_feeInput.value) : Number(String(_feeInput.value || '').replace(/\D/g, ''));
                 _feeInput.value = _raw ? _raw.toLocaleString('vi-VN') : '';
+                inputDraftContext = getExamFeeContext();
             });
         }
 
@@ -1356,19 +1354,16 @@ window.formatVNDText = function(value) {
             e.preventDefault();
             const _input = document.getElementById('examFeeInput');
             const _status = document.getElementById('examFeeStatus');
-            // Phase 4K-5D: parse VND format (250.000 → 250000)
-            const fee = window.parseVNDNumber
-                ? window.parseVNDNumber(_input ? _input.value : '')
-                : normalizeExamFee(_input ? _input.value : '');
-
-            if (!fee || fee <= 0) {
+            const context = getExamFeeContext();
+            if (!canSaveExamFee(context) || sameExamFeeContext(activeSave?.context, context)) return;
+            const fee = normalizeExamFee(_input?.value);
+            saveStatusContext = context;
+            if (fee == null) {
                 if (_status) { _status.style.color = '#dc2626'; _status.textContent = '⚠ Lệ phí không hợp lệ'; }
                 return;
             }
 
-            const context = getExamFeeContext();
-            if (!context) return;
-            saveStatusContext = context;
+            btn.disabled = true;
             if (_status) { _status.style.color = '#64748b'; _status.textContent = 'Đang lưu...'; }
 
             try {
@@ -1389,12 +1384,19 @@ window.formatVNDText = function(value) {
                 setTimeout(function() {
                     if (saveStatusContext !== context || !isExamFeeContextCurrent(context)) return;
                     const _s = document.getElementById('examFeeStatus');
-                    if (_s && _s.textContent.includes('Đã lưu')) _s.textContent = '';
+                    if (_s && _s.textContent.includes('Đã lưu')) {
+                        _s.textContent = '';
+                        saveStatusContext = null;
+                    }
                 }, 6000);
             } catch (err) {
                 if (saveStatusContext !== context || !isExamFeeContextCurrent(context)) return;
                 console.error('[exam-fee] save failed:', err);
                 if (_status) { _status.style.color = '#dc2626'; _status.textContent = 'Lưu thất bại, vui lòng kiểm tra quyền hoặc mạng.'; }
+            } finally {
+                if (isExamFeeContextCurrent(context)) {
+                    btn.disabled = sameExamFeeContext(activeSave?.context, context);
+                }
             }
         });
     };
@@ -1448,7 +1450,7 @@ window.formatVNDText = function(value) {
             hiddenActual: actual,
             inputParsed: input,
             formatted: window.formatVNDText ? window.formatVNDText(currentFee) : String(currentFee),
-            sourcePriority: 'getClubExamFee > hidden actual > default'
+            feeAuthority: window.getClubExamFeeState()
         };
         console.table(result);
         return result;
@@ -2514,7 +2516,7 @@ function _loadLegacyApp() {
     if (window.__appLoaded) return Promise.resolve();
     return new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = "app.js?v=a9r18-inventory-stock-authority-r1-20261108";
+        script.src = "app.js?v=a9r18-exam-quarter-r4-2e873760f812";
         script.onload  = () => resolve();
         script.onerror = (err) => reject(new Error('[main.js] Không load được app.js: ' + err));
         document.head.appendChild(script);
@@ -4844,6 +4846,7 @@ window.handleFilterMonthChange = async function(month, reason) {
     window.__store.selectedMonth = selectedMonth;
     window.__store._lastSelectedMonthReason = reason;
     window.__store._dataVersion = (window.__store._dataVersion || 0) + 1;
+    window.requestExamQuarterRefresh?.('exam-filter-month-change');
 
     // 1. Re-subscribe transaction listener (legacy/global)
     if (typeof window.listenToData === 'function') {

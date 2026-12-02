@@ -1,3 +1,4 @@
+import { isExactR4 } from '../exam-quarter-r4/scope.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const ROOT=process.env.ROOT||process.cwd();let pass=0,fail=0;
@@ -19,11 +20,23 @@ async function other(sw='B',reject=false){const{put}=env(),f=setupOther(put);sdk
 async function expCreate(exam=false,sw='B',reject=false){const{put}=env(),f=setupExpense(put,exam);sdk({switchAfterAdd:sw==='none'?'':sw,addReject:reject});await init(`exp-${exam}-${sw}-${reject}`);const ok=await f.onsubmit({preventDefault(){},target:f});return{ok,writes:[...__writes],effects:[...__effects]}}
 async function expEdit(sw='B',reject=false){const{put}=env();put('eexp_txId','e1');put('eexp_branch','CS1');put('eexp_desc','Edit A');put('eexp_amountActual','120000');put('eexp_date','2026-11-03');put('editExpModal').style.display='flex';window.__editingExpenseOriginal={id:'e1',branch:'CS1',description:'Old',amount:100000,date:'2026-11-02',type:'Chi phí'};sdk({switchAfterUpdate:sw==='none'?'':sw,updateReject:reject});await init(`edit-${sw}-${reject}`);const ok=await window.saveEditExpense();return{ok,writes:[...__writes],effects:[...__effects],editing:window.__editingExpenseOriginal,modal:document.getElementById('editExpModal').style.display}}
 let r=await qEvidenceStale();check('QUICKEXAM_EVIDENCE_STALE_ZERO_WRITE',r.ok===false&&r.writes.length===0,JSON.stringify(r));
-r=await qAck('B');const quickExamPrimaryOriginalClub=r.writes.length===1&&r.writes[0].club==='A';check('QUICKEXAM_PRIMARY_ORIGINAL_CLUB',quickExamPrimaryOriginalClub,JSON.stringify(r.writes));check('QUICKEXAM_A_ACK_SWITCH_B_ZERO_B_RENDER',!r.effects.some(x=>x.kind==='renderExam'&&x.club==='B'),JSON.stringify(r.effects));check('QUICKEXAM_A_ACK_SWITCH_B_SUCCESS_REMAINS_SUCCESS',r.ok===true);
+const r4 = isExactR4(ROOT);
+let quickExamPrimaryOriginalClub=false;
+if (r4) {
+    for (const [name,test] of [['A-to-B',()=>qAck('B')],['A-to-A',()=>qAck('none')],
+            ['paid',qPaid],['unknown',qUnknown],['writer-rejection-fixture',qError]]) {
+        r=await test();
+        check('QUICKEXAM_HELD_ZERO_WRITE_'+name,r.ok===false&&r.writes.length===0
+            && !r.effects.some(x=>['txmerge','renderExam'].includes(x.kind))
+            && r.effects.some(x=>x.kind==='toast'&&/tạm khóa|đã nộp/.test(x.msg)));
+    }
+} else {
+r=await qAck('B');quickExamPrimaryOriginalClub=r.writes.length===1&&r.writes[0].club==='A';check('QUICKEXAM_PRIMARY_ORIGINAL_CLUB',quickExamPrimaryOriginalClub,JSON.stringify(r.writes));check('QUICKEXAM_A_ACK_SWITCH_B_ZERO_B_RENDER',!r.effects.some(x=>x.kind==='renderExam'&&x.club==='B'),JSON.stringify(r.effects));check('QUICKEXAM_A_ACK_SWITCH_B_SUCCESS_REMAINS_SUCCESS',r.ok===true);
 r=await qAck('none');check('QUICKEXAM_A_TO_A_NORMAL',r.ok===true&&r.effects.some(x=>x.kind==='renderExam'&&x.club==='A'));
 r=await qPaid();check('QUICKEXAM_PAID_ZERO_WRITE',r.ok===false&&r.writes.length===0);
 r=await qUnknown();check('QUICKEXAM_UNKNOWN_ZERO_WRITE',r.ok===false&&r.writes.length===0);
 r=await qError();check('QUICKEXAM_REAL_FAILURE_REMAINS_FAILURE',r.ok===false&&r.effects.some(x=>x.kind==='toast'&&/Chưa lưu/.test(x.msg)));
+}
 r=await other('B');check('OTHER_INCOME_A_ACK_SWITCH_B_ZERO_B_RESET',r.ok===true&&!r.effects.some(x=>x.kind==='reset'&&x.club==='B'),JSON.stringify(r.effects));check('OTHER_INCOME_A_ACK_SWITCH_B_ZERO_B_TOGGLE',!r.effects.some(x=>x.kind==='toggle'&&x.club==='B'));check('OTHER_INCOME_A_ACK_SWITCH_B_PRIMARY_SUCCESS',r.ok===true);
 r=await other('none');check('OTHER_INCOME_A_TO_A_NORMAL',r.ok===true&&r.effects.some(x=>x.kind==='reset'&&x.club==='A')&&r.effects.some(x=>x.kind==='toggle'&&x.club==='A'));
 r=await other('auth');check('OTHER_INCOME_SAME_CLUB_NEW_AUTH_GENERATION_TAIL_STALE',r.ok===true&&!r.effects.some(x=>x.kind==='reset'));
@@ -37,4 +50,4 @@ r=await expCreate(true,'none',true);check('EXAM_EXPENSE_REAL_FAILURE_REMAINS_FAI
 r=await expEdit('B');check('EXPENSE_EDIT_A_ACK_SWITCH_B_ZERO_B_MODAL_CLOSE',r.ok===true&&r.modal==='flex',JSON.stringify(r));check('EXPENSE_EDIT_A_ACK_SWITCH_B_ZERO_B_EDIT_STATE_CLEAR',r.editing?.id==='e1');check('EXPENSE_EDIT_A_ACK_SWITCH_B_PRIMARY_SUCCESS',r.ok===true);
 r=await expEdit('none');check('EXPENSE_EDIT_A_TO_A_NORMAL',r.ok===true&&r.modal==='none'&&r.editing===null);
 r=await expEdit('none',true);check('EXPENSE_EDIT_REAL_FAILURE_REMAINS_FAILURE',r.ok===false&&r.modal==='flex'&&r.editing?.id==='e1');
-console.log(`\nSTATUS QuickCollectExam primary: ${quickExamPrimaryOriginalClub?'NOT_REPRODUCED':'CHECK_RESULTS'}`);console.log(`STATUS QuickCollectExam tail: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Other Income: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Expense Create: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Exam Expense Create: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Expense Edit: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log('STATUS Admission: COVERED_BY_R1_2C_GATE');console.log(`R1.2B1 BEHAVIOR: ${pass} PASS / ${fail} FAIL`);if(fail)process.exitCode=1;
+console.log(`\nSTATUS QuickCollectExam primary: ${r4?'HELD':quickExamPrimaryOriginalClub?'NOT_REPRODUCED':'CHECK_RESULTS'}`);console.log(`STATUS QuickCollectExam tail: ${r4?'HELD':fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Other Income: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Expense Create: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Exam Expense Create: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log(`STATUS Expense Edit: ${fail?'CHECK_RESULTS':'CLOSED'}`);console.log('STATUS Admission: COVERED_BY_R1_2C_GATE');console.log(`R1.2B1 BEHAVIOR: ${pass} PASS / ${fail} FAIL`);if(fail)process.exitCode=1;

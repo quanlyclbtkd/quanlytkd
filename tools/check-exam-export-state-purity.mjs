@@ -1,3 +1,4 @@
+import {isExactR4,restoreR3Runtime} from './exam-quarter-r4/scope.mjs';
 import {installVerifiedAdmin} from './current-release-contract-adjudication-r1/synthetic-authority.mjs';
 /**
  * Phase 4K-6V5U6H6 — Exam Export State Purity
@@ -10,7 +11,9 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
-const reportsSrc = readFileSync(resolve(root, 'js/modules/reports.js'), 'utf8');
+const liveReports = readFileSync(resolve(root, 'js/modules/reports.js'), 'utf8');
+const r4 = isExactR4(root);
+const reportsSrc = r4 ? restoreR3Runtime(root).restored['js/modules/reports.js'] : liveReports;
 let pass = 0, fail = 0;
 const check = (name, ok, detail='') => {
   if (ok) { pass++; console.log(`✅ ${name}`); }
@@ -76,11 +79,30 @@ window.XLSX = {
   },
   writeFile() {}
 };
-const mod = await import(`../js/modules/reports.js?h6purity=${Date.now()}`);
+const reportsFile = new URL('../js/modules/reports.js', import.meta.url);
+const historical = reportsSrc.replace(/from (['"])(\.\.?\/[^'"]+)\1/g, (_match,_quote,specifier)=>
+  'from '+JSON.stringify(new URL(specifier,reportsFile).href));
+const mod = r4
+  ? await import('data:text/javascript;base64,'+Buffer.from(historical).toString('base64'))
+  : await import(reportsFile.href);
 mod.initReports();
 await window.exportExamPaidList();
 check('E6 ledger failure leaves window.__store.transactions reference unchanged', window.__store.transactions === originalRef);
 check('E6 ledger received loaded export subset without global mutation', Array.isArray(capturedTransactions) && capturedTransactions[0]?.id === 'EXPORT');
+
+if (r4) {
+  const live = await import(reportsFile.href);
+  let reads=0, writes=0;
+  const view={period:'2026-Q3',verifiedComplete:false};
+  window.FinanceService={getExamQuarterView:()=>view,
+    loadExamQuarterEvidence:async options=>{if (options?.refresh) reads++;return view;}};
+  window.XLSX.writeFile=()=>{writes++;};
+  delete window.__reportsModuleInitialized;
+  live.initReports();
+  await window.exportExamPaidList();
+  check('R4 incomplete export leaves monthly runtime state unchanged and does not write',
+    reads===1 && writes===0 && window.__store.transactions===originalRef);
+}
 
 console.log(`\nExam Export State Purity: ${pass}/${pass+fail} PASS`);
 if (fail) process.exit(1);

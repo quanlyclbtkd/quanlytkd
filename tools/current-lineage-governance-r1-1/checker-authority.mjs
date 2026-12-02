@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
+import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
+import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
 import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
 import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
 import { runtimeHash } from '../v11r2/cutover.mjs';
@@ -31,7 +33,7 @@ export function resolveCheckerAuthority(root) {
   // Staging-derived identities are outside these source-lineage test contracts.
   requireCondition(!identity.derivedFrom, 'CHECKER_SOURCE_LINEAGE_NOT_ACCEPTED');
   const selectedPin = [currentPin, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE,
-    MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, debtFilterPin, debtRenderCheckpoint, examFeeCheckpoint]
+    MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, debtFilterPin, debtRenderCheckpoint, examFeeCheckpoint, examFeeOrderingCheckpoint, examQuarterR4]
     .find(pin => pin.id === identity.id);
   if (!selectedPin) return { identity, currentManifest: null };
 

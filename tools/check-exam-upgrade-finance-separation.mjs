@@ -109,8 +109,8 @@ if (block) {
   const checkboxes = [{ value: 'Alice' }, { value: 'Bob' }];
 
   const allProfiles = {
-    Alice: { belt: 'White', branch: 'CS1', tuitionFee: 300000 },
-    Bob: { belt: 'White', branch: 'CS1', tuitionFee: 300000 },
+    Alice: { status: 'active', belt: 'White', branch: 'CS1', tuitionFee: 300000 },
+    Bob: { status: 'active', belt: 'White', branch: 'CS1', tuitionFee: 300000 },
   };
   const storeProfiles = {
     Alice: { ...allProfiles.Alice },
@@ -124,7 +124,9 @@ if (block) {
     window: {
       userRole: 'admin',
       BELT_NEXT: { White: 'Yellow' },
-      __store: { profiles: storeProfiles, transactions: structuredClone(originalTransactions) },
+      __verifiedAuthContextState: { ready: true, role: 'admin', clubId: 'club-1', uid: 'test-admin', generation: 1 },
+      __store: { clubId: 'club-1', currentUser: { uid: 'test-admin' },
+        profiles: storeProfiles, transactions: structuredClone(originalTransactions) },
       showToast(message) { toasts.push(message); },
       __examUpgradeInFlight: false,
     },

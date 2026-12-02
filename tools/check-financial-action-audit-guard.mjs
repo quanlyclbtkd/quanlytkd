@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isExactR4, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
 
 function read(path) {
@@ -44,8 +45,16 @@ const financeDeleteAudit = stage => new RegExp(`recordFinancialActionAudit\\?\\.
 must(tuitionBoundary.includes("_audit('transaction.delete', 'before'") && tuitionBoundary.includes("_audit('transaction.delete', 'after'") && tuitionBoundary.includes("_audit('transaction.delete', 'error'") && ['before','after','error'].every(financeDeleteAudit), 'deleteTx có audit before/after/error ở đúng owner');
 must((inventory.includes("guardFinancialWriteIntent('inventory.markPaid'") || inventory.includes("_financialIntent('inventory.markPaid'")) && inventory.includes('InventoryService.markPaid(invId)'), 'markInvPaid tại owner Kho có Write Intent Guard');
 must((inventory.includes("recordFinancialActionAudit?.('inventory.markPaid', stage") || inventory.includes("_financialAudit('inventory.markPaid', stage")) && ["audit('before'", "audit('after'", "audit('error'"].every(x => inventory.includes(x)), 'markInvPaid tại owner Kho có audit before/after/error');
-must(app.includes("guardFinancialWriteIntent('exam.cancelPayment'"), 'cancelExamPayment có Write Intent Guard');
-must(app.includes("recordFinancialActionAudit('exam.cancelPayment', 'before'") && app.includes("recordFinancialActionAudit('exam.cancelPayment', 'after'") && app.includes("recordFinancialActionAudit('exam.cancelPayment', 'error'"), 'cancelExamPayment có audit before/after/error');
+const r4 = isExactR4();
+const auditOwner = r4 ? restoreR3Runtime(process.cwd()).restored['app.js'] : app;
+if (r4) {
+  const owner = app.slice(app.indexOf('window.cancelExamPayment = async'), app.indexOf('// ─── Phase 4K-4H: Debug helpers'));
+  must(owner.includes('examWriteHoldMessage') && owner.includes('return false') &&
+    !/(guardFinancialWriteIntent|recordFinancialActionAudit|\.cancelExamPayment\(|deleteDoc\()/.test(owner),
+    'R4 Exam cancel holds before audit and writes');
+}
+must(auditOwner.includes("guardFinancialWriteIntent('exam.cancelPayment'"), 'cancelExamPayment có Write Intent Guard');
+must(auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'before'") && auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'after'") && auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'error'"), 'cancelExamPayment có audit before/after/error');
 
 must(app.includes('window.processMultiItem = async (action) =>'), 'processMultiItem vẫn tồn tại');
 must(app.includes("paidUntil: _resultPaidUntil") && app.includes("paidMonths: arrayUnion(...packageMonths)") && /_batch\.update\(doc\(db, 'clubs', (?:currentClubId|_miClubId), 'profiles', name\)/.test(app), 'processMultiItem giữ paidUntil monotonic/paidMonths trong cùng atomic batch và fail-closed nếu profile biến mất');

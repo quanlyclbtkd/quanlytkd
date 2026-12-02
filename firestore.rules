@@ -426,11 +426,24 @@ service cloud.firestore {
         allow delete: if isSuperAdmin() || isClubAdmin(clubId);
       }
 
+      // The new club field is outside clubAdminRootUpdateFieldsOnly.
+      function examQuarterFencePhase() {
+        let club = /databases/$(database)/documents/clubs/$(clubId);
+        return exists(club) ? get(club).data.get('examQuarterSealV1', {}).get('phase', '') : '';
+      }
+
       // Dữ liệu tài chính / kho / báo cáo — Coach không có quyền đọc.
       match /transactions/{transactionId} {
         allow get, list: if isSuperAdmin() || isAdminOrViewer(clubId);
-        allow create, update: if isSuperAdmin() || isClubAdmin(clubId);
-        allow delete: if isSuperAdmin() || isClubAdmin(clubId);
+        allow create, delete: if (isSuperAdmin() || isClubAdmin(clubId))
+          && !(examQuarterFencePhase() in ['normalizing', 'sealed-read-only']);
+        allow update: if (isSuperAdmin() || isClubAdmin(clubId))
+          && !(examQuarterFencePhase() in ['normalizing', 'sealed-read-only'])
+          || (isSuperAdmin() && examQuarterFencePhase() == 'normalizing'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['examPeriod'])
+            && (!request.resource.data.keys().hasAny(['examPeriod'])
+              || (request.resource.data.examPeriod is string
+                && request.resource.data.examPeriod.matches('^[0-9]{4}-Q[1-4]$'))));
       }
 
       match /inventory/{inventoryId} {

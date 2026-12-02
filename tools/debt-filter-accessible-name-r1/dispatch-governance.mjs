@@ -5,12 +5,31 @@ import {runtimeSHA256} from './pin.mjs';
 import {checkpointRuntimeSHA256} from '../debt-filter-render-cache-key-r1/pin.mjs';
 import {verifyDebtCheckpoint} from '../debt-filter-render-cache-key-r1/check-governance.mjs';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
+import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
+import {examQuarterR4} from '../exam-quarter-r4/pin.mjs';
 import {verifyExamFeeCheckpoint} from '../exam-fee-setting-context-r2/check-governance.mjs';
+import {verifyExamFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/check-governance.mjs';
 import {verifyCandidate} from './check-governance.mjs';
+import {verifyExamQuarterR4} from '../exam-quarter-r4/check-governance.mjs';
 
 const root = path.resolve(process.argv[2] ?? process.cwd());
 const runtime = runtimeHash(root);
-if (runtime === examFeeCheckpoint.runtimeSHA256) {
+if (runtime === examQuarterR4.runtimeSHA256) {
+    console.log(JSON.stringify(verifyExamQuarterR4(root), null, 2));
+    for (const name of ['debt-filter-render-cache-key-r1/fixture.mjs', 'exam-fee-setting-context-r2/fixture.mjs',
+        'exam-fee-ordering-r3/fixture.mjs', 'exam-period-normalization-r3/fixture.mjs', 'exam-quarter-r4/runtime-contract.mjs']) {
+        const result = spawnSync(process.execPath, [path.join(root, 'tools', name), root], { cwd: root, stdio: 'inherit' });
+        if (result.error) throw result.error;
+        if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }
+    }
+} else if (runtime === examFeeOrderingCheckpoint.runtimeSHA256) {
+    console.log(JSON.stringify(verifyExamFeeOrderingCheckpoint(root), null, 2));
+    for (const name of ['debt-filter-render-cache-key-r1/fixture.mjs', 'exam-fee-setting-context-r2/fixture.mjs', 'exam-fee-ordering-r3/fixture.mjs', 'exam-period-normalization-r3/fixture.mjs']) {
+        const result = spawnSync(process.execPath, [path.join(root, 'tools', name), root], { cwd: root, stdio: 'inherit' });
+        if (result.error) throw result.error;
+        if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }
+    }
+} else if (runtime === examFeeCheckpoint.runtimeSHA256) {
     console.log(JSON.stringify(verifyExamFeeCheckpoint(root), null, 2));
     for (const pathName of ['debt-filter-render-cache-key-r1/fixture.mjs','exam-fee-setting-context-r2/fixture.mjs']) {
         const result = spawnSync(process.execPath,[path.join(root,'tools',pathName),root],{cwd:root,stdio:'inherit'});

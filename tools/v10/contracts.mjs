@@ -1,3 +1,4 @@
+import {isExactR4,restoreR3Runtime} from '../exam-quarter-r4/scope.mjs';
 import {ReceiptHelpers} from "../../js/modules/receiptHelpers.js";
 // Test-only contracts for historical gates. Executes production function bodies.
 import fs from 'node:fs';
@@ -71,18 +72,24 @@ export async function financeContract(change=x=>x){
   return true;
 }
 
-export async function examContract(change=x=>x){
-  const expr=expression(change(read('js/modules/finance.js')),'window.quickCollectExam =');
+export async function examContract(change=x=>x,{quarterHold=false}={}){
+  const historical=isExactR4()&&!quarterHold ? restoreR3Runtime(process.cwd()).restored : {};
+  const historicalService=historical['js/services/finance.service.js'];
+  const implementation=historicalService
+    ? (await loadCode(importsToAbsolute(historicalService,'js/services/finance.service.js'))).FinanceService
+    : FinanceService;
+  const source=historical['js/modules/finance.js'] || read('js/modules/finance.js');
+  const expr=expression(change(source),'window.quickCollectExam =');
   const writes=[],prompts=[],notices=[];
   const key="Nguyễn 'A' & <B>",display='Nguyễn Văn Mới',clubId='A',month='2026-10';
   const profiles={[key]:{branch:'CS1',displayName:display}};
   const window={__store:{profiles,transactions:[],_activeTxReadMode:'legacy',_activeTxProjectionEpoch:1},
-    BELT_NEXT:{},getClubExamFee:()=>345000,mergeTransactionIntoRuntimeStore(){},showToast:m=>notices.push(m),
+    BELT_NEXT:{},getClubExamFee:()=>345000,getClubExamFeeState:()=>({status:'CONFIGURED',amount:345000}),mergeTransactionIntoRuntimeStore(){},showToast:m=>notices.push(m),
     ProfileCanonicalStore:{resolveDisplayName:()=>display}};
   const {state,store}=installVerifiedAdmin(window,{uid:'admin-A',clubId});
   const coverage={clubId,month,ready:true,complete:true,pageServerComplete:true,pageEvidence:{epoch:1},readMode:'legacy'};
   store.transactionCoverage=coverage;
-  const service={...FinanceService,async addTransaction(tx){
+  const service={...implementation,async addTransaction(tx){
     writes.push(tx);
     store.transactions.push({...tx,id:'exam-fixture-'+writes.length});
   }};
@@ -101,6 +108,15 @@ export async function examContract(change=x=>x){
   const collect=()=>window.quickCollectExam(key,'CS1');
   return withFixtureWindow(window,async()=>{
     const positive=await service.resolveExamPaymentForWrite({studentName:key,profile:profiles[key],month});
+    if (quarterHold) {
+      assert.equal(positive.status,'UNKNOWN');
+      assert.equal(positive.code,'EXAM_QUARTER_WRITE_PENDING_ACTIVATION');
+      assert.deepEqual(await Promise.all([collect(),collect()]),[false,false]);
+      assert.deepEqual(prompts,[],'Quarter hold precedes prompt');
+      assert.deepEqual(writes,[],'Quarter hold prevents initiating primary writes');
+      assert(notices.some(message=>message.includes('tạm khóa')));
+      return true;
+    }
     assert.equal(positive.status,'VERIFIED_UNPAID');
     assert.equal(positive.source,'strict-current-coverage');
     const first=collect();

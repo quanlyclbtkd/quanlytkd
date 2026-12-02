@@ -203,11 +203,17 @@ export function renderBranchStats(bStats) {
         const bName = cfg['branchName' + bi] || ('Cơ sở ' + bi);
         const bd    = bStats[bCode] || { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
         const tuitionEntries = Object.entries(bd.tuitionMap || {}).sort((a, b) => Number(b[0]) - Number(a[0]));
-        const examEntries    = Object.entries(bd.examFeeMap || {}).sort((a, b) => Number(b[0]) - Number(a[0]));
+        const examView = window.FinanceService?.getExamQuarterView?.();
+        const examBranch = examView?.verifiedComplete ? examView.ledger.branchMap[bCode] : null;
+        const groupedFees = {};
+        if (examBranch) for (const receipt of examView.ledger.records) {
+            if (receipt.branch === bCode) groupedFees[receipt.amount] = (groupedFees[receipt.amount] || 0) + 1;
+        }
+        const examEntries = Object.entries(groupedFees).sort((a, b) => Number(b[0]) - Number(a[0]));
         const tuitionBadges  = tuitionEntries.map(([fee, cnt]) =>
             `<span style="font-size:0.72rem;font-weight:700;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:8px;padding:2px 8px;white-space:nowrap;">${Number(fee).toLocaleString()}₫ × ${cnt} VS</span>`
         ).join('');
-        const examRegisteredCount = Number(bd.examRegisteredCount || 0);
+        const examRegisteredCount = examBranch?.registeredCount || 0;
         const examRegisteredBadge = examRegisteredCount > 0
             ? `<div class="text-xs mt-1" style="color:#c2410c;font-weight:800;">🎖️ ${examRegisteredCount} võ sinh đã đăng ký thi</div>`
             : '';
@@ -294,9 +300,6 @@ export function updateSummaryNumbers(data) {
 
     _set('sum_tuition',              _fmt(incTuition)  + ' ₫');
     _set('sum_other',                _fmt(incOther)    + ' ₫');
-    _set('sum_exam_tab',             _fmt(incExam)     + ' ₫');
-    _set('sum_exam_expense_tab',     _fmt(expExamTotal) + ' ₫');
-    _set('sum_exam_profit_tab',      _fmt(incExam - expExamTotal) + ' ₫');
     _set('sum_expense_tab',          _fmt(expTotal)    + ' ₫');
     _set('sum_debt_count_tab',       debtSummaryPending ? 'Đang đồng bộ…' : debtCount + ' Bạn');
     _set('sum_debt_amount_tab',      debtSummaryPending ? 'Đang đồng bộ…' : _fmt(totalDebtEst) + ' ₫');
@@ -2124,7 +2127,7 @@ export function initDashboard() {
         }
 
         if (typeof window.renderBranchStats    === 'function') window.renderBranchStats(bStats);
-        if (typeof window.renderExamBranchFees === 'function') window.renderExamBranchFees(bExamStats, Object.values(bExamStats).reduce((a, b) => a + b, 0));
+        // The Exam tab renders branch fees from its verified quarterly evidence.
         if (st) {
             st._lastBStats     = bStats;
             st._lastBExamStats = bExamStats;

@@ -54,7 +54,7 @@ import { runTabRenders, cleanupTabRenders, flushDirtyRenders } from './render/re
 // Phase 3.6: Listener Ownership Isolation — tab-scoped mount/cleanup
 import { cleanupListenersByTabId } from '../utils/listeners.js';
 import { mountAttendanceListeners, cleanupAttendanceListeners } from "../listeners/attendance.listeners.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { mountExamListeners, cleanupExamListeners } from '../listeners/exam.listeners.js';
+import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-exam-quarter-r4-2e873760f812";
 
 // ────────────────────────────────────────────────────────────────
 // PHASE 2C IMPLEMENTATION
@@ -92,7 +92,9 @@ export function switchTab(tabId) {
     const cacheIsReady = cache && Object.keys(cache).length > 0;
     if (!cacheIsReady) {
         if (typeof window._legacySwitchTab === 'function') return window._legacySwitchTab(tabId);
-        return _minimalTabSwitch(tabId);
+        const result = _minimalTabSwitch(tabId);
+        if (tabId === 'exam') mountExamListeners({ clubId: store?.clubId });
+        return result;
     }
 
     // ── Phase 3.7B: Profile store guard — active/quit lazy load ────────────

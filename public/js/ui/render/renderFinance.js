@@ -117,6 +117,7 @@ export function renderExpenseIsland() {
 
 /** Render the exam expense list (#examExpenseList). */
 export function renderExamExpenseIsland() {
+    if (window.FinanceService?.getExamQuarterView) return;
     _applyHtml(document.getElementById('examExpenseList'), getFinanceCachedHtml('examExpRows'));
 }
 
