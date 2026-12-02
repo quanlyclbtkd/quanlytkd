@@ -1,3 +1,4 @@
+import { examAutoCollection } from '../exam-auto-collection-r11/pin.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
 import {AUTH_STARTUP_R1A_SOURCE} from '../auth-startup-r1a/source-profile.mjs';
 // Explicit reviewed source allowlist. This is not an owner approval or a deploy gate.
@@ -2204,7 +2205,8 @@ export function verifySourceIdentity(root, actualRuntimeSHA256) {
   ?? (actualRuntimeSHA256===examReadFix.runtimeSHA256 ? examReadFix : undefined)
   ?? (actualRuntimeSHA256===examQuarterRecovery.runtimeSHA256 ? examQuarterRecovery : undefined)
   ?? (actualRuntimeSHA256===examGuardedCollection.runtimeSHA256 ? examGuardedCollection : undefined)
-  ?? (actualRuntimeSHA256===examActivation.runtimeSHA256 ? examActivation : undefined);
+  ?? (actualRuntimeSHA256===examActivation.runtimeSHA256 ? examActivation : undefined)
+  ?? (actualRuntimeSHA256===examAutoCollection.runtimeSHA256 ? examAutoCollection : undefined);
  if(!exact&&fs.existsSync(path.join(root,'STAGING_SOURCE_ONLY.json')))return verifyDerivedStaging(root,actualRuntimeSHA256,pinned);
  const p = exact||ACCEPTED_SOURCE, manifestPath = path.join(root,p.manifest);
  need(fs.existsSync(manifestPath) && sha(fs.readFileSync(manifestPath)) === p.manifestSHA256,'SOURCE_MANIFEST_NOT_ACCEPTED');

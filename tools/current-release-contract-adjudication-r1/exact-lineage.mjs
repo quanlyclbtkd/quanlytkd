@@ -1,3 +1,4 @@
+import { examAutoCollection } from '../exam-auto-collection-r11/pin.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
 import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
 import {examFeeOrderingCheckpoint} from '../exam-fee-ordering-r3/pin.mjs';
@@ -19,6 +20,7 @@ const known=new Map([
   [examQuarterRecovery.runtimeSHA256,examQuarterRecovery.id],
   [examGuardedCollection.runtimeSHA256,examGuardedCollection.id],
   [examActivation.runtimeSHA256,examActivation.id],
+  [examAutoCollection.runtimeSHA256,examAutoCollection.id],
   [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
   [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
   [debtFilterPin.runtimeSHA256,debtFilterPin.id],

@@ -18,7 +18,9 @@ const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || '').split(':');
 const projectId = process.env.GCLOUD_PROJECT;
 assert.equal(host, '127.0.0.1');
 assert.equal(projectId, 'demo-a9r18-exam-quarter-r4');
-const env = await initializeTestEnvironment({ projectId, firestore: { host, port: +port, rules: fs.readFileSync('firestore.rules','utf8') } });
+const testedRules = fs.readFileSync('firestore.rules','utf8');
+const automaticQuarter = testedRules.includes("'automatic-quarter-v1'");
+const env = await initializeTestEnvironment({ projectId, firestore: { host, port: +port, rules: testedRules } });
 const clients = Object.fromEntries(['admin-a','admin-b','viewer-a','operator'].map(uid => [uid,
     env.authenticatedContext(uid, uid === 'operator' ? { role: 'super_admin' } : {}).firestore()]));
 const club='exam-club-a', other='exam-club-b', large='exam-club-large';
@@ -102,7 +104,9 @@ try {
     await sdk.updateDoc(doc('operator','clubs',club),{ examQuarterSealV1:{phase:'normalizing',revision:'normalize-1'} });
     await denied('ordinary writer fenced during normalization', sdk.setDoc(doc('admin-a','clubs',club,'transactions','legacy-write'),baseReceipt));
     await denied('operator cannot change financial amounts during normalization', sdk.updateDoc(doc('operator','clubs',club,'transactions','november'),{amount:1}));
-    await sdk.updateDoc(doc('operator','clubs',club,'transactions','november'),{examPeriod:'2026-Q4'});
+    const normalization = sdk.updateDoc(doc('operator','clubs',club,'transactions','november'),{examPeriod:'2026-Q4'});
+    if (automaticQuarter) await denied('tenant preparation replaces the old SuperAdmin receipt writer', normalization);
+    else await normalization;
     const seal={ phase:'sealed-read-only',revision:'inventory-reviewed-2',
         periods:{'2026-Q4':{documents:8,unresolved:0},'2027-Q1':{documents:1,unresolved:0}} };
     await sdk.updateDoc(doc('operator','clubs',club),{ examQuarterSealV1:seal });

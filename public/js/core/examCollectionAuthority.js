@@ -1,5 +1,6 @@
-import { examPeriodLabel } from './examPeriod.js?v=a9r18-exam-activation-r10-20261202';
+import { examPeriodLabel } from './examPeriod.js?v=a9r18-exam-auto-collection-r11-20261202';
 
+export const AUTOMATIC_EXAM_SCHEMA = 'automatic-quarter-v1';
 export const EXAM_COLLECTION_SCHEMA = 'guarded-receipt-v1';
 const digestFormat = /^[a-f0-9]{64}$/u;
 
@@ -11,17 +12,16 @@ export function activeExamCoverage(authority, period) {
     return { phase: 'active', revision: authority.revision, historyDigest: coverage.historyDigest };
 }
 
-export function examCollectionStatus(club, period) {
-    const quarter = examPeriodLabel(period);
+export function automaticExamCoverage(record) {
+    if (record?.schema !== AUTOMATIC_EXAM_SCHEMA || !digestFormat.test(record.historyDigest || '')
+        || !Array.isArray(record.blockedProfiles) || typeof record.incomplete !== 'boolean') return null;
+    return { phase: 'active', revision: AUTOMATIC_EXAM_SCHEMA, historyDigest: record.historyDigest,
+        blockedProfiles: record.blockedProfiles, incomplete: record.incomplete };
+}
+
+export function examCollectionStatus(club, period, autoRecord) {
     if (club.examEnabled === false) return { code: 'exam/feature-disabled', message: 'CLB đang tắt chức năng Thi đai.' };
-    const authority = club.examQuarterSealV1;
-    if (authority?.phase === 'normalizing') {
-        return { code: 'exam/review-in-progress', message: 'CLB đang thực hiện đối soát kỳ thi. Hãy kiểm tra lại sau khi hoàn tất.' };
-    }
-    const coverage = activeExamCoverage(authority, period);
+    const coverage = automaticExamCoverage(autoRecord) || activeExamCoverage(club.examQuarterSealV1, period);
     if (coverage) return { code: 'exam/open', coverage };
-    if (authority?.periods?.[period]?.unresolved > 0) {
-        return { code: 'exam/history-unresolved', message: quarter + ' còn phiếu cần xác minh. SuperAdmin xem chi tiết ở mục Mở thu lệ phí thi.' };
-    }
-    return { code: 'exam/quarter-not-open', message: quarter + ' chưa mở thu. SuperAdmin chọn CLB → Cấu hình → Mở thu lệ phí thi.' };
+    return { code: 'exam/auto-prepare', message: examPeriodLabel(period) + ' sẽ tự kiểm tra phiếu cũ khi thu lần đầu.' };
 }

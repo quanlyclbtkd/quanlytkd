@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import * as sdk from 'firebase/firestore';
-import { createExamActivation } from '../../js/services/examQuarterActivation.js';
+import { createExamActivation } from './archived-review.mjs';
 
 const [output, olderRules] = process.argv.slice(2);
 assert(output && /^127\.0\.0\.1:\d+$/u.test(process.env.FIRESTORE_EMULATOR_HOST || ''));

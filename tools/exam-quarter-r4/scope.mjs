@@ -1,3 +1,5 @@
+import { restoreR10Runtime } from '../exam-auto-collection-r11/scope.mjs';
+import { examAutoCollection } from '../exam-auto-collection-r11/pin.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,11 +27,12 @@ export function isExactR4(root = process.cwd()) {
 
 export function usesQuarterReadOnlyContract(root = process.cwd()) {
     const runtime = runtimeHash(root);
-    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256].includes(runtime);
+    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256].includes(runtime);
 }
 
 export function restoreR3Runtime(root) {
-    const r9 = runtimeHash(root) === examActivation.runtimeSHA256 ? restoreR9Runtime(root) : {};
+    const r10 = runtimeHash(root) === examAutoCollection.runtimeSHA256 ? restoreR10Runtime(root) : {};
+    const r9 = runtimeHash(root, r10) === examActivation.runtimeSHA256 ? restoreR9Runtime(root,r10) : {};
     const runtime = runtimeHash(root, r9);
     const r8 = runtime === examGuardedCollection.runtimeSHA256 ? restoreR8Runtime(root,r9) : {};
     const r7 = [examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256].includes(runtime) ? restoreR7Runtime(root,r8) : {};

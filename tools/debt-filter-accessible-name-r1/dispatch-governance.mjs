@@ -1,3 +1,5 @@
+import {examAutoCollection} from '../exam-auto-collection-r11/pin.mjs';
+import {verifyExamAutoCollection} from '../exam-auto-collection-r11/check-governance.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
 import {verifyExamActivation} from '../exam-activation-r10/check-governance.mjs';
 import {spawnSync} from 'node:child_process';
@@ -28,7 +30,8 @@ const quarterVerifiers = new Map([[examQuarterR4.runtimeSHA256,verifyExamQuarter
     [mobileProfileFix.runtimeSHA256,verifyMobileProfileFix],[examReadFix.runtimeSHA256,verifyExamReadFix],
     [examQuarterRecovery.runtimeSHA256,verifyExamQuarterRecovery],
     [examGuardedCollection.runtimeSHA256,verifyExamGuardedCollection],
-    [examActivation.runtimeSHA256,verifyExamActivation]]);
+    [examActivation.runtimeSHA256,verifyExamActivation],
+    [examAutoCollection.runtimeSHA256,verifyExamAutoCollection]]);
 if (quarterVerifiers.has(runtime)) {
     const verify = quarterVerifiers.get(runtime);
     console.log(JSON.stringify(verify(root), null, 2));

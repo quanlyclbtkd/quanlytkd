@@ -179,7 +179,6 @@ import { escapeHtml } from '../utils/helpers.js';
   // ════════════════════════════════════════════════════════════════
   export function resetSuperAdminModuleState(reason = '') {
       __saInitialized = false;
-      document.getElementById('saExamActivationDialog')?.close?.();
       window.__superAdminModuleInitialized = false;
       window.__superAdminModuleLoading = false;
       // KHÔNG xóa window.SuperAdminModule: các wrapper vẫn có thể gọi được
@@ -1162,7 +1161,6 @@ window.debugSuperAdminAggregationHardStop = function() {
                         <button onclick="_toggleSAConfig('${_cidUi}');editClubName('${_cidToken}')" style="${_cfgItemStyle}color:#1d4ed8;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">✏️ Sửa Tên CLB</button>
                         <button onclick="_toggleSAConfig('${_cidUi}');openBranchUpgradeModal('${_cidToken}')" style="${_cfgItemStyle}color:#166534;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">🏢 Cấu hình Cơ Sở</button>
                         <button onclick="_toggleSAConfig('${_cidUi}');toggleExamFeature('${_cidToken}')" style="${_cfgItemStyle}color:${examEnabled ? '#854d0e' : '#166534'};" onmouseover="this.style.background='${examEnabled ? '#fef9c3' : '#f0fdf4'}'" onmouseout="this.style.background='transparent'">${examEnabled ? '🏆 Tắt Tính Năng Thi' : '🏆 Bật Tính Năng Thi'}</button>
-                        <button type="button" data-sa-exam-activate="${_cidToken}" style="${_cfgItemStyle}color:#1d4ed8;">Mở thu lệ phí thi</button>
                         ${_cfgSep}
                         <div style="padding:6px 12px 4px;font-size:0.6rem;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;">Tài khoản đăng nhập</div>
                         <button onclick="_toggleSAConfig('${_cidUi}');forceReplaceAdmin('${_cidToken}')" style="${_cfgItemStyle}color:#6d28d9;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">🔄 Cấp Lại Tài Khoản</button>
@@ -1213,7 +1211,6 @@ window.debugSuperAdminAggregationHardStop = function() {
                         <button onclick="_toggleSAConfig('${_cidUi}_m');editClubName('${_cidToken}')" style="${_cfgItemStyle}color:#1d4ed8;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">✏️ Sửa Tên CLB</button>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');openBranchUpgradeModal('${_cidToken}')" style="${_cfgItemStyle}color:#166534;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">🏢 Cấu hình Cơ Sở</button>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');toggleExamFeature('${_cidToken}')" style="${_cfgItemStyle}color:${examEnabled ? '#854d0e' : '#166534'};font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='${examEnabled ? '#fef9c3' : '#f0fdf4'}'" onmouseout="this.style.background='transparent'">${examEnabled ? '🏆 Tắt Tính Năng Thi' : '🏆 Bật Tính Năng Thi'}</button>
-                        <button type="button" data-sa-exam-activate="${_cidToken}" style="${_cfgItemStyle}color:#1d4ed8;">Mở thu lệ phí thi</button>
                         ${_cfgSep}
                         <div style="padding:6px 8px 4px;font-size:0.62rem;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;">Tài khoản đăng nhập</div>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');forceReplaceAdmin('${_cidToken}')" style="${_cfgItemStyle}color:#6d28d9;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">🔄 Cấp Lại Tài Khoản</button>
@@ -1242,15 +1239,6 @@ window.debugSuperAdminAggregationHardStop = function() {
     };
       // Close all SA config dropdowns on outside click (re-bind each load)
       document.addEventListener('click', function _saOutsideClick(e) {
-          const opener = e.target.closest('[data-sa-exam-activate]');
-          if (opener && window.__verifiedAuthContextState?.role === 'super_admin') {
-              const { cid, data } = _saLoadedClub(opener.dataset.saExamActivate);
-              if (cid) {
-                  import('./examActivationPanel.js?v=a9r18-exam-activation-r10-20261202')
-                      .then(({ openExamActivationPanel }) => openExamActivationPanel(cid, data.clubName || 'CLB'))
-                      .catch(() => window.showToast?.('Chưa tải được cửa sổ mở thu lệ phí thi. Hãy thử lại.'));
-              }
-          }
           if (!e.target.closest('.sa-cfg-btn')) {
               document.querySelectorAll('.sa-cfg-dd').forEach(el => el.style.display = 'none');
           }

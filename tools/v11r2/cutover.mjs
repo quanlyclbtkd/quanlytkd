@@ -12,7 +12,15 @@ const fail=code=>{throw Object.assign(Error('CUTOVER_BLOCKED: '+code),{code})};
 const ensure=(ok,code)=>{if(!ok)fail(code)};
 const time=value=>Date.parse(value);
 function runtimeFiles(root){const files=[];for(const name of ['app.js','index.html','style.css','.nojekyll','js','css']){const first=path.join(root,name);if(!fs.existsSync(first))continue;const walk=file=>{if(fs.statSync(file).isDirectory())for(const n of fs.readdirSync(file))walk(path.join(file,n));else files.push(path.relative(root,file).split(path.sep).join('/'))};walk(first)}return files.sort()}
-export function runtimeHash(root,overrides={}){if(typeof overrides==='string')overrides={'js/core/attendanceContract.js':overrides};return digest(runtimeFiles(root).filter(file=>overrides[file]!==null).map(file=>[file,Object.hasOwn(overrides,file)?digest(overrides[file]):fileDigest(path.join(root,file))]))}
+export function runtimeHash(root, overrides = {}) {
+ const substitutions = typeof overrides === 'string' ? { 'js/core/attendanceContract.js': overrides } : overrides;
+ const restoredFiles = Object.keys(substitutions).filter(file => file.startsWith('js/') || file.startsWith('css/')
+  || ['app.js', 'index.html', 'style.css', '.nojekyll'].includes(file));
+ const files = [...new Set([...runtimeFiles(root), ...restoredFiles])].sort();
+ return digest(files.filter(file => substitutions[file] !== null).map(file => [
+  file, Object.hasOwn(substitutions, file) ? digest(substitutions[file]) : fileDigest(path.join(root, file)),
+ ]));
+}
 export function prepare(root,{projectId,clubIds,authority,now=Date.now()}){
  ensure(typeof projectId==='string'&&projectId.length>0,'PROJECT_REQUIRED');ensure(Array.isArray(clubIds)&&clubIds.length>0&&new Set(clubIds).size===clubIds.length&&clubIds.every(x=>typeof x==='string'&&x&&!x.includes('/')),'CLUB_SCOPE_REQUIRED');
  const sourceIdentity=verifySourceIdentity(root,runtimeHash(root));
