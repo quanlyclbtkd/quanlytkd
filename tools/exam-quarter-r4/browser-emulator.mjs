@@ -344,7 +344,8 @@ try {
             barrier.release();
             await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.state==='PARTIAL');
             assert.equal(await page.locator('#examQuarterPaidRoster [data-exam-receipt-id="november"]').count(),0);
-            assert.equal(await page.locator('#sum_exam_tab').textContent(),'—');
+            assert.equal(await page.locator('#sum_exam_tab').textContent(),'250.000 ₫');
+            assert.equal(await page.locator('#sum_exam_expense_tab').textContent(),'—');
         }
         fixture.browser.push({status:'PASS',width,source:'exact HTML + application entry points, SDK backed by loopback Emulator',
             paidIds,summary:{count:6,revenue:1500000,expense:200000,profit:1300000},

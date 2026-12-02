@@ -91,11 +91,17 @@ export function examPeriodSearchTerms(periodKey) {
     const year = periodKey.slice(0, 4);
     const number = +periodKey.at(-1);
     const roman = ['I', 'II', 'III', 'IV'][number - 1];
-    return [
+    const historical = [number, roman].flatMap(label => [
+        `Thi quý ${label}/${year}`, `Thi quý ${label} / ${year}`,
+        `Thi Quý ${label} / ${year}`, `Thi Quý ${label} ${year}`,
+        `Quý ${label} / ${year}`, `Quý ${label} ${year}`,
+    ]);
+    return [...new Set([
         `Thi Quý ${number}/${year}`, `Thi Quý ${number} ${year}`,
         `Thi Quý  ${number} ${year}`, `Quý ${roman}/${year}`,
         `Thi Quý ${roman}/${year}`, `Quý ${number}/${year}`,
-    ];
+        ...historical,
+    ])];
 }
 
 export function examPeriodLabel(periodKey) {

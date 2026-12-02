@@ -1,4 +1,4 @@
-import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';

@@ -10,18 +10,22 @@ import { verifySourceIdentity } from '../v11r2/source-identity.mjs';
 const sha = data => createHash('sha256').update(data).digest('hex');
 const read = (root, file) => fs.readFileSync(path.join(root,file));
 
-export function restoreR4Runtime(root) {
-    const liveRuntime = runtimeHash(root);
+export function restoreR4Runtime(root, overrides = {}) {
+    const liveRuntime = runtimeHash(root,overrides);
     assert.equal(liveRuntime,mobileProfileFix.runtimeSHA256);
-    assert.equal(verifySourceIdentity(root,liveRuntime).id,mobileProfileFix.id);
-    const delta = read(root,'tools/exam-mobile-profile-fix/runtime-delta.json');
-    const parentBytes = read(root,examQuarterR4.manifest);
-    assert.equal(sha(delta),runtimeDeltaSHA256);
-    assert.equal(sha(parentBytes),examQuarterR4.manifestSHA256);
+    if (!Object.keys(overrides).length) assert.equal(verifySourceIdentity(root,liveRuntime).id,mobileProfileFix.id);
+    return reversePinnedRuntime(root,examQuarterR4,'tools/exam-mobile-profile-fix/runtime-delta.json',runtimeDeltaSHA256,overrides);
+}
+
+export function reversePinnedRuntime(root, pin, deltaFile, deltaSHA, overrides = {}) {
+    const delta = read(root,deltaFile);
+    const parentBytes = read(root,pin.manifest);
+    assert.equal(sha(delta),deltaSHA);
+    assert.equal(sha(parentBytes),pin.manifestSHA256);
     const parent = JSON.parse(parentBytes);
-    const restored = {};
+    const restored = {...overrides};
     for (const [file,hunks] of Object.entries(JSON.parse(delta))) {
-        const live = read(root,file);
+        const live = Object.hasOwn(overrides,file) ? Buffer.from(overrides[file]) : read(root,file);
         const parts = [];
         let cursor = 0;
         for (const { offset, length, sha256, previousHex } of hunks) {
@@ -35,7 +39,7 @@ export function restoreR4Runtime(root) {
         assert.equal(sha(bytes),parent.canonicalRuntimeFiles[file],file);
         restored[file] = bytes.toString('utf8');
     }
-    assert.equal(runtimeHash(root,restored),examQuarterR4.runtimeSHA256);
+    assert.equal(runtimeHash(root,restored),pin.runtimeSHA256);
     return restored;
 }
 

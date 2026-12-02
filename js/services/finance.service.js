@@ -19,8 +19,8 @@
 
 import { InventoryService } from "./inventory.service.js?v=a9r18-inventory-stock-authority-r1-20261108";
 
-import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth } from "../core/examPeriod.js?v=a9r18-exam-quarter-r4-2e873760f812";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { examPeriodLabel, examPeriodSearchTerms, quarterFromMonth } from "../core/examPeriod.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -127,6 +127,7 @@ function _recordEvidenceAudit(row) {
 async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 500, maxPages = 100, quarterRead = null }) {
     const { getDocs, startAfter } = _sdk();
     let cursor = null, pageCount = 0, paginationComplete = false, allPagesServerConfirmed = true;
+    let failure = null;
     const rows = [];
     for (let i = 0; i < maxPages; i++) {
         if (quarterRead && !quarterRead.current()) break;
@@ -136,6 +137,7 @@ async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 50
         } catch (error) {
             if (!quarterRead) throw error;
             allPagesServerConfirmed = false;
+            failure = String(error?.code || 'read-failed').split('/').at(-1);
             pageCount++;
             break;
         }
@@ -143,7 +145,11 @@ async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 50
         const meta = snap && snap.metadata;
         const confirmed = meta?.fromCache === false && meta.hasPendingWrites === false;
         if (!confirmed) allPagesServerConfirmed = false;
-        if (quarterRead && (!confirmed || !quarterRead.current())) break;
+        if (quarterRead && !confirmed) {
+            failure = 'snapshot-not-confirmed';
+            break;
+        }
+        if (quarterRead && !quarterRead.current()) break;
         for (const d of (snap?.docs || [])) {
             rows.push(quarterRead ? { ...d.data(), id: d.id } : { id: d.id, ...d.data() });
         }
@@ -151,7 +157,8 @@ async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 50
         cursor = snap.docs[snap.docs.length - 1];
         if (!cursor) break;
     }
-    return { source, rows, pageCount, documentCount: rows.length, paginationComplete, allPagesServerConfirmed };
+    if (quarterRead && !paginationComplete && !failure && pageCount === maxPages) failure = 'page-limit';
+    return { source, rows, pageCount, documentCount: rows.length, paginationComplete, allPagesServerConfirmed, failure };
 }
 const EXAM_READ_ONLY_MESSAGE = 'Đang tạm khóa thu và hủy lệ phí thi theo quý. Danh sách đã nộp vẫn có thể xem.';
 const EXAM_CACHE_AGE_MS = 60_000;
@@ -193,10 +200,11 @@ async function _loadExamQuarterSlot(slot) {
     const sdk = _sdk(), db = _db(), { clubId, period } = slot.context;
     const col = sdk.collection(db, 'clubs', clubId, 'transactions');
     const root = sdk.doc(db, 'clubs', clubId);
+    const getDoc = sdk.getDocFromServer || sdk.getDoc;
     const current = () => _quarterSlotCurrent(slot);
     const readCoverage = async () => {
         try {
-            return _sealedQuarterCoverage(await sdk.getDoc(root), period.periodKey);
+            return _sealedQuarterCoverage(await getDoc(root), period.periodKey);
         } catch (_) {
             return null; // Positive evidence can still be queried independently.
         }
@@ -212,26 +220,33 @@ async function _loadExamQuarterSlot(slot) {
         buildQuery: (cursor, size, startAfter) => sdk.query(col, ...constraints,
             ...(cursor ? [startAfter(cursor)] : []), sdk.limit(size)),
     });
-    const canonical = exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)]);
-    const sources = await Promise.all(coverage ? [canonical] : [
-        canonical,
-        exact('legacy-title', [sdk.where('examTitle', 'in', examPeriodSearchTerms(period.periodKey))]),
-        exact('legacy-standalone', [
-            sdk.where('type', 'in', ['Lệ phí thi', 'Chi phí kỳ thi']),
-            sdk.where('txMonth', '>=', period.startMonth), sdk.where('txMonth', '<=', period.endMonth),
-            sdk.orderBy('txMonth'), sdk.orderBy('timestamp', 'desc'),
-        ]),
-    ]);
+    const canonical = await exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)]);
     if (!current()) return null;
     const checkedCoverage = coverage ? await readCoverage() : null;
     if (!current()) return null;
-    const queryComplete = sources.every(s => s.paginationComplete && s.allPagesServerConfirmed);
-    const exactCount = new Set(sources[0].rows.map(row => row.id)).size;
+    const canonicalComplete = canonical.paginationComplete && canonical.allPagesServerConfirmed;
+    const exactCount = new Set(canonical.rows.map(row => row.id)).size;
     slot.verifiedSeal = !!checkedCoverage && checkedCoverage.revision === coverage.revision
-        && checkedCoverage.documents === coverage.documents && queryComplete && coverage.documents === exactCount;
+        && checkedCoverage.documents === coverage.documents && canonicalComplete && coverage.documents === exactCount;
+    const sources = [canonical];
+    // A mismatched seal cannot certify coverage. Recover positives where the
+    // canonical query finished, without rereading a capped or interrupted scan.
+    if (!coverage || (canonicalComplete && !slot.verifiedSeal)) {
+        sources.push(await exact('legacy-title', [sdk.where('examTitle', 'in', examPeriodSearchTerms(period.periodKey))]));
+        if (!current()) return null;
+        sources.push(await exact('legacy-month', [
+            sdk.where('type', 'in', ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Thu gộp', 'Chi phí kỳ thi']),
+            sdk.where('txMonth', '>=', period.startMonth), sdk.where('txMonth', '<=', period.endMonth),
+            // Match the existing (type ASC, txMonth DESC, timestamp DESC) index.
+            sdk.orderBy('txMonth', 'desc'), sdk.orderBy('timestamp', 'desc'),
+        ]));
+        if (!current()) return null;
+    }
+    const queryComplete = sources.every(s => s.paginationComplete && s.allPagesServerConfirmed);
     const rows = new Map();
     // New confirmed data takes precedence, including a cancellation for an old positive.
     for (const source of sources) for (const row of source.rows) if (!rows.has(row.id)) rows.set(row.id, row);
+    const freshDocuments = rows.size;
     if (!queryComplete) {
         for (const row of slot.previousRows) if (!rows.has(row.id)) rows.set(row.id, row);
     }
@@ -242,7 +257,8 @@ async function _loadExamQuarterSlot(slot) {
     const verifiedComplete = slot.verifiedSeal && !ledger.issues.length && !ledger.duplicates.length;
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
         verifiedComplete, canCollect: false, ledger, coverageRevision: checkedCoverage?.revision || null,
-        queryComplete, queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount,
+        queryComplete, retainedEvidence: rows.size > freshDocuments,
+        queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount, failure: s.failure,
             complete: s.paginationComplete && s.allPagesServerConfirmed })), coverageReads: coverage ? 2 : 1,
         contextKey: slot.context.key, loadedAt: Date.now() };
     return evidence;
@@ -452,7 +468,7 @@ export const FinanceService = {
         if (slot?.context.key !== context.key) return { period: context.period.periodKey,
             label: examPeriodLabel(context.period.periodKey), state: 'WAITING', canCollect: false };
         if (slot.view?.verifiedComplete && Date.now() - slot.view.loadedAt > EXAM_CACHE_AGE_MS) {
-            return { ...slot.view, state: 'PARTIAL', verifiedComplete: false };
+            return { ...slot.view, state: 'PARTIAL', verifiedComplete: false, retainedEvidence: true };
         }
         return slot.view;
     },
@@ -484,7 +500,8 @@ export const FinanceService = {
             return evidence;
         }).catch(() => {
             if (!_quarterSlotCurrent(slot)) return null;
-            slot.view = { ...slot.view, state: 'PARTIAL', verifiedComplete: false, loadedAt: Date.now() };
+            slot.view = { ...slot.view, state: 'PARTIAL', verifiedComplete: false,
+                retainedEvidence: !!slot.view.ledger, queryComplete: false, loadedAt: Date.now() };
             return slot.view;
         }).finally(() => { slot.flight = null; });
         return slot.flight;
@@ -499,7 +516,8 @@ export const FinanceService = {
             profiles: window.__store?.profiles, verifiedSeal,
         });
         const verifiedComplete = verifiedSeal && !ledger.issues.length && !ledger.duplicates.length;
-        slot.view = { ...slot.view, ledger, verifiedComplete, state: verifiedComplete ? 'COMPLETE' : 'PARTIAL' };
+        slot.view = { ...slot.view, ledger, verifiedComplete, retainedEvidence: slot.view.retainedEvidence || !fresh,
+            state: verifiedComplete ? 'COMPLETE' : 'PARTIAL' };
     },
     examEvidenceAffectedBy(previous, next) {
         const context = _examContext();

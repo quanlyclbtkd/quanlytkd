@@ -54,7 +54,7 @@ import { runTabRenders, cleanupTabRenders, flushDirtyRenders } from './render/re
 // Phase 3.6: Listener Ownership Isolation — tab-scoped mount/cleanup
 import { cleanupListenersByTabId } from '../utils/listeners.js';
 import { mountAttendanceListeners, cleanupAttendanceListeners } from "../listeners/attendance.listeners.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23";
+import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
 
 // ────────────────────────────────────────────────────────────────
 // PHASE 2C IMPLEMENTATION

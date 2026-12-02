@@ -55,7 +55,7 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-quarter-read-fix-893868c01c0c";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
