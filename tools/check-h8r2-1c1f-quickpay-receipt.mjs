@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // A6 retires duplicate legacy Coach account readers; preserve the original read caps.
+import {declaredSource} from './current-release-contract-adjudication-r1/module-queries.mjs';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +31,13 @@ const exportNode=parse(app,{ecmaVersion:'latest',sourceType:'script'}).body.find
 const receiptReturns=[];function visitReturn(n){if(!n||typeof n!=='object')return;if(n.type==='ReturnStatement'&&n.argument?.type==='ObjectExpression')receiptReturns.push(n.argument.properties);for(const child of Object.values(n))if(Array.isArray(child))child.forEach(visitReturn);else if(child&&typeof child==='object')visitReturn(child)}visitReturn(exportNode);
 const resultWith=(ok,keys)=>receiptReturns.some(props=>props.some(p=>p.key?.name==='ok'&&p.value?.value===ok)&&keys.every(key=>props.some(p=>p.key?.name===key)));
 check('11. exportReceipt exposes deterministic success/failure result',resultWith(true,['receiptJpeg','rendered','previewReady','modalVisible'])&&resultWith(false,['reason','error']));
-check('12. quickPay inspects receipt result', /receiptResult\s*&&\s*receiptResult\.ok\s*===\s*false/.test(finance));
+const currentReceipt=hasAdjudicatedAuthority(process.cwd());
+const receiptAdapter=currentReceipt?declaredSource(finance,['_queueTuitionReceipt']):'';
+const quickPayOwner=finance.slice(finance.indexOf('window.quickPay = async'),finance.indexOf('window.openQuickPayModal ='));
+check('12. quickPay inspects receipt result',currentReceipt?
+  quickPayOwner.includes('_queueTuitionReceipt(cleanName, result, intent.financialContext')&&
+    /if\s*\(value\?\.ok\s*===\s*false\)\s*unavailable/.test(receiptAdapter)&&receiptAdapter.includes('.catch(unavailable)'):
+  /receiptResult\s*&&\s*receiptResult\.ok\s*===\s*false/.test(finance));
 check('13. receipt failure cannot trigger payment retry', /Không thu lại khoản tiền này/.test(finance) && !/receiptResult[\s\S]{0,600}collectTuition/.test(finance));
 check('14. receipt render concurrency is serialized without coalescing', /let\s+_receiptRenderQueue\s*=\s*Promise\.resolve\(\)/.test(app) && /const\s+run\s*=\s*_receiptRenderQueue\.then\(_runRequestedReceipt\s*,\s*_runRequestedReceipt\)/.test(app) && /return\s+_exportReceiptNow\(\.\.\.args\)/.test(app) && /_receiptRenderQueue\s*=\s*run\.then\(\(\)=>?\s*undefined\s*,\s*\(\)=>?\s*undefined\)/.test(app));
 check('15. finance module remains canonical quickPay modal owner', /window\.openQuickPayModal\s*=/.test(finance) && /Legacy openQuickPayModal blocked until Finance module adopts canonical ownership/.test(app));

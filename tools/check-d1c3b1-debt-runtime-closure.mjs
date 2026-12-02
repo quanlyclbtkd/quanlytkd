@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
+import {observeDebtReadiness} from './current-release-contract-adjudication-r1/debt-route-fixture.mjs';
 
 const files = {
   boundary: fs.readFileSync('js/core/debtProfileReadBoundary.js','utf8'),
@@ -145,6 +147,20 @@ function extractAssignment(source, marker) {
   }
   throw new Error('unclosed assignment');
 }
+if (hasAdjudicatedAuthority(process.cwd())) {
+  const result=await observeDebtReadiness(files.students);
+  check('S02 cache-only ready=false performs zero Debt recomputation and does not invent zero Debt',
+    result.pending.ready===false && result.before.length===0 && result.pendingSummary.debtCount===null);
+  check('S03 false→true uses production invalidation, real computation and Debt render island exactly once',
+    result.ready.ready===true && result.fresh.debtSummaryFresh===true && result.fresh.debtCount===1 &&
+    result.fresh.totalDebtEst===100000 && result.rendered.length===1 && result.rendered[0].includes('data-debt-id="A"'));
+  check('S04 repeated ready callbacks do not create a refresh storm',
+    result.keys.length===1 && result.keys[0]==='students.debtList');
+  check('S05 transient keeps verified same-context rows and total',result.transient.debtSummaryUpdating===true &&
+    result.transient.debtCount===1 && result.transient.totalDebtEst===100000 && result.transientHtml.includes('data-debt-id="A"'));
+  check('S06 prior month and club cannot supply stale numeric Debt',
+    [result.otherMonth,result.otherClub].every(x=>x.debtCount===null&&x.totalDebtEst===null&&x.debtSummaryPending===true));
+} else {
 const ensureAssignment = extractAssignment(files.students, 'window.ensureDebtProfilesReady = async function ensureDebtProfilesReady');
 let refreshCount=0, invalidateCount=0, readyResult={ ready:false, source:'not-ready' };
 const debtVm = {
@@ -167,6 +183,6 @@ check('S03 false→true performs exactly one authoritative refresh/invalidation'
 await debtVm.window.ensureDebtProfilesReady('s04-repeat-1');
 await debtVm.window.ensureDebtProfilesReady('s04-repeat-2');
 check('S04 repeated ready callbacks do not create a refresh storm', refreshCount===1 && invalidateCount===1);
-
+}
 console.log(`D1C3B1 runtime closure: ${pass} passed, ${fail} failed.`);
 if (fail) process.exit(1);

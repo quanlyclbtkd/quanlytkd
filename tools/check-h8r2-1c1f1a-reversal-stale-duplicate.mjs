@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 // A6 retires duplicate legacy Coach account readers; preserve the original read caps.
+import assert from 'node:assert/strict';
+import {bindFinancialFixture,deferredFixtureSignal} from './current-release-contract-adjudication-r1/financial-fixture.mjs';
+import {declaredSource} from './current-release-contract-adjudication-r1/module-queries.mjs';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +18,7 @@ const lazySrc = read('js/core/lazyAssetsBootstrap.js');
 const appSrc = read('app.js');
 const htmlSrc = read('index.html');
 const rendererSrc = read('js/ui/render/computation/financeRenderer.js');
+const adjudicated=hasAdjudicatedAuthority(process.cwd());
 let pass = 0, fail = 0;
 const check = (name, ok, detail='') => { if (ok) { pass++; console.log('✅ '+name); } else { fail++; console.error('❌ '+name+(detail?' — '+detail:'')); } };
 
@@ -21,9 +26,9 @@ const check = (name, ok, detail='') => { if (ok) { pass++; console.log('✅ '+na
 check('1. canonical payment owner unchanged', /TuitionCommandBoundary\?\.collectTuition/.test(financeSrc) && /commitAtomicWritePlan\(/.test(boundarySrc));
 check('2. no Firestore SDK import in TuitionCommandBoundary', !/from ['"]firebase/.test(boundarySrc));
 check('3. canonical settled resolver lives in TuitionDebtCanonical', /function getTuitionMonthSettlement/.test(canonicalSrc) && /function areTuitionMonthsSettled/.test(canonicalSrc) && /owner\.areTuitionMonthsSettled/.test(boundarySrc));
-check('4. 30s TTL remains memory management, not sole correctness guard', /COMPLETED_REPLAY_TTL_MS\s*=\s*30000/.test(boundarySrc) && /settlement\.allSettled/.test(boundarySrc));
+check('4. 30s TTL remains memory management, not sole correctness guard', /COMPLETED_REPLAY_TTL_MS\s*=\s*30000/.test(boundarySrc) && (adjudicated?boundarySrc.includes('_resolveTuitionSettlementForWrite')&&boundarySrc.includes("status === 'PAID'"):/settlement\.allSettled/.test(boundarySrc)));
 check('5. successful reversal has narrow replay invalidation', /_invalidateCompletedReplayForTransaction\(id\)/.test(boundarySrc) && /String\(row\?\.txId/.test(boundarySrc));
-check('6. failed reconciliation is not reported as successful reversal', /reconcileResult\?\.ok === false/.test(boundarySrc) && /tuition\/delete-reconcile-failed/.test(boundarySrc));
+check('6. failed reconciliation is not reported as successful reversal', (adjudicated?boundarySrc.includes('if (!profileReconcileVerified)')&&boundarySrc.includes('reconciliationNeeded: true')&&boundarySrc.includes('error.partialWrite = true'):/reconcileResult\?\.ok === false/.test(boundarySrc) && /tuition\/delete-reconcile-failed/.test(boundarySrc)));
 check('7. local reversal state only syncs after confirmed write', /if \(writeOk\) \{[\s\S]*st\.profiles/.test(mainSrc));
 check('8. receipt retry path remains separate from collect writer', /js-print-tuition-receipt/.test(rendererSrc) && /exportReceipt/.test(appSrc) && !/js-print-tuition-receipt[\s\S]{0,800}collectTuition/.test(rendererSrc));
 check('9. asset recovery F1 remains present', /asset\.promise\s*=\s*null/.test(lazySrc) && /asset\.generation/.test(lazySrc) && /ensureHtml2CanvasReady/.test(lazySrc));
@@ -58,7 +63,15 @@ async function makeHarness({clubId='clubA', profileName='StudentA', profile={pro
     async addFeeAuditSilent(){return {ok:true};},
     async deleteTransaction(){calls.del++;if(deleteMode==='fail')throw new Error('delete-fail');},
     async getStudentTuitionTxs(){return [];},
-    async updateProfileAfterTxDelete(){},
+    async updateProfileAfterTxDelete(name,paidUntil,months,args){
+      if(!adjudicated)return;
+      assert.equal(window.FinanceService.isFinancialWriteContextCurrent(args.expectedContext),true);
+      calls.reconcile++;
+      if(reconcileMode==='fail')throw Error('mock-reconcile-fail');
+      const profile=window.__store.profiles[name];
+      profile.paidMonths=profile.paidMonths.filter(month=>!months.includes(month));
+      profile.paidUntil=paidUntil;
+    },
   };
   window.TransactionDeleteIntegrity={analyzeTransactionDeleteImpact(tx){return {valid:true,failClosed:false,hasTuition:true,hasInventory:false,requiresInventoryRollback:false,isMixedBundle:false,isPureTuition:true,requiresProfileReconcile:true,studentName:tx.description||profileName,requiresExamRefresh:false,safeToHardDelete:true,tuitionMonths:tx.packageMonths||[]};}};
   window.reconcileStudentTuitionAfterDeletedTransaction=async(name,tx)=>{
@@ -70,6 +83,7 @@ async function makeHarness({clubId='clubA', profileName='StudentA', profile={pro
     p.paidUntil=p.paidMonths.length?[...p.paidMonths].sort().at(-1):'';
     return {ok:true,newPaidMonths:p.paidMonths.slice(),newPaidUntil:p.paidUntil};
   };
+  if(adjudicated)bindFinancialFixture(window,{clubId});
   const mod=await import(pathToFileURL(path.resolve('js/core/tuitionCommandBoundary.js')).href+`?f1a-boundary=${importSeq}`);
   return {T:mod.TuitionCommandBoundary,calls,setDeleteMode:v=>deleteMode=v,setReconcileMode:v=>reconcileMode=v};
 }
@@ -77,9 +91,11 @@ async function makeHarness({clubId='clubA', profileName='StudentA', profile={pro
 // ID01/ID02 — concurrent + immediate sequential.
 {
   const h=await makeHarness(); let release;
-  window.FinanceService.commitAtomicWritePlan=()=>{h.calls.primary++;return new Promise(res=>{release=()=>res({txIds:['tx-concurrent']});});};
+  const firstSubmit=deferredFixtureSignal();
+  window.FinanceService.commitAtomicWritePlan=()=>{h.calls.primary++;return new Promise(res=>{release=()=>res({txIds:['tx-concurrent']});firstSubmit.signal();});};
   const cmd={studentName:'StudentA',months:['2026-02'],branch:'CS1',amount:100000};
-  const a=h.T.collectTuition(cmd), b=h.T.collectTuition(cmd); await new Promise(r=>setTimeout(r,0)); const before=h.calls.primary; release(); const [ra,rb]=await Promise.all([a,b]);
+  const a=h.T.collectTuition(cmd), b=h.T.collectTuition(cmd); await Promise.race([firstSubmit.wait,a.then(result=>{throw Error('Primary owner never reached reversal fixture barrier '+JSON.stringify(result));})]);
+  const before=h.calls.primary; release(); const [ra,rb]=await Promise.all([a,b]);
   check('13. ID01 concurrent duplicate total primary delta +1', before===1&&h.calls.primary===1&&ra.txId===rb.txId);
   const seq=await h.T.collectTuition(cmd);
   check('14. ID02 immediate sequential replay adds 0', h.calls.primary===1&&seq.completedReplay===true);

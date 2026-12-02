@@ -1,3 +1,5 @@
+import {verifyAdjudicationCoverage} from './current-release-contract-adjudication-r1/coverage.mjs';
+verifyAdjudicationCoverage(process.cwd());
 /**
  * tools/check-syntax.mjs — syntax checker
  * Phase 4K-6V5U6B harness optimization: same node --check semantics as before,

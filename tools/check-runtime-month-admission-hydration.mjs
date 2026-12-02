@@ -1,3 +1,4 @@
+import {importedName} from './current-release-contract-adjudication-r1/module-queries.mjs';
 /**
  * tools/check-runtime-month-admission-hydration.mjs — Phase 4K-4E
  * ─────────────────────────────────────────────────────────────────────
@@ -244,8 +245,7 @@ console.log();
 console.log('▸ Section 10: lazy reports / SuperAdmin isolation');
 if (mainJs && reportFacadeJs) {
     check('main.js: registers lightweight reportExportFacade rather than eager reports.js',
-        mainJs.includes('registerReportExportFacade') &&
-        mainJs.includes("from './modules/reports/reportExportFacade.js") &&
+        importedName(mainJs, './modules/reports/reportExportFacade.js', 'registerReportExportFacade') &&
         !/from\s+['\"]\.\/modules\/reports\.js/.test(mainJs),
         'Startup may register the facade only; heavy reports.js must not be an eager import');
     check('reportExportFacade: dynamically imports reports.js only on report action',

@@ -1,6 +1,15 @@
 #!/usr/bin/env node
 // A6 retires duplicate legacy Coach account readers; preserve the original read caps.
 import fs from 'node:fs';
+import os from 'node:os';
+import {spawnSync} from 'node:child_process';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
+import {runtimeHash} from './v11r2/cutover.mjs';
+import {examFeeCheckpoint} from './exam-fee-setting-context-r2/pin.mjs';
+import {checkpointRuntimeSHA256} from './debt-filter-render-cache-key-r1/pin.mjs';
+import {runtimeSHA256 as debtFilterRuntime} from './debt-filter-accessible-name-r1/pin.mjs';
+import {requireBrowserEvidence} from './debt-filter-accessible-name-r1/browser-evidence.mjs';
+
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -119,8 +128,40 @@ check('21. Search icon is box-anchored inside the canonical relative wrapper wit
 check('22. Mobile top-right More trigger is presentation-hidden while Bottom Nav Khác remains canonical', /\.mobile-header-bar \.mhb-title-row > \.mhb-menu-btn\s*\{\s*display:\s*none;\s*\}/.test(css) && navIds.includes('mobileNavMore') && nav.includes('onclick="openMobileMenu()"'));
 check('23. Empty legacy transactionForm shell collapses without removing the form lifecycle', /id="transactionForm"[^>]*data-ui-empty-shell="collapse"/.test(html) && /#transactionForm\[data-ui-empty-shell="collapse"\]:not\(:has\(/.test(css));
 check('24. canonical filterBranch exists exactly once with no mobile proxy/clone', count(/id="filterBranch"/g, html) === 1 && !/mobileFilterBranch|filterBranchProxy|cloneNode\([^)]*filterBranch/.test(html + css));
+if (hasAdjudicatedAuthority(root)) {
+  const historical=![debtFilterRuntime,checkpointRuntimeSHA256,examFeeCheckpoint.runtimeSHA256].includes(runtimeHash(root));
+  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'a9r18-ui-contract-'));
+  try {
+    const out=path.join(scratch,'mobile-filters.json');
+    const driver=path.join(root,'tools/current-release-contract-adjudication-r1/mobile-filters.py');
+    const interpreter=process.env.CODEX_PRIMARY_RUNTIME_PYTHON || (process.platform==='win32'?'python':'python3');
+    const args=[driver,root,out];
+    if (historical) args.push('--baseline');
+    const run=spawnSync(interpreter,args,{encoding:'utf8',timeout:60000,maxBuffer:1024*1024});
+    if(run.status!==0||!fs.existsSync(out)){
+      console.error('REQUIRED_ACCESSIBILITY_EXECUTION_MISSING',run.stderr||run.error?.message||run.stdout);
+      check('25. current mobile filter browser executes',false);
+    }else{
+      const proof=JSON.parse(fs.readFileSync(out,'utf8'));
+      const views=requireBrowserEvidence(proof,historical);
+      check('25. exact mobile controls are visible and non-overlapping at 320/390/430',
+        views.every(row=>!row.layout.overlaps.length&&row.layout.controls.every(x=>x.count===1&&x.visible)));
+      check('26. canonical month and branch are labeled in mobile accessibility tree',
+        views.every(row=>Object.values(row.peerAccessibility).length===2&&
+          Object.values(row.peerAccessibility).every(x=>Boolean(x.computedName))));
+      check('A9R18. canonical overdue selector has a programmatic accessible name',
+        views.filter(row=>row.route==='static').every(row=>/Bộ lọc nợ/i.test(row.actualAccessibleName)));
+      check('A9R18. fallback overdue selector has a programmatic accessible name',
+        views.filter(row=>row.route==='fallback').every(row=>/Bộ lọc nợ/i.test(row.actualAccessibleName)));
+      check('A9R18. native association, keyboard focus and original change owner',
+        views.every(row=>row.association.count===1&&row.labelActivationFocus&&row.tabFocus&&
+          row.behavior.transitions.every((item,index)=>item.registrations===1&&item.invocations===index+1)));
+    }
+  }finally{fs.rmSync(scratch,{recursive:true,force:true});}
+} else {
 check('25. mobile hides legacy filter trigger and exposes canonical branch directly', /@media \(max-width: 767px\)[\s\S]*?\.ui-filter-toggle\s*\{\s*display:\s*none;/.test(css) && /\.ui-filter-controls, #filterArea\.mobile-filter-open \.ui-filter-controls\s*\{\s*display:\s*contents;/.test(css) && /\.input-branch #filterBranch/.test(css));
 check('26. filterMonth remains directly accessible in compact secondary row', count(/id="filterMonth"/g, html) === 1 && /\.ui-filter-controls > \.ui-filter-field:not\(\.input-branch\)[^}]*grid-row:\s*2/s.test(css));
+}
 check('27. debtOverdueFilter remains distinct and present exactly once', count(/id="debtOverdueFilter"/g, html) === 1 && debtFilterIndex > debtTabIndex);
 check('28. canonical branch handler ownership remains unchanged', /document\.getElementById\('filterBranch'\)\.onchange\s*=/.test(app) && !/mobileFilterBranch|branchProxyState|syncBranchSelect/.test(app + html));
 

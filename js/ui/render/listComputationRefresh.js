@@ -49,7 +49,7 @@ import {
     getStudentsSummary,
     getStudentsCacheMetrics,
     isStudentsSemanticSourceFresh,
-} from "./computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031";
+} from "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1";
 import {
     computeAndCacheInventory,
     getCachedUnpaidInvCount,

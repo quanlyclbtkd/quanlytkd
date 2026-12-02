@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {adjudicatedStartupMetric} from './current-release-contract-adjudication-r1/startup-contract.mjs';
 import {attendanceCacheChain} from './v11r2/cache-contract.mjs';
 import {verifySourceIdentity,ACCEPTED_SOURCE} from './v11r2/source-identity.mjs';
 import {runtimeHash} from './v11r2/cutover.mjs';
@@ -118,7 +119,15 @@ check(readCounts.getDoc <= 31, `getDoc call-site budget unchanged (${readCounts.
 check(readCounts.getDocs <= 56, `getDocs call-site budget unchanged (${readCounts.getDocs} <= 56)`);
 check(readCounts.onSnapshot <= 16, `onSnapshot call-site budget unchanged (${readCounts.onSnapshot} <= 16)`);
 const appWindowAssignments = count(app, /window\.[A-Za-z_$][A-Za-z0-9_$]*\s*=/g);
-check(appWindowAssignments <= 534, `legacy app window assignment budget does not increase (${appWindowAssignments} <= 534)`);
+const astStartup=adjudicatedStartupMetric(process.cwd());
+if(astStartup){
+  const {current,historical}=astStartup;
+  console.log(`Historical app assignment regex diagnostic: ${appWindowAssignments} / 534`);
+  check(current.directWindowAssignments<=historical.directWindowAssignments,
+    `AST app window assignment budget does not increase (${current.directWindowAssignments} <= ${historical.directWindowAssignments})`);
+} else {
+  check(appWindowAssignments <= 534, `legacy app window assignment budget does not increase (${appWindowAssignments} <= 534)`);
+}
 const eventCalls = count(runtimeText, /\baddEventListener\s*\(/g);
 const intervalCalls = count(runtimeText, /\bsetInterval\s*\(/g);
 const timeoutCalls = count(runtimeText, /\bsetTimeout\s*\(/g);

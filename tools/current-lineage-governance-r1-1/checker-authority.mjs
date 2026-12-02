@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
+import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
+import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
 import { runtimeHash } from '../v11r2/cutover.mjs';
-import { QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE, verifySourceIdentity } from '../v11r2/source-identity.mjs';
+import { MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE, verifySourceIdentity } from '../v11r2/source-identity.mjs';
 import { expectedRuntime, manifestPath, pinId, sha, sourceZip } from '../current-lineage-governance-r1/build-manifest.mjs';
 
 export const coachAssignmentContract = 'server-verified-multi-branch-v1';
@@ -27,7 +30,8 @@ export function resolveCheckerAuthority(root) {
   // Historical checkers keep their original baselines for exact registered pins.
   // Staging-derived identities are outside these source-lineage test contracts.
   requireCondition(!identity.derivedFrom, 'CHECKER_SOURCE_LINEAGE_NOT_ACCEPTED');
-  const selectedPin = [currentPin, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE]
+  const selectedPin = [currentPin, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE,
+    MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, debtFilterPin, debtRenderCheckpoint, examFeeCheckpoint]
     .find(pin => pin.id === identity.id);
   if (!selectedPin) return { identity, currentManifest: null };
 

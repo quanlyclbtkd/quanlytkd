@@ -1,0 +1,24 @@
+import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
+import {debtRenderCheckpoint} from '../debt-filter-render-cache-key-r1/pin.mjs';
+import {debtFilterPin} from '../debt-filter-accessible-name-r1/pin.mjs';
+import {runtimeHash} from '../v11r2/cutover.mjs';
+import {verifySourceIdentity} from '../v11r2/source-identity.mjs';
+
+const known=new Map([
+  [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
+  [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
+  [debtFilterPin.runtimeSHA256,debtFilterPin.id],
+  ['9367fe9a148d8963b311471b3e4fa42cf9257593bbd660a281cb3c328b6e02ec',
+   'V11R6_A9R18_MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1'],
+  ['b668965a6e7948ed092209bdfe69863e53c8475456dacb51d4fdeecdc2aebf9f',
+   'V11R6_A9R18_MULTIITEM_LOCK_RELEASE_CLOSURE_R1_2'],
+]);
+export function hasAdjudicatedAuthority(root) {
+  const runtime=runtimeHash(root);
+  const expected=known.get(runtime);
+  if (!expected) return false;
+  const identity=verifySourceIdentity(root,runtime);
+  if (identity.id!==expected || identity.derivedFrom) throw Error('Adjudication runtime identity mismatch');
+  return true;
+}
+

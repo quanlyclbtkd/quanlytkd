@@ -1,3 +1,4 @@
+import {installVerifiedAdmin} from './current-release-contract-adjudication-r1/synthetic-authority.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
@@ -67,7 +68,7 @@ window.BELT_NEXT = {
 window.BranchIdentity = { normalize: v => (v === 'Mặc định' ? 'CS1' : String(v || 'CS1')) };
 window.getBranchNameDisplay = code => code;
 window.normalizeVNForSearch = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-window.__store = {};
+installVerifiedAdmin(window);
 window.getAppContext = () => ({
   allProfiles: window.__store.profiles || {},
   allTransactions: window.__store.transactions || [],
@@ -92,6 +93,42 @@ function makeXlsxCapture() {
   return capture;
 }
 mod.initReports();
+const authTests = [
+  ['unverified actor', state => { state.ready = false; }],
+  ['Coach role', state => { state.role = 'coach'; window.userRole = 'coach'; }],
+  ['stale club', state => { state.clubId = 'foreign-club-fixture'; }],
+  ['branch selection pending', state => { state.branchSelectionPending = true; }],
+];
+for (const [name,change] of authTests) {
+  const {state}=installVerifiedAdmin(window);
+  let entered=0, wrote=0;
+  change(state);
+  const oldXlsx=window.ensureXlsxReady;
+  window.ensureXlsxReady=async()=>{entered++;};
+  window.XLSX={writeFile(){wrote++;}};
+  try {
+    let denied;
+    try { await window.exportExamPaidList(); } catch (error) { denied=error.code; }
+    check('Authority DENY '+name, denied==='reports/authority-required'&&entered===0&&wrote===0);
+  } finally {window.ensureXlsxReady=oldXlsx;}
+}
+{
+  const {state}=installVerifiedAdmin(window);
+  let release, entered=0, wrote=0;
+  const oldXlsx=window.ensureXlsxReady;
+  window.ensureXlsxReady=()=>{entered++;return new Promise(resolve=>{release=resolve;});};
+  window.XLSX={writeFile(){wrote++;}};
+  try {
+    const pending=window.exportExamPaidList();
+    if (typeof release!=='function') throw Error('Report authority fixture did not reach XLSX barrier');
+    state.generation++;
+    release(true);
+    let denied;
+    try { await pending; } catch (error) { denied=error.code; }
+    check('Authority DENY stale context',denied==='reports/stale-context'&&entered===1&&wrote===0);
+  } finally {window.ensureXlsxReady=oldXlsx;}
+}
+installVerifiedAdmin(window);
 
 function mkProfiles(active=10, quit=0, branches=1) {
   const p={};

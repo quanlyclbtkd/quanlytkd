@@ -61,7 +61,7 @@ import {
     computeAndCacheStudents,
     getStudentsSummary,
     getStudentsCachedHtml,
-} from "./render/computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031";
+} from "./render/computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1";
 import {
     computeAndCacheInventory,
     getCachedLiveInvMap,

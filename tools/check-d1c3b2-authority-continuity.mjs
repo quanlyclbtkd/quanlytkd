@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
+import {declaredSource} from './current-release-contract-adjudication-r1/module-queries.mjs';
+const currentDebtContract=hasAdjudicatedAuthority(process.cwd());
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -96,7 +99,20 @@ await check('T01B boundary timeout must not request fallback for healthy pending
   vm.createContext(sandbox);vm.runInContext(boundarySrc,sandbox,{filename:'debtProfileReadBoundary.js'});
   const result=await w.ensureDebtProfileCoverage('pending-eight-seconds');
   assert.equal(result.ready,false);assert.equal(result.source,'full-profile-listener-pending');
-  assert.equal(fallbackRuns,0);assert.ok(clock>=8000);
+  assert.equal(fallbackRuns,0);
+  if (currentDebtContract) {
+    assert.equal(clock,0);
+    assert.equal(result.deferred,true);
+    reset();
+    listeners.mountActiveProfilesListener(ctx);
+    assert.equal(registry.size,1);
+    assert.equal(readCalls,0);
+    next(snap(one));
+    assert.equal(registry.size,1);
+    assert.equal(onCalls,1);
+    assert.equal(readCalls,0);
+    assert.equal(listeners.getProfilesListenerMetrics().fullAuthorityComplete,true);
+  } else assert.ok(clock>=8000);
 });
 await check('T02 explicit first snapshot error has exclusive fallback and no overlap',async()=>{reset();listeners.mountActiveProfilesListener(ctx);error({code:'unavailable'});await Promise.resolve();await new Promise(r=>setImmediate(r));assert.equal(readCalls,1);assert.ok(registry.size<=1)});
 await check('T03 emergency fallback recovers one realtime owner after one-shot',async()=>{reset();listeners.mountActiveProfilesListener(ctx);error({code:'unavailable'});await new Promise(r=>setImmediate(r));assert.equal(readCalls,1);assert.equal(registry.size,1);assert.equal(onCalls,2)});
@@ -154,7 +170,11 @@ await check('S01 summary from a former club or month is neutral',()=>{
   assert.ok(match,'actual summary getter found');
   const w={__store:{clubId:'club-B',selectedMonth:'2026-10'},getDebtProfileCoverageStatus:()=>({ready:false,sameClub:false})};
   const sandbox={window:w,_cache:{summary:{debtCount:19,totalDebtEst:9500000},summaryClubId:'club-A',summaryMonth:'2026-09'}};
-  vm.createContext(sandbox);vm.runInContext(match[0].replace('export function','function')+';this.summary=getStudentsSummary;',sandbox);
+  const authority=currentDebtContract?declaredSource(rendererSrc,[
+    '_debtPresentationContextKey','_debtAuthorityKey','_coveragePresentationState','_canReuseVerifiedDebtSummary',
+    '_canReuseVerifiedBranchDebtStats','_copyBranchMemberStats','getStudentsSummary',
+  ]):match[0].replace('export function','function');
+  vm.createContext(sandbox);vm.runInContext(authority+';this.summary=getStudentsSummary;',sandbox);
   const result=sandbox.summary();assert.equal(result.debtCount,null);assert.equal(result.totalDebtEst,null);assert.equal(result.debtSummaryPending,true);
   w.__store.clubId='club-A';w.__store.selectedMonth='2026-09';w.getDebtProfileCoverageStatus=()=>({ready:true,sameClub:true});
   const valid=sandbox.summary();assert.equal(valid.debtCount,19);assert.equal(valid.totalDebtEst,9500000);assert.equal(valid.debtSummaryPending,false);

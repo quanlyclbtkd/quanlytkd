@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // A6 retires duplicate legacy Coach account readers; preserve the original read caps.
+import {bindFinancialFixture} from './current-release-contract-adjudication-r1/financial-fixture.mjs';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +19,23 @@ const rendererSrc = read('js/ui/render/computation/financeRenderer.js');
 let pass = 0, fail = 0;
 const check = (name, ok, detail='') => { if (ok) { pass++; console.log('✅ '+name); } else { fail++; console.error('❌ '+name+(detail?' — '+detail:'')); } };
 
+const canonicalFixture=hasAdjudicatedAuthority(process.cwd());
+const body=(start,end)=>boundarySrc.slice(boundarySrc.indexOf(start),boundarySrc.indexOf(end));
+const collection=body('async collectTuition(', 'async deleteTuitionTransaction(');
+const deletion=body('async deleteTuitionTransaction(', '\n  invalidateCompletedReplayForTransaction(txId)');
+const ordered=(source,...tokens)=>{
+  let cursor=-1;
+  for(const token of tokens){
+    const after=source.indexOf(token,cursor+1);
+    if(after<0)return false;
+    cursor=after;
+  }
+  return true;
+};
+const replayRetired=ordered(deletion,'await service.deleteTransaction(id','completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id)',
+  'await service.getCompleteMonthEvidence');
+const secondaryAudit=ordered(collection,'await service.commitAtomicWritePlan(','void service.addFeeAuditSilent(')&&
+  !/await\s+service\.addFeeAuditSilent\(/.test(collection);
 // Static architecture / ownership assertions.
 check('1. one canonical tuition writer remains', /TuitionCommandBoundary\?\.collectTuition/.test(financeSrc) && /commitAtomicWritePlan\(/.test(boundarySrc));
 check('2. per-profile mutation lane exists in TuitionCommandBoundary', /const profileMutationLanes = new Map\(\)/.test(boundarySrc) && /_withProfileMutationLane/.test(boundarySrc));
@@ -24,8 +43,10 @@ check('3. lane key includes club/profile', /function _profileLaneKey\(clubId, pr
 check('4. no global mutation lock', !/globalMutationLock|paymentMutex|tuitionGlobalLane/.test(boundarySrc));
 check('5. collect is wrapped by profile lane', /_run\('tuition\.collect'[\s\S]*_withProfileMutationLane\(profileLaneKey/.test(boundarySrc));
 check('6. delete/reversal is wrapped by same profile lane owner', /_run\('tuition\.deleteTransaction'[\s\S]*_withProfileMutationLane\(deleteProfileLaneKey/.test(boundarySrc));
-check('7. settlement is re-resolved inside lane', /_withProfileMutationLane\(profileLaneKey[\s\S]*const latestProfile = _profiles\(\)\[name\][\s\S]*_canonicalSettlement\(latestProfile/.test(boundarySrc));
-check('8. correctness no longer depends on TTL', /COMPLETED_REPLAY_TTL_MS\s*=\s*30000/.test(boundarySrc) && /settlement\.allSettled/.test(boundarySrc) && /reconcilePaidUntilFromMonthEvidence/.test(boundarySrc));
+check('7. settlement is re-resolved inside lane', (canonicalFixture?(ordered(collection,'_withProfileMutationLane(profileLaneKey','let latestProfile = _profiles()[name]',
+    'await _resolveTuitionSettlementForWrite(','await service.commitAtomicWritePlan(')):(/_withProfileMutationLane\(profileLaneKey[\s\S]*const latestProfile = _profiles\(\)\[name\][\s\S]*_canonicalSettlement\(latestProfile/.test(boundarySrc))));
+check('8. correctness no longer depends on TTL', (canonicalFixture?(/COMPLETED_REPLAY_TTL_MS\s*=\s*30000/.test(boundarySrc)&&
+    collection.includes("writeDecision.status === 'PAID'")&&boundarySrc.includes('reconcilePaidUntilFromMonthEvidence')):(/COMPLETED_REPLAY_TTL_MS\s*=\s*30000/.test(boundarySrc) && /settlement\.allSettled/.test(boundarySrc) && /reconcilePaidUntilFromMonthEvidence/.test(boundarySrc))));
 check('9. explicit paidMonths after paidUntil are recognized', /if \(paidMonths\.includes\(target\)\)/.test(canonicalSrc));
 check('10. skippedMonths has first precedence', canonicalSrc.indexOf("skippedMonths.includes(target)") < canonicalSrc.indexOf('paidMonths.includes(target)'));
 check('11. gap month can remain unpaid while later month is paid', /futurePaidMonthsAfterPaidUntil/.test(canonicalSrc) && /paidMonths-after-paidUntil-preserved/.test(canonicalSrc));
@@ -34,12 +55,13 @@ check('13. packageMonths transaction fallback exists', /Array\.isArray\(tx\.pack
 check('14. txMonth transaction fallback exists', /tx\.txMonth/.test(canonicalSrc));
 check('15. description is legacy identity fallback after stable identity', canonicalSrc.indexOf('stableProfileId && txStableId') < canonicalSrc.indexOf('legacyDescription'));
 check('16. deleted/reversed transaction evidence is rejected', /tx\.deleted === true/.test(canonicalSrc) && /status === 'deleted' \|\| status === 'reversed'/.test(canonicalSrc));
-check('17. delete success immediately invalidates replay before reconciliation', boundarySrc.indexOf('completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id)') < boundarySrc.indexOf('reconcileStudentTuitionAfterDeletedTransaction'));
-check('18. reconcile failure cannot restore deleted tx replay', /transactionDeleted = true[\s\S]*_invalidateCompletedReplayForTransaction\(id\)[\s\S]*tuition\/delete-reconcile-failed/.test(boundarySrc));
-check('19. failed delete does not invalidate replay', boundarySrc.indexOf('await _service().deleteTransaction(id)') < boundarySrc.indexOf('_invalidateCompletedReplayForTransaction(id)'));
+check('17. delete success immediately invalidates replay before reconciliation', (canonicalFixture?(replayRetired):(boundarySrc.indexOf('completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id)') < boundarySrc.indexOf('reconcileStudentTuitionAfterDeletedTransaction'))));
+check('18. reconcile failure cannot restore deleted tx replay', (canonicalFixture?(replayRetired&&deletion.includes('error.transactionDeleted = true')&&
+    !deletion.includes('completedReplay.set(')):(/transactionDeleted = true[\s\S]*_invalidateCompletedReplayForTransaction\(id\)[\s\S]*tuition\/delete-reconcile-failed/.test(boundarySrc))));
+check('19. failed delete does not invalidate replay', (canonicalFixture?(replayRetired):(boundarySrc.indexOf('await _service().deleteTransaction(id)') < boundarySrc.indexOf('_invalidateCompletedReplayForTransaction(id)'))));
 check('20. receipt reprint remains payment-write free', /data-action="print-tuition-receipt"/.test(rendererSrc) && !/print-tuition-receipt[\s\S]{0,1200}collectTuition/.test(rendererSrc));
 check('21. asset recovery F1 preserved', /asset\.promise\s*=\s*null/.test(lazySrc) && /asset\.generation/.test(lazySrc) && /ensureHtml2CanvasReady/.test(lazySrc));
-check('22. fee_audit remains secondary', /void _service\(\)\.addFeeAuditSilent/.test(boundarySrc) && !/await _service\(\)\.addFeeAuditSilent/.test(boundarySrc));
+check('22. fee_audit remains secondary', (canonicalFixture?(secondaryAudit):(/void _service\(\)\.addFeeAuditSilent/.test(boundarySrc) && !/await _service\(\)\.addFeeAuditSilent/.test(boundarySrc))));
 check('23. receipt render queue preserved', /let _receiptRenderQueue = Promise\.resolve\(\)/.test(appSrc));
 check('24. one filterBranch authority remains', (htmlSrc.match(/id="filterBranch"/g)||[]).length === 1 && !/mobileFilterBranch|filterBranchProxy/.test(htmlSrc+financeSrc+appSrc));
 check('25. main reversal helper delegates to canonical gap reconciler', /TuitionDebtCanonical\.reconcilePaidUntilFromMonthEvidence/.test(mainSrc));
@@ -72,18 +94,31 @@ async function makeHarness({clubId='clubA', profiles, delayMode=false}={}) {
   window.FinanceService={
     _arrayUnion:(...xs)=>xs,
     async commitAtomicWritePlan(plan){
-      calls.primary++; calls.active++; calls.maxActive=Math.max(calls.maxActive,calls.active);
+      calls.primary++; const serial=calls.primary; calls.active++; calls.maxActive=Math.max(calls.maxActive,calls.active);
       const txData=structuredClone(plan.transactions?.[0]?.data||{}); calls.started.push({name:txData.description,months:[...(txData.packageMonths||[])],amount:Number(txData.amount)||0});
       if (failNextPrimary){failNextPrimary=false;calls.active--;throw new Error('mock-primary-fail');}
       if (controlled) await new Promise(resolve=>releases.push(resolve));
       calls.active--;
-      const id=`tx-${calls.primary}`; const row={id,...txData}; window.__store.transactions.push(row); window.__store.allTransactions=window.__store.transactions; window.allTransactions=window.__store.transactions;
+      const id=`tx-${serial}`; const row={id,...txData}; window.__store.transactions.push(row); window.__store.allTransactions=window.__store.transactions; window.allTransactions=window.__store.transactions;
       return {txIds:[id]};
     },
     async addFeeAuditSilent(){return {ok:true};},
-    async deleteTransaction(id){calls.del++; if(deleteMode==='fail') throw new Error('mock-delete-fail');},
+    async deleteTransaction(id){calls.del++; if(deleteMode==='fail') throw new Error('mock-delete-fail');
+      if(canonicalFixture){
+        const rows=window.__store.transactions;
+        const index=rows.findIndex(row=>row.id===id);
+        if(index>=0)rows.splice(index,1);
+      }},
     async getStudentTuitionTxs(){return [];},
-    async updateProfileAfterTxDelete(){},
+    async updateProfileAfterTxDelete(name,paidUntil,months,{expectedContext}){
+      if(!canonicalFixture)return;
+      if(!window.FinanceService.isFinancialWriteContextCurrent(expectedContext))throw Error('Fixture rejects stale reconciliation');
+      calls.reconcile++;
+      if(reconcileMode==='fail')throw Error('mock-reconcile-fail');
+      const profile=window.__store.profiles[name];
+      profile.paidUntil=paidUntil;
+      profile.paidMonths=profile.paidMonths.filter(month=>!months.includes(month));
+    },
   };
   window.TransactionDeleteIntegrity={analyzeTransactionDeleteImpact(tx){return {valid:true,failClosed:false,hasTuition:true,hasInventory:false,requiresInventoryRollback:false,isMixedBundle:false,isPureTuition:true,requiresProfileReconcile:true,studentName:tx.description||tx.studentName||'A',requiresExamRefresh:false,safeToHardDelete:true};}};
   window.reconcileStudentTuitionAfterDeletedTransaction=async(name,tx)=>{
@@ -94,6 +129,7 @@ async function makeHarness({clubId='clubA', profiles, delayMode=false}={}) {
     p.paidUntil=window.TuitionDebtCanonical.reconcilePaidUntilFromMonthEvidence(p,p.paidMonths,{allowRegression:true});
     return {ok:true,newPaidMonths:[...p.paidMonths],newPaidUntil:p.paidUntil};
   };
+  if(canonicalFixture)bindFinancialFixture(window,{transactionRows:()=>window.__store.transactions});
   importSeq++; const mod=await import(pathToFileURL(path.resolve('js/core/tuitionCommandBoundary.js')).href+`?f1b-boundary=${importSeq}`);
   return {T:mod.TuitionCommandBoundary,calls,setDeleteMode:v=>deleteMode=v,setReconcileMode:v=>reconcileMode=v,setFailNextPrimary:v=>failNextPrimary=v,setControlled:v=>controlled=v,releaseOne(){releases.shift()?.();},releaseAll(){while(releases.length)releases.shift()?.();}};
 }

@@ -57,9 +57,13 @@ export async function financeSuccessContract(change=source=>source) {
 const controls=[
  ['scale',dailyContract,s=>s.replace('if (cursor) constraints.push(startAfter(cursor));','')],
  ['search-bindings',dailyContract,s=>s.replace('if (branchConstraint) baseConstraints.push(branchConstraint);','')],
- ['attendance-shift-filter',dailyContract,s=>s.replace("if (shiftId) baseConstraints.push(where('shiftId', '==', shiftId));",'')],
+ ['attendance-shift-filter',dailyContract,s=>s.replace(/if \(shiftId(?: && !historicalReopen)?\) baseConstraints\.push\(where\('shiftId', '==', shiftId\)\);/,'')],
  ['finance-index-errors',financeContract,mutateFinanceErrorResets],
- ['exam-fee-setting',examContract,s=>s.replace('window.getClubExamFee?.()||','')],
+ ['exam-fee-setting',examContract,s=>{
+   const mutated=s.replace(/window\.getClubExamFee\?\.\(\)\s*\|\|\s*(?=feeEl\?\.value)/,'');
+   assert.notEqual(mutated,s,'Missing actual Exam fee source anchor');
+   return mutated;
+ }],
  ['profile-display-name-safe-edit',displayContract,s=>s.replaceAll('const nameToken = _actionToken(name);',"const nameToken = _actionToken('wrong-id');").replace('const nameToken      = _actionToken(name);',"const nameToken = _actionToken('wrong-id');")],
  ['club-context-ready',authContract,s=>s.replace('window.currentClubId = ctx.clubId;','')],
  ['profile-hydration',s=>listenerContract('hydrate',s),s=>s.replace('metadata?.fromCache === false && metadata?.hasPendingWrites === false','true')],
@@ -74,7 +78,10 @@ await financeSuccessContract();
 await financeSuccessContract(mutateFinanceErrorResets);
 const results=[];
 for(const [name,test,mutate] of controls){
- let caught=false;try{await test(mutate);}catch(e){caught=true;}
+ let caught=false, changed=false;
+ try {await test(source=>{const next=mutate(source);changed=next!==source;return next;});}
+ catch(error){if(!changed)throw error;caught=true;}
+ assert.equal(changed,true,'Negative fixture did not alter its authority source: '+name);
  assert.equal(caught,true,'Mutation survived: '+name);results.push({gate:name,mutationCaught:true});console.log('CAUGHT',name);
 }
 if(process.env.V10_MUTATION_OUTPUT)fs.writeFileSync(process.env.V10_MUTATION_OUTPUT,JSON.stringify({positiveContracts:11,financeSuccessControls:2,negativeControls:results},null,2));

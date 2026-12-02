@@ -1,3 +1,4 @@
+import {ReceiptHelpers} from "../../js/modules/receiptHelpers.js";
 // Test-only contracts for historical gates. Executes production function bodies.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -5,6 +6,9 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {HISTORY_AUTHORITY} from '../../js/core/attendanceContract.js';
+import {FinanceService} from '../../js/services/finance.service.js';
+import {installVerifiedAdmin,withFixtureWindow} from '../current-release-contract-adjudication-r1/synthetic-authority.mjs';
+
 export const read = p => fs.readFileSync(p,'utf8');
 export function expression(source, marker, method=false) {
   const start=source.indexOf(marker); assert(start>=0,marker);
@@ -69,13 +73,64 @@ export async function financeContract(change=x=>x){
 
 export async function examContract(change=x=>x){
   const expr=expression(change(read('js/modules/finance.js')),'window.quickCollectExam =');
-  const writes=[],prompts=[];const key="Nguyễn 'A' & <B>",display='Nguyễn Văn Mới';
-  const sandbox={window:{__store:{},BELT_NEXT:{},getClubExamFee:()=>345000,buildCanonicalExamPaymentLedger:()=>({byName:{}}),mergeTransactionIntoRuntimeStore(){},showToast(){},ProfileCanonicalStore:{resolveDisplayName:()=>display}},document:{getElementById:id=>({value:id==='filterMonth'?'2026-10':'250000'})},
-    _profiles:()=>({[key]:{branch:'CS1',displayName:display}}),_clubId:()=> 'A',_finCtx:()=>({clubId:'A',uid:'admin-A',generation:1,sessionEpoch:1,authGeneration:1}),_finCtxCurrent:()=>true,_vMonth:()=>true,_positiveAmount:x=>x>0?x:null,_guardAllowed:()=>true,getLocalToday:()=> '2026-10-20',prompt:(text,fee)=>{prompts.push(fee);return String(fee)},FinanceService:{addTransaction:async tx=>writes.push(tx)},console};
-  vm.createContext(sandbox);sandbox.window.quickCollectExam=vm.runInContext(expr,sandbox);
-  assert.equal(await sandbox.window.quickCollectExam(key,'CS1'),true);assert.equal(prompts[0],345000);assert.equal(writes[0].amount,345000);
-  assert.equal(writes[0].profileId,key);assert.equal(writes[0].studentName,display);assert.equal(writes[0].profileName,display);
-  assert.equal(sandbox.window.quickCollectExam.__inFlight,false);return true;
+  const writes=[],prompts=[],notices=[];
+  const key="Nguyễn 'A' & <B>",display='Nguyễn Văn Mới',clubId='A',month='2026-10';
+  const profiles={[key]:{branch:'CS1',displayName:display}};
+  const window={__store:{profiles,transactions:[],_activeTxReadMode:'legacy',_activeTxProjectionEpoch:1},
+    BELT_NEXT:{},getClubExamFee:()=>345000,mergeTransactionIntoRuntimeStore(){},showToast:m=>notices.push(m),
+    ProfileCanonicalStore:{resolveDisplayName:()=>display}};
+  const {state,store}=installVerifiedAdmin(window,{uid:'admin-A',clubId});
+  const coverage={clubId,month,ready:true,complete:true,pageServerComplete:true,pageEvidence:{epoch:1},readMode:'legacy'};
+  store.transactionCoverage=coverage;
+  const service={...FinanceService,async addTransaction(tx){
+    writes.push(tx);
+    store.transactions.push({...tx,id:'exam-fixture-'+writes.length});
+  }};
+  const sandbox={window,document:{getElementById:id=>({value:id==='filterMonth'?month:'250000'})},
+    _profiles:()=>profiles,_clubId:()=>store.clubId,_finCtx:()=>service.captureFinancialWriteContext(),
+    _finCtxCurrent:ctx=>service.isFinancialWriteContextCurrent(ctx),_vMonth:value=>/^\d{4}-\d{2}$/.test(value),
+    _positiveAmount:x=>Number.isFinite(x)&&x>0?x:null,
+    _guardAllowed:(action,payload)=>action==='exam.collect'&&state.ready===true&&state.role==='admin'&&
+      payload.profileId===key&&payload.month===month,
+    getLocalToday:()=> '2026-10-20',prompt:(text,fee)=>{prompts.push(fee);return String(fee)},
+    FinanceService:service,console:{error:(...args)=>notices.push(args.map(String).join(' '))}};
+  vm.createContext(sandbox);
+  const ledger=expression(read('app.js'),'\nwindow.buildCanonicalExamPaymentLedger = function(options)');
+  window.buildCanonicalExamPaymentLedger=vm.runInContext(ledger,sandbox);
+  window.quickCollectExam=vm.runInContext(expr,sandbox);
+  const collect=()=>window.quickCollectExam(key,'CS1');
+  return withFixtureWindow(window,async()=>{
+    const positive=await service.resolveExamPaymentForWrite({studentName:key,profile:profiles[key],month});
+    assert.equal(positive.status,'VERIFIED_UNPAID');
+    assert.equal(positive.source,'strict-current-coverage');
+    const first=collect();
+    assert.equal(await collect(),false,'Rapid repeat cannot enter the payment owner');
+    assert.equal(await first,true);
+    assert.equal(prompts[0],345000);
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].amount,345000);
+    assert.equal(writes[0].profileId,key);
+    assert.equal(writes[0].studentName,display);
+    assert.equal(writes[0].profileName,display);
+    assert.equal(await collect(),false,'Known paid result rejects a repeat');
+    assert.equal(writes.length,1);
+    store.transactions.length=0;
+    store.transactionCoverage=null;
+    assert.equal(await collect(),false,'Missing current unpaid evidence fails closed');
+    assert.equal(writes.length,1);
+    assert.ok(notices.some(msg=>msg.includes('Chưa xác minh đủ dữ liệu giao dịch')));
+    store.transactionCoverage=coverage;
+    const canonical=service.requireExamUnpaidForWrite;
+    service.requireExamUnpaidForWrite=async function(args){
+      const decision=await canonical.call(this,args);
+      state.generation++;
+      return decision;
+    };
+    assert.equal(await collect(),false,'Context stale after real settlement denies primary write');
+    assert.equal(writes.length,1);
+    assert.equal(window.quickCollectExam.__inFlight,false);
+    return true;
+  });
 }
 
 export async function displayContract(change=x=>x){
@@ -85,10 +140,10 @@ export async function displayContract(change=x=>x){
     const p={displayName:'Tên hiển thị mới',branch:'CS1',tuitionFee:500000};
     const debt=m.renderDebtRow(key,p,{isAdmin:true,unpaidMonthsCount:1,owedMonthsStr:'2026-10',selMonth:'2026-10'}),quit=m.renderQuitRow(key,p,{isAdmin:true});
     for(const html of [debt,quit]){
-      assert(html.includes('Tên hiển thị mới'));const calls=[];const box={decodeURIComponent,event:{},window:{markStudentQuitFromDebt:(...a)=>calls.push(a.slice(1)),skipDebtMonthFromDebt:(...a)=>calls.push(a.slice(1))}};
+      assert(html.includes('Tên hiển thị mới'));const calls=[];const box={ReceiptHelpers,decodeURIComponent,event:{},window:{markStudentQuitFromDebt:(...a)=>calls.push(a.slice(1)),skipDebtMonthFromDebt:(...a)=>calls.push(a.slice(1))}};
       for(const n of ['openProfile','openQuickPayModal','generateMultiMonthPaymentRequest','copyAndOpenZalo'])box[n]=(...args)=>calls.push(args);
       vm.createContext(box);
-      for(const match of html.matchAll(/onclick="([^"]+)"/g))vm.runInContext(match[1].replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'),box);
+      for(const match of html.matchAll(/onclick="([^"]+)"/g))await vm.runInContext(match[1].replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'),box);
       assert(calls.length>0);assert(calls.every(args=>args[0]===key));
     }
   }
@@ -141,7 +196,7 @@ export async function listenerContract(kind='hydrate',change=x=>x){
 
 export async function authContract(change=x=>x){
   const app=change(read('app.js')),commit=expression(app,'const _commitVerifiedAuthContext ='),reset=expression(app,'const _resetVerifiedAuthContext =');
-  const box={currentClubId:'',window:{__appLoaded:true,__store:{},__verifiedAuthContextState:{generation:1}},document:{getElementById:()=>null},_saveAuthCache(){}};vm.createContext(box);
+  const box={auth:{currentUser:{uid:'u'}},currentClubId:'',window:{__appLoaded:true,__store:{},__verifiedAuthContextState:{generation:1}},document:{getElementById:()=>null},_saveAuthCache(){}};vm.createContext(box);
   vm.runInContext(read('js/core/branchIdentity.js'),box);vm.runInContext(read('js/core/coachBranchRuntimeRepair.js'),box);
   box._canonicalBranch=(value,fallback='')=>box.window.BranchIdentity.normalize(value,{fallback});
   box._normalizeAuthRole=vm.runInContext(expression(app,'const _normalizeAuthRole ='),box);

@@ -470,7 +470,9 @@ export function computeAndCacheStudents(allProfiles, params) {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     })();
     const sourceKey = _currentStudentsSourceKey();
-    const paramsKey = `${curTabId}|${selMonth}|${selBranch}|${search}|${activePage}|${debtPage}|${quitPage}|${pgStudentsActive ? '1' : '0'}|pgv:${pgVersion}|pgc:${pgCount}|pgp:${pgPage}|arl:${activeRenderLimitKey}|drl:${debtRenderLimitKey}|anf:${activeNewFilterKey}|adm:${admissionMonthKey}|day:${_effectiveDay}|admin:${isAdmin ? 1 : 0}|single:${isSingleBranch ? 1 : 0}`;
+    const debtOverdueMin = typeof window.getDebtOverdueFilterValue === 'function'
+        ? window.getDebtOverdueFilterValue() : 0;
+    const paramsKey = `${curTabId}|${selMonth}|${selBranch}|${search}|${activePage}|${debtPage}|${quitPage}|${pgStudentsActive ? '1' : '0'}|pgv:${pgVersion}|pgc:${pgCount}|pgp:${pgPage}|arl:${activeRenderLimitKey}|drl:${debtRenderLimitKey}|overdue:${debtOverdueMin}|anf:${activeNewFilterKey}|adm:${admissionMonthKey}|day:${_effectiveDay}|admin:${isAdmin ? 1 : 0}|single:${isSingleBranch ? 1 : 0}`;
     const dataVersion = Number(_st._dataVersion || 0); // diagnostics only
     if (
         _cache.summary !== null &&
@@ -709,9 +711,7 @@ export function computeAndCacheStudents(allProfiles, params) {
                 // Đang tập có thể làm ẩn võ sinh nợ thật.
                 const debtPassFilter = sharedPassFilter;
                 // Phase 4K-5J-1: overdue months filter
-                const _debtOverdueMin = typeof window.getDebtOverdueFilterValue === 'function'
-                    ? window.getDebtOverdueFilterValue() : 0;
-                const passDebtOverdueFilter = !_debtOverdueMin || unpaidMonthsCount >= _debtOverdueMin;
+                const passDebtOverdueFilter = !debtOverdueMin || unpaidMonthsCount >= debtOverdueMin;
                 if (debtPassFilter && passDebtOverdueFilter) {
                     debtCount++;
                     branchMemberStats[statsBranch].debt++;

@@ -1,0 +1,32 @@
+import {spawnSync} from 'node:child_process';
+import path from 'node:path';
+import {runtimeHash} from '../v11r2/cutover.mjs';
+import {runtimeSHA256} from './pin.mjs';
+import {checkpointRuntimeSHA256} from '../debt-filter-render-cache-key-r1/pin.mjs';
+import {verifyDebtCheckpoint} from '../debt-filter-render-cache-key-r1/check-governance.mjs';
+import {examFeeCheckpoint} from '../exam-fee-setting-context-r2/pin.mjs';
+import {verifyExamFeeCheckpoint} from '../exam-fee-setting-context-r2/check-governance.mjs';
+import {verifyCandidate} from './check-governance.mjs';
+
+const root = path.resolve(process.argv[2] ?? process.cwd());
+const runtime = runtimeHash(root);
+if (runtime === examFeeCheckpoint.runtimeSHA256) {
+    console.log(JSON.stringify(verifyExamFeeCheckpoint(root), null, 2));
+    for (const pathName of ['debt-filter-render-cache-key-r1/fixture.mjs','exam-fee-setting-context-r2/fixture.mjs']) {
+        const result = spawnSync(process.execPath,[path.join(root,'tools',pathName),root],{cwd:root,stdio:'inherit'});
+        if (result.error) throw result.error;
+        if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }
+    }
+} else if (runtime === checkpointRuntimeSHA256) {
+    console.log(JSON.stringify(verifyDebtCheckpoint(root), null, 2));
+    const fixture = spawnSync(process.execPath,[path.join(root,'tools/debt-filter-render-cache-key-r1/fixture.mjs'),root],{cwd:root,stdio:'inherit'});
+    if(fixture.error) throw fixture.error;
+    process.exitCode = fixture.status ?? 1;
+} else if (runtime === runtimeSHA256) {
+    console.log(JSON.stringify(verifyCandidate(root), null, 2));
+} else {
+    const historical = path.resolve(root, 'tools/multiitem-single-flight-lock-ownership-r1/check-governance.mjs');
+    const result = spawnSync(process.execPath, [historical, root], {cwd: root, stdio: 'inherit'});
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+}

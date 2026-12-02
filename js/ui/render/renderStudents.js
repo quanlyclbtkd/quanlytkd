@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getStudentsCachedHtml, getStudentsCacheMetrics } from "./computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031";
+import { getStudentsCachedHtml, getStudentsCacheMetrics } from "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1";
 
 // Phase 4K-6V5S: single-flight authority request for the Đã nghỉ render island.
 // A failed/missing-context ensure must never invalidate the same list again,

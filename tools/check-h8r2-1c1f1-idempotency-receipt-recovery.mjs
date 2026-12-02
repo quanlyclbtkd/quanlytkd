@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 // A6 retires duplicate legacy Coach account readers; preserve the original read caps.
+import {bindFinancialFixture,deferredFixtureSignal} from './current-release-contract-adjudication-r1/financial-fixture.mjs';
+import {declaredSource} from './current-release-contract-adjudication-r1/module-queries.mjs';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -12,6 +15,7 @@ const finance = read('js/modules/finance.js');
 const lazy = read('js/core/lazyAssetsBootstrap.js');
 const app = read('app.js');
 const html = read('index.html');
+const adjudicated=hasAdjudicatedAuthority(process.cwd());
 let pass = 0, fail = 0;
 const check = (name, ok, detail='') => {
   if (ok) { pass++; console.log('✅ ' + name); }
@@ -30,7 +34,12 @@ check('8. no automatic asset retry loop', !/setInterval\s*\(/.test(lazy) && !/se
 check('9. shared asset loader remains single-flight', /if \(asset\.promise\)/.test(lazy) && /return asset\.promise/.test(lazy));
 check('10. receipt queue remains serialized', /let _receiptRenderQueue = Promise\.resolve\(\)/.test(app) && /_receiptRenderQueue\.then/.test(app));
 check('11. structured receipt failure reasons exist', ['asset-timeout','asset-load-failed','render-failed','image-failed','preview-failed','modal-not-visible','modal-closed-before-display'].every(x => app.includes(`'${x}'`)));
-check('12. payment success is separated from receipt success', /receiptResult && receiptResult\.ok === false/.test(finance) && /Không thu lại khoản tiền này/.test(finance));
+const receiptOwner=adjudicated?declaredSource(finance,['_queueTuitionReceipt']):'';
+check('12. payment success is separated from receipt success',adjudicated?
+  /if\s*\(value\?\.ok\s*===\s*false\)\s*unavailable/.test(receiptOwner)&&
+    receiptOwner.includes('.catch(unavailable)')&&receiptOwner.includes('Không thu lại khoản tiền này')&&
+    finance.includes('_queueTuitionReceipt(cleanName, result, intent.financialContext'):
+  /receiptResult && receiptResult\.ok === false/.test(finance) && /Không thu lại khoản tiền này/.test(finance));
 check('13. receipt visibility contract validates computed DOM state', /_inspectReceiptModalVisibility/.test(app) && /getComputedStyle\(modal\)/.test(app) && /getBoundingClientRect\(\)/.test(app) && /intersectsViewport/.test(app));
 check('14. preview dimensions are required before success', /naturalWidth > 0/.test(app) && /naturalHeight > 0/.test(app) && /previewNaturalWidth/.test(app) && /previewNaturalHeight/.test(app));
 check('15. receipt success explicitly reports rendered + preview + modal', /rendered:\s*true/.test(app) && /previewReady:\s*true/.test(app) && /modalVisible:\s*true/.test(app));
@@ -61,16 +70,20 @@ global.window={
 window.TuitionDebtCanonical={areTuitionMonthsSettled(profile,months){const skipped=Array.isArray(profile?.skippedMonths)?profile.skippedMonths:[];const paid=Array.isArray(profile?.paidMonths)?profile.paidMonths:[];const until=String(profile?.paidUntil||'');const states=months.map(m=>({month:m,paid:!skipped.includes(m)&&(paid.includes(m)||(until&&m<=until)),skipped:skipped.includes(m)}));return {states,allSettled:states.length>0&&states.every(x=>x.paid),paidMonths:states.filter(x=>x.paid).map(x=>x.month),skippedMonths:states.filter(x=>x.skipped).map(x=>x.month),unpaidMonths:states.filter(x=>!x.paid).map(x=>x.month)}} ,reconcilePaidUntilFromMonthEvidence(profile,paidMonths){const all=Array.from(new Set([...(Array.isArray(profile?.paidMonths)?profile.paidMonths:[]),...(Array.isArray(paidMonths)?paidMonths:[])])).sort();const until=String(profile?.paidUntil||'');return all.reduce((max,m)=>m>max?m:max,until)}};
 global.document={getElementById:()=>null};
 let commits=0, releaseFirst=null;
+const firstSubmit=deferredFixtureSignal();
 window.FinanceService={
   _arrayUnion:(...xs)=>xs,
-  commitAtomicWritePlan:()=>{ commits++; if (commits===1) return new Promise(res=>{releaseFirst=()=>res({txIds:['tx-1']})}); return Promise.resolve({txIds:['tx-'+commits]}); },
+  commitAtomicWritePlan:()=>{ commits++; if (commits===1) return new Promise(res=>{releaseFirst=()=>res({txIds:['tx-1']});firstSubmit.signal()}); return Promise.resolve({txIds:['tx-'+commits]}); },
   addFeeAuditSilent:async()=>({ok:true}),
 };
+const fixture=adjudicated?bindFinancialFixture(window):null;
 const mod=await import(pathToFileURL(path.resolve('js/core/tuitionCommandBoundary.js')).href+'?c1f1='+Date.now());
 const T=mod.TuitionCommandBoundary;
 const cmdA={studentName:'StudentA',months:['2026-02'],branch:'CS1',amount:100000};
 const p1=T.collectTuition(cmdA), p2=T.collectTuition(cmdA);
-await new Promise(r=>setTimeout(r,0)); const concurrentBefore=commits; releaseFirst(); const [a1,a2]=await Promise.all([p1,p2]);
+await Promise.race([firstSubmit.wait,p1.then(result=>{throw Error('Primary owner never reached first barrier '+JSON.stringify(result));})]);
+const concurrentBefore=commits;
+releaseFirst(); const [a1,a2]=await Promise.all([p1,p2]);
 check('21. ID01 concurrent duplicate primary commit exactly once', concurrentBefore===1 && commits===1 && a1.txId===a2.txId);
 const seq=await T.collectTuition(cmdA);
 check('22. ID02 sequential completed replay adds zero primary commit', commits===1 && seq.completedReplay===true && seq.txId===a1.txId);
@@ -79,9 +92,11 @@ const afterDifferentMonth=commits;
 await T.collectTuition({studentName:'StudentB',months:['2026-02'],branch:'CS1',amount:100000});
 const afterDifferentStudent=commits;
 const clubAProfiles=window.__store.profiles;
+if(fixture)fixture.switchClub('clubB');
 window.__store.clubId='clubB'; window.currentClubId='clubB'; window.__store.profiles={StudentA:{profileId:'pA',branch:'CS1',tuitionFee:100000,paidUntil:'2026-01',paidMonths:[]}};
 await T.collectTuition(cmdA);
 check('23. ID03-ID05 legitimate different month/student/club are not deduped', afterDifferentMonth===2 && afterDifferentStudent===3 && commits===4);
+if(fixture)fixture.switchClub('clubA');
 window.__store.clubId='clubA'; window.currentClubId='clubA'; window.__store.profiles=clubAProfiles;
 const replayAfterReceiptFailure=await T.collectTuition(cmdA);
 check('24. ID06-ID08 replay/rerender remains duplicate-safe after context reset', commits===4 && replayAfterReceiptFailure.alreadySettled===true && replayAfterReceiptFailure.primaryWritePerformed===false && replayAfterReceiptFailure.txId===null);

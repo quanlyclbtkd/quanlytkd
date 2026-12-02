@@ -1329,7 +1329,7 @@ export function initStudentPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("./students.js?v=a9r18-inventory-stock-authority-r1-20261108").then(() => {}); // no-op — chỉ để IDE không warn
+        import("./students.js?v=a9r18-debt-filter-accessible-name-r1").then(() => {}); // no-op — chỉ để IDE không warn
         import("../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029").then(({ StudentService }) => {
 
             const store = window.__store;
@@ -2521,7 +2521,7 @@ window.ensureDebtOverdueFilterUI = function ensureDebtOverdueFilterUI() {
     if (!tblWrapper) return;
     const wrap = document.createElement('div');
     wrap.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:10px;';
-    wrap.innerHTML = '<label style="font-size:0.65rem;font-weight:700;color:#64748b;text-transform:uppercase;white-space:nowrap;">🔍 Bộ lọc nợ</label>'
+    wrap.innerHTML = '<label for="debtOverdueFilter" style="font-size:0.65rem;font-weight:700;color:#64748b;text-transform:uppercase;white-space:nowrap;">🔍 Bộ lọc nợ</label>'
         + '<select id="debtOverdueFilter" class="filter-input" style="font-size:0.82rem;">'
         + '<option value="all">Tất cả võ sinh nợ</option>'
         + '<option value="2">Nợ từ 2 tháng trở lên</option>'

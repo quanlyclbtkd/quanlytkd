@@ -1,3 +1,4 @@
+import {importedName} from './current-release-contract-adjudication-r1/module-queries.mjs';
 /**
  * tools/check-reports-module-syntax.mjs — Phase 4K-4E
  * ─────────────────────────────────────────────────────────────────────
@@ -92,7 +93,7 @@ if (reportsJs) {
 
     // Check: getLocalToday import is inside import block (not missing)
     check('getLocalToday imported correctly',
-        reportsJs.includes('getLocalToday') && reportsJs.includes("from '../utils/format.js'"),
+        importedName(reportsJs, '../utils/format.js', 'getLocalToday'),
         "getLocalToday must be imported from '../utils/format.js'");
 }
 console.log();

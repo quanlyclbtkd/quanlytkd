@@ -34,6 +34,22 @@ export class IndependentPixelTestAdapter {
     return [{rawValue:q.payload,boundingBox:{x:l.topLeftCorner.x,y:l.topLeftCorner.y,width:l.topRightCorner.x-l.topLeftCorner.x,height:l.bottomLeftCorner.y-l.topLeftCorner.y}}];
   }
 }
+export function mountSettingsFixture(c, mountedClub=c.currentClubId) {
+  const completion=cut(source,'const _completeSettingsReady =',
+    source.includes('const _settingsOwnerAtMount =')?'const _settingsOwnerAtMount =':'const _settingsCb =');
+  const owner=source.includes('const _settingsOwnerAtMount =')?
+    cut(source,'const _settingsOwnerAtMount =','const _settingsCb ='):'';
+  const callback=cut(source,'const _settingsCb =','if (_coachAttendanceOnlyRuntime)');
+  c._fixtureMountedClub=mountedClub;
+  c._fixtureVerifiedAtMount={...c.window.__verifiedAuthContextState};
+  c.auth??={currentUser:{uid:c._fixtureVerifiedAtMount.uid}};
+  const bootstrap=source.includes('const _isCurrentClubBootstrapGeneration =')?
+    cut(source,'const _isCurrentClubBootstrapGeneration =','const _hideClubProtectedUI ='):'';
+  const binding=bootstrap?source.match(/const isCurrentAuthInit = [^\n]+;/)?.[0]:'';
+  if(bootstrap&&!binding)throw Error('Missing production settings-generation closure');
+  return vm.runInContext('(()=>{const clubId=_fixtureMountedClub;const _verifiedAuth=_fixtureVerifiedAtMount;'+
+    bootstrap+binding+completion+owner+callback+'return _settingsCb;})()',c);
+}
 export function publishExistingSettingsFixture(c,config) {
   c.window.QRBankingHelpers=bankHelpers;c.window.BarcodeDetector=IndependentPixelTestAdapter;
   c.window.getDebtProfileCoverageStatus=()=>({ready:true,clubId:c.currentClubId});
@@ -41,7 +57,7 @@ export function publishExistingSettingsFixture(c,config) {
   c._snapshot={exists:()=>true,data:()=>config,metadata:{fromCache:false,hasPendingWrites:false}};
   c._updateHydrationMetrics=()=>{};c.applyClubConfigUI=()=>{};c.scheduleRender=()=>{};c.CustomEvent=class{};
   c.window.RoleReadBoundary={isCoachAttendanceOnly:()=>false,canMount:()=>false};c.window.dispatchEvent=()=>{};
-  vm.runInContext(`{${cut(source,'const _completeSettingsReady =','const _settingsCb =')}${cut(source,'const _settingsCb =','if (_coachAttendanceOnlyRuntime)')} _settingsCb(_snapshot);}`,c);
+  mountSettingsFixture(c)(c._snapshot);
 }
 export const asData=bytes=>'data:image/png;base64,'+Buffer.from(bytes).toString('base64');
 export function syntheticForUrl(url) {
@@ -104,23 +120,17 @@ export async function createHarness({config=bankConfig(), hydrate=true,metadata=
     Blob,FileReader,AbortController,URL,Uint8Array,Uint8ClampedArray,TextEncoder,TextDecoder,
     console:{error:(...a)=>events.push(a),warn:(...a)=>events.push(a),log(){}},setTimeout,clearTimeout,Date,Math,Number,Promise,
     requestAnimationFrame:f=>f(),getComputedStyle:()=>({display:'flex',visibility:'visible',opacity:'1',zIndex:'10001'}),
-    // R1A fixture supplies the captured init owner used by the real callback.
-    isCurrentAuthInit:()=>true,
     _updateHydrationMetrics(){},applyClubConfigUI(){},scheduleRender(){},CustomEvent:class{},alert:x=>events.push(['ALERT',x]),
     setDoc:failWrite,addDoc:failWrite,updateDoc:failWrite,deleteDoc:failWrite,writeBatch:failWrite,runTransaction:failWrite,
   };
   vm.createContext(c);
   vm.runInContext(cut(source,'function normalizeBranchKeyForPayment','function maskAccountNumber')+'\n'+cut(source,'function generateVietQR',"document.getElementById('transactionForm')")+'\n'+cut(source,'const _waitReceiptPreviewReady = async','// Phase 4K-2B:'),c);
+  c._settingsKey='global:settings:club-a';c.clubId='club-a';
+  const settingsCallback=mountSettingsFixture(c);
   function publish(next=config,meta=metadata) {
-    c.clubConfig=next;
     c._snapshot={exists:()=>true,data:()=>next,metadata:meta};
-    c._settingsKey='global:settings:club-a';c.clubId='club-a';
-    const pre=source.includes('const _settingsOwnerAtMount =')?cut(source,'const _settingsOwnerAtMount =','const _settingsCb ='):'';
-    const callback=cut(source,'const _settingsCb =','if (_coachAttendanceOnlyRuntime)');
-    vm.runInContext(`{${pre}${callback}\n_settingsCb(_snapshot);}`,c);
+    settingsCallback(c._snapshot);
   }
-  // Run the original readiness completion and callback; never fabricate a receipt authority seal.
-  vm.runInContext(cut(source,'const _completeSettingsReady =',source.includes('const _settingsOwnerAtMount =')?'const _settingsOwnerAtMount =':'const _settingsCb ='),c);
   if(hydrate)publish();
   return {c,w,document,events,writes,fetches,downloads,renders,publish,setNetwork:x=>{net=x;},run:(title='PHIẾU BÁO HỌC PHÍ',branch='CS1',amount=500000,months='2026-10',name='TEST VDV',bd=null)=>w.exportReceipt(name,amount,'Học phí','2026-10-20',months,branch,'',title,bd),eval:s=>vm.runInContext(s,c)};
 }

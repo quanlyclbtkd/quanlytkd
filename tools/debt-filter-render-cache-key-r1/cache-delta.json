@@ -1,0 +1,85 @@
+{
+  "changedModules": [
+    "index.html",
+    "js/main.js",
+    "js/ui/render.js",
+    "js/ui/render/computation/studentsRenderer.js",
+    "js/ui/render/listComputationRefresh.js",
+    "js/ui/render/renderInvalidation.js",
+    "js/ui/render/renderStudents.js"
+  ],
+  "movedEdges": [
+    {
+      "from": "js/ui/render.js",
+      "to": "js/ui/render/computation/studentsRenderer.js",
+      "kind": "static",
+      "before": "./render/computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./render/computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/ui/render/renderStudents.js",
+      "to": "js/ui/render/computation/studentsRenderer.js",
+      "kind": "static",
+      "before": "./computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/ui/render/renderInvalidation.js",
+      "to": "js/ui/render/listComputationRefresh.js",
+      "kind": "static",
+      "before": "./listComputationRefresh.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./listComputationRefresh.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/ui/render/renderInvalidation.js",
+      "to": "js/ui/render/computation/studentsRenderer.js",
+      "kind": "static",
+      "before": "./computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/ui/render/listComputationRefresh.js",
+      "to": "js/ui/render/computation/studentsRenderer.js",
+      "kind": "static",
+      "before": "./computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/main.js",
+      "to": "js/ui/render/renderInvalidation.js",
+      "kind": "static",
+      "before": "./ui/render/renderInvalidation.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./ui/render/renderInvalidation.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/main.js",
+      "to": "js/ui/render/renderStudents.js",
+      "kind": "static",
+      "before": "./ui/render/renderStudents.js?v=a9r18-bstats-r1-1-20261031",
+      "after": "./ui/render/renderStudents.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "js/main.js",
+      "to": "js/ui/render.js",
+      "kind": "static",
+      "before": "./ui/render.js?v=a9r18-reachable-dom-trust-r1-4b-20261105",
+      "after": "./ui/render.js?v=a9r18-debt-render-cache-key-r1",
+      "token": "a9r18-debt-render-cache-key-r1"
+    },
+    {
+      "from": "index.html",
+      "to": "js/main.js",
+      "kind": "script-loader",
+      "before": "./js/main.js?v=a9r18-debt-filter-main-r1-f773f670fd5d",
+      "after": "./js/main.js?v=a9r18-debt-render-cache-key-r1-main-5a3a6381432d",
+      "token": "a9r18-debt-render-cache-key-r1-main-5a3a6381432d"
+    }
+  ]
+}

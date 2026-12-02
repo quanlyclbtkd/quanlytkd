@@ -118,16 +118,16 @@ import { initFirebase }                        from "./firebase/config.js?v=qr-v
 import { showToast, registerToastGlobal }      from './ui/toast.js';
 import { registerModalGlobals }                from './ui/modal.js';
 import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { initRender }                          from "./ui/render.js?v=a9r18-reachable-dom-trust-r1-4b-20261105";
+import { initRender }                          from "./ui/render.js?v=a9r18-debt-render-cache-key-r1";
 // V5U6D compatibility marker: ./ui/render.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 // Phase 3.4: Render Isolation Architecture — island initialisers + legacy shims
 import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-qr-memo-r1-2d-20261103";
-import { initStudentIslands, registerStudentsLegacyGlobals }     from "./ui/render/renderStudents.js?v=a9r18-bstats-r1-1-20261031";
+import { initStudentIslands, registerStudentsLegacyGlobals }     from "./ui/render/renderStudents.js?v=a9r18-debt-render-cache-key-r1";
 import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
 import { initAttendanceIslands }                                  from './ui/render/renderAttendance.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d';
 import { initDashboardIslands }                                   from './ui/render/renderDashboard.js?v=a9r18-bstats-r1-1-20261031';
 // Phase 3.5B: Render Invalidation & Lifecycle Stabilization
-import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-bstats-r1-1-20261031";
+import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-debt-render-cache-key-r1";
 import { registerLoadingGlobals, showLoading, hideLoading, forceHideLoading } from './ui/loading.js';
 import {
     getLocalToday, formatDate, formatMonth,
@@ -351,7 +351,7 @@ import {
 } from './firebase/paginatedQuery.js';
 
 // ── Phase 2d–3.2A: Business modules (eager — cần khi login) ────
-import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-inventory-stock-authority-r1-20261108";
+import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-debt-filter-accessible-name-r1";
 // V5U6G compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // Compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // PHẦN 1 FIX + Phase 4K-2: Unified Search Controller — real cache + SearchBlob + stale guard
@@ -1123,6 +1123,27 @@ function _installExamFeeSettingBridges() {
     window.__examFeeSettingBridgesInstalled = true;
 
     const DEFAULT_EXAM_FEE = 250000;
+    let publishedFeeContext = null;
+    let saveStatusContext = null;
+
+    function getExamFeeContext() {
+        const store = window.__store || {};
+        const auth = window.__verifiedAuthContextState;
+        const db = store.db || window.db;
+        const clubId = store.clubId || store.currentClubId || window.currentClubId;
+        if (!db || !clubId || !auth?.uid || auth.ready !== true || auth.branchSelectionPending || auth.clubId !== clubId) return null;
+        return { db, clubId, uid: auth.uid, role: auth.role, generation: auth.generation,
+            sessionEpoch: auth.sessionEpoch, authGeneration: auth.authGeneration };
+    }
+
+    function isExamFeeContextCurrent(expected) {
+        if (!expected) return false;
+        const current = getExamFeeContext();
+        return !!current && current.db === expected.db && current.clubId === expected.clubId
+            && current.uid === expected.uid && current.role === expected.role
+            && current.generation === expected.generation && current.sessionEpoch === expected.sessionEpoch
+            && current.authGeneration === expected.authGeneration;
+    }
 
     function normalizeExamFee(value) {
         const n = Number(String(value || '').replace(/[^\d]/g, ''));
@@ -1151,6 +1172,7 @@ window.formatVNDText = function(value) {
 
 // ── 1. getClubExamFee — nguồn duy nhất cho toàn hệ thống ────
     window.getClubExamFee = function getClubExamFee() {
+        if (publishedFeeContext && !isExamFeeContextCurrent(publishedFeeContext)) return DEFAULT_EXAM_FEE;
         const st = window.__store || {};
         const candidates = [
             st.clubSettings && st.clubSettings.examFee,
@@ -1171,6 +1193,7 @@ window.formatVNDText = function(value) {
     window.setClubExamFeeLocal = function setClubExamFeeLocal(value, reason) {
         reason = reason || 'manual';
         const fee = normalizeExamFee(value);
+        publishedFeeContext = getExamFeeContext();
         window.clubExamFee = fee;
         if (!window.__store) window.__store = {};
         if (!window.__store.clubSettings) window.__store.clubSettings = {};
@@ -1184,15 +1207,9 @@ window.formatVNDText = function(value) {
     // ── 3. loadClubExamFeeSetting — đọc từ Firestore theo CLB ────
     window.loadClubExamFeeSetting = async function loadClubExamFeeSetting(reason) {
         reason = reason || 'boot';
-        const st = window.__store || {};
-        const db = st.db || window.db;
-        const clubId = st.clubId || st.currentClubId || window.currentClubId;
-
-        if (!db || !clubId) {
-            console.warn('[exam-fee] missing db/clubId, fallback default. reason:', reason);
-            window.setClubExamFeeLocal(DEFAULT_EXAM_FEE, 'missing-db-club');
-            return DEFAULT_EXAM_FEE;
-        }
+        const context = getExamFeeContext();
+        if (!context) return null;
+        const { db, clubId } = context;
 
         const _sdk = window._fb_init || {};
         const _getDoc = _sdk.getDoc;
@@ -1206,6 +1223,7 @@ window.formatVNDText = function(value) {
             // Ưu tiên clubs/{clubId}/settings/general
             try {
                 const generalSnap = await _getDoc(_doc(db, 'clubs', clubId, 'settings', 'general'));
+                if (!isExamFeeContextCurrent(context)) return null;
                 if (generalSnap.exists()) {
                     const data = generalSnap.data() || {};
                     if (data.examFee) {
@@ -1221,8 +1239,10 @@ window.formatVNDText = function(value) {
             }
 
             // Fallback: clubs/{clubId}/settings/main_config
+            if (!isExamFeeContextCurrent(context)) return null;
             try {
                 const mainSnap = await _getDoc(_doc(db, 'clubs', clubId, 'settings', 'main_config'));
+                if (!isExamFeeContextCurrent(context)) return null;
                 if (mainSnap.exists()) {
                     const data = mainSnap.data() || {};
                     if (data.examFee) {
@@ -1240,23 +1260,16 @@ window.formatVNDText = function(value) {
             console.warn('[exam-fee] load failed:', e);
         }
 
-        return window.getClubExamFee();
+        return isExamFeeContextCurrent(context) ? window.getClubExamFee() : null;
     };
 
     // ── 4. saveClubExamFeeSetting — lưu Firestore merge:true ─────
     window.saveClubExamFeeSetting = async function saveClubExamFeeSetting(value) {
         const fee = normalizeExamFee(value);
         const st = window.__store || {};
-        const db = st.db || window.db;
-        const clubId = st.clubId || st.currentClubId || window.currentClubId;
-
-        if (!db || !clubId) {
-            console.warn('[exam-fee] cannot save, missing db/clubId');
-            window.setClubExamFeeLocal(fee, 'save-local-only');
-            return fee;
-        }
-
-        window.setClubExamFeeLocal(fee, 'before-save');
+        const context = getExamFeeContext();
+        if (!context) return null;
+        const { db, clubId } = context;
 
         const _sdk = window._fb_init || {};
         const _setDoc = _sdk.setDoc;
@@ -1264,8 +1277,7 @@ window.formatVNDText = function(value) {
         const _serverTimestamp = _sdk.serverTimestamp;
 
         if (!_setDoc || !_doc) {
-            console.warn('[exam-fee] Firebase SDK not available for save');
-            return fee;
+            throw new Error('Exam fee settings SDK unavailable');
         }
 
         const currentUser = st.currentUser || null;
@@ -1281,12 +1293,19 @@ window.formatVNDText = function(value) {
         );
 
         console.info('[exam-fee] saved to Firestore:', fee, 'club:', clubId);
+        if (!isExamFeeContextCurrent(context)) return null;
+        window.setClubExamFeeLocal(fee, 'exam-fee-saved');
         return fee;
     };
 
     // ── 5. refreshExamFeeUI — đồng bộ tất cả inputs hiển thị ────
     window.refreshExamFeeUI = function refreshExamFeeUI(reason) {
         reason = reason || 'refresh';
+        if (saveStatusContext && !isExamFeeContextCurrent(saveStatusContext)) {
+            const status = document.getElementById('examFeeStatus');
+            if (status) status.textContent = '';
+            saveStatusContext = null;
+        }
         const fee = window.getClubExamFee ? window.getClubExamFee() : DEFAULT_EXAM_FEE;
         const fmtFee = window.formatVNDNumber ? window.formatVNDNumber(fee) : fee.toLocaleString('vi-VN');
 
@@ -1347,11 +1366,14 @@ window.formatVNDText = function(value) {
                 return;
             }
 
+            const context = getExamFeeContext();
+            if (!context) return;
+            saveStatusContext = context;
             if (_status) { _status.style.color = '#64748b'; _status.textContent = 'Đang lưu...'; }
 
             try {
-                await window.saveClubExamFeeSetting(fee);
-                if (typeof window.setClubExamFeeLocal === 'function') window.setClubExamFeeLocal(fee, 'exam-fee-saved');
+                const saved = await window.saveClubExamFeeSetting(fee);
+                if (saved == null || saveStatusContext !== context || !isExamFeeContextCurrent(context)) return;
                 if (typeof window.refreshExamFeeUI === 'function') window.refreshExamFeeUI('exam-fee-saved');
 
                 const _fmtFee = window.formatVNDText ? window.formatVNDText(fee) : fee.toLocaleString('vi-VN') + ' ₫';
@@ -1365,10 +1387,12 @@ window.formatVNDText = function(value) {
 
                 // Clear status sau 6s (đủ thời gian đọc)
                 setTimeout(function() {
+                    if (saveStatusContext !== context || !isExamFeeContextCurrent(context)) return;
                     const _s = document.getElementById('examFeeStatus');
                     if (_s && _s.textContent.includes('Đã lưu')) _s.textContent = '';
                 }, 6000);
             } catch (err) {
+                if (saveStatusContext !== context || !isExamFeeContextCurrent(context)) return;
                 console.error('[exam-fee] save failed:', err);
                 if (_status) { _status.style.color = '#dc2626'; _status.textContent = 'Lưu thất bại, vui lòng kiểm tra quyền hoặc mạng.'; }
             }
@@ -1874,7 +1898,8 @@ function _waitForExistingLegacyApp(ms) {
             window.addEventListener('app:context-ready', function() {
                 if (window.RoleReadBoundary?.canMount?.('exam.settings', { reason: 'context-ready' }) === false) return;
                 if (typeof window.loadClubExamFeeSetting === 'function') {
-                    window.loadClubExamFeeSetting('context-ready').then(function() {
+                    window.loadClubExamFeeSetting('context-ready').then(function(fee) {
+                        if (fee == null) return;
                         if (typeof window.refreshExamFeeUI === 'function') window.refreshExamFeeUI('context-ready');
                         if (typeof window.initExamFeeSettingUI === 'function') window.initExamFeeSettingUI();
                     });
@@ -1886,7 +1911,8 @@ function _waitForExistingLegacyApp(ms) {
             setTimeout(function() {
                 if (window.RoleReadBoundary?.canMount?.('exam.settings', { reason: 'replay-context-ready' }) === false) return;
                 if (typeof window.loadClubExamFeeSetting === 'function') {
-                    window.loadClubExamFeeSetting('replay-context-ready').then(function() {
+                    window.loadClubExamFeeSetting('replay-context-ready').then(function(fee) {
+                        if (fee == null) return;
                         if (typeof window.refreshExamFeeUI === 'function') window.refreshExamFeeUI('replay-context-ready');
                         if (typeof window.initExamFeeSettingUI === 'function') window.initExamFeeSettingUI();
                     });

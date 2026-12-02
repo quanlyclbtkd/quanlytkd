@@ -1,0 +1,11 @@
+{
+  "phase": "V5U5 canonical security truth hardening package",
+  "zipSHA256": "e193091e0a0b6061ef08f6e82d07f4fa206ed907aeb548927f16f12b16b65f2c",
+  "appSHA256": "438349ac532677c85aa34176e0f7aa715760c47b2566b19c22eaeccc7df68883",
+  "archivedReportSHA256": "6ac4133af6aadb3a90e82f64776438b3cb8a9f32b93e7ee488f44e61de8ada01",
+  "snapshotSHA256": "c18f238de0fa88a8898149cd8e1e8c8b1f0f7449e9b8d69d464042b1b6e82cc9",
+  "legacyRegexCeiling": 534,
+  "directWindowAssignments": 320,
+  "duplicateWindowOwners": 73,
+  "semantics": "Plain assignment to noncomputed window member; duplicate names across app.js and js runtime tree"
+}

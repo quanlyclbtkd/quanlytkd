@@ -1,3 +1,4 @@
+import {installVerifiedAdmin} from './current-release-contract-adjudication-r1/synthetic-authority.mjs';
 /**
  * Phase 4K-6V5U6H6 — Exam Export State Purity
  * Ensures report export reuses the canonical ledger without mutating runtime
@@ -45,6 +46,7 @@ window.__store = {
   clubConfig: { branchCount:1 },
   clubData: { clubName:'Test Club' }
 };
+installVerifiedAdmin(window);
 const originalRef = window.__store.transactions;
 window.getAppContext = () => ({
   allProfiles: window.__store.profiles,

@@ -1,0 +1,2831 @@
+{
+  "schema": "A9R18-financial-reference-v1",
+  "provenance": {
+    "sourceIdentity": "V11R6_A9R18_QR_REPORT_RELEASE_CLOSURE_R1_1",
+    "runtimeSHA256": "047c67276f6f87036f7cbae54c73b2ef5fd84a8694163c76d00b5fdda55406ed",
+    "handlerSHA256": "a336babb43e78bdae156a2e2e63fbb2304c076ecaaa3ea9de198922fae861feb",
+    "authenticatedContainingZipSHA256": "90b90fc9593ff0fde3f8282c453a69912be3d7d98fc5f19c2d80500a40d2f0ed",
+    "historicalFixture": "multiitem-single-flight-lock-ownership-r1",
+    "comparatorFixture": "financial-audit-scheduling-optimization-r1-1/v1",
+    "paymentPlansRawSHA256": "7e4fb7ad9324c47074500f53806f19970cbd190667f7dcd5201e750109ff2e71",
+    "quickPayRawSHA256": "c1c48ba402739c1897cd0d40adb7041320dfda15089fb2039ebd7e8c4af8ff2e"
+  },
+  "normalization": {
+    "generatedNumericFields": [
+      "timestamp",
+      "paidAt"
+    ],
+    "logicalAuditFields": [
+      "timestamp",
+      "clientTime",
+      "intentId"
+    ],
+    "historicalUserAgent": "Node.js/24",
+    "fixtureUserAgent": "A9R18-Financial-Fixture/1",
+    "auditGrouping": "Exact student/operation and stage with strict multiplicity and original intent correlation"
+  },
+  "payments": [
+    {
+      "kind": "tuition",
+      "components": [
+        "tuition"
+      ],
+      "amount": 250000,
+      "transport": "batch",
+      "receiptRows": [
+        {
+          "kind": "tuition",
+          "label": "Học phí 11/2026",
+          "amount": 250000,
+          "packageMonths": [
+            "2026-11"
+          ]
+        }
+      ],
+      "plan": [
+        {
+          "kind": "update",
+          "path": "clubs/A/profiles/Fixture A",
+          "data": {
+            "paidUntil": "2026-11",
+            "paidMonths": {
+              "__arrayUnion": [
+                "2026-11"
+              ]
+            }
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Học phí",
+            "receiptType": "Học phí",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 250000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [
+              "2026-11"
+            ],
+            "tuitionAmount": 250000,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "tuition",
+                "type": "Học phí",
+                "label": "Học phí 11/2026",
+                "amount": 250000,
+                "month": "2026-11",
+                "packageMonths": [
+                  "2026-11"
+                ],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Học phí 11/2026",
+            "bundleTypeLabel": "Học phí 11/2026",
+            "bundleSummaryLine": "Fixture A — Học phí 11/2026",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 9,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 1
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-11",
+            "paidMonths": [
+              "2026-11"
+            ]
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": true
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Học phí",
+            "receiptType": "Học phí",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 250000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [
+              "2026-11"
+            ],
+            "tuitionAmount": 250000,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "tuition",
+                "type": "Học phí",
+                "label": "Học phí 11/2026",
+                "amount": 250000,
+                "month": "2026-11",
+                "packageMonths": [
+                  "2026-11"
+                ],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Học phí 11/2026",
+            "bundleTypeLabel": "Học phí 11/2026",
+            "bundleSummaryLine": "Fixture A — Học phí 11/2026",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Học phí",
+                  "total": 250000,
+                  "tuition": 250000,
+                  "packageMonths": [
+                    "2026-11"
+                  ],
+                  "paidUntil": "2026-11",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "2026-11",
+                  "resultPaidUntil": "2026-11",
+                  "examFee": 0,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Học phí",
+                  "total": 250000,
+                  "tuition": 250000,
+                  "packageMonths": [
+                    "2026-11"
+                  ],
+                  "paidUntil": "2026-11",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "2026-11",
+                  "resultPaidUntil": "2026-11",
+                  "examFee": 0,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "exam",
+      "components": [
+        "exam"
+      ],
+      "amount": 80000,
+      "transport": "batch",
+      "receiptRows": [
+        {
+          "kind": "exam",
+          "type": "Lệ phí thi",
+          "label": "Fixture exam",
+          "examTitle": "Fixture exam",
+          "amount": 80000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Lệ phí thi",
+            "receiptType": "Fixture exam",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 80000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 80000,
+            "examTitle": "Fixture exam",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "exam",
+                "type": "Lệ phí thi",
+                "label": "Fixture exam",
+                "amount": 80000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "Fixture exam",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Fixture exam",
+            "bundleTypeLabel": "Fixture exam",
+            "bundleSummaryLine": "Fixture A — Fixture exam",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 9,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 1
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": true
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Lệ phí thi",
+            "receiptType": "Fixture exam",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 80000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 80000,
+            "examTitle": "Fixture exam",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "exam",
+                "type": "Lệ phí thi",
+                "label": "Fixture exam",
+                "amount": 80000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "Fixture exam",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Fixture exam",
+            "bundleTypeLabel": "Fixture exam",
+            "bundleSummaryLine": "Fixture A — Fixture exam",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture exam",
+                  "total": 80000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 80000,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture exam",
+                  "total": 80000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 80000,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "inventory",
+      "components": [
+        "inventory"
+      ],
+      "amount": 150000,
+      "transport": "transaction",
+      "receiptRows": [
+        {
+          "kind": "inventory",
+          "type": "Kho",
+          "label": "Võ phục 170 x1",
+          "category": "Võ phục",
+          "size": "170",
+          "qty": 1,
+          "amount": 150000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "set",
+          "path": "clubs/A/inventory/auto-mi-2",
+          "data": {
+            "category": "Võ phục",
+            "size": "170",
+            "type": "Xuất bán",
+            "qty": 1,
+            "desc": "Fixture A",
+            "studentName": "Fixture A",
+            "profileId": "",
+            "memberId": "",
+            "amount": 150000,
+            "date": "2026-11-26",
+            "timestamp": "<fixture-generated>",
+            "paymentBundleId": "auto-mi-1",
+            "paidTxId": "auto-mi-1"
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/settings/inventory_stats",
+          "data": {
+            "Võ phục|||170_balance": {
+              "__increment": -1
+            },
+            "Võ phục|||170_out": {
+              "__increment": 1
+            }
+          },
+          "settings": {
+            "merge": true
+          }
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Võ phục",
+            "receiptType": "Võ phục",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 150000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "inventory",
+                "type": "Thu Võ phục",
+                "label": "Võ phục 170 x1",
+                "amount": 150000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "auto-mi-2",
+                "category": "Võ phục",
+                "size": "170",
+                "qty": 1,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Võ phục 170 x1",
+            "bundleTypeLabel": "Võ phục 170 x1",
+            "bundleSummaryLine": "Fixture A — Võ phục 170 x1",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 8,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 2
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": true
+          }
+        ],
+        [
+          "clubs/A/inventory/auto-mi-2",
+          {
+            "category": "Võ phục",
+            "size": "170",
+            "type": "Xuất bán",
+            "qty": 1,
+            "desc": "Fixture A",
+            "studentName": "Fixture A",
+            "profileId": "",
+            "memberId": "",
+            "amount": 150000,
+            "date": "2026-11-26",
+            "timestamp": "<fixture-generated>",
+            "paymentBundleId": "auto-mi-1",
+            "paidTxId": "auto-mi-1"
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Võ phục",
+            "receiptType": "Võ phục",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 150000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "inventory",
+                "type": "Thu Võ phục",
+                "label": "Võ phục 170 x1",
+                "amount": 150000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "auto-mi-2",
+                "category": "Võ phục",
+                "size": "170",
+                "qty": 1,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Võ phục 170 x1",
+            "bundleTypeLabel": "Võ phục 170 x1",
+            "bundleSummaryLine": "Fixture A — Võ phục 170 x1",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Võ phục",
+                  "total": 150000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 0,
+                  "inventoryTotal": 150000,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Võ phục",
+                  "total": 150000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 0,
+                  "inventoryTotal": 150000,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "inventoryDebt",
+      "components": [
+        "inventoryDebt"
+      ],
+      "amount": 60000,
+      "transport": "batch",
+      "receiptRows": [
+        {
+          "kind": "inventoryDebt",
+          "type": "Nợ kho",
+          "label": "📦 Nợ kho: Fixture debt",
+          "amount": 60000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "update",
+          "path": "clubs/A/inventory/debt-1",
+          "data": {
+            "unpaid": false,
+            "inventoryDebtStatus": "paid",
+            "paidAt": "<fixture-generated>",
+            "paidDate": "2026-11-26",
+            "paidTxId": "auto-mi-1",
+            "paymentBundleId": "auto-mi-1"
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Fixture debt",
+            "receiptType": "Fixture debt",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 60000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "inventoryDebt",
+                "type": "Thu nợ kho",
+                "label": "Nợ kho: Fixture debt",
+                "amount": 60000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Nợ kho: Fixture debt",
+            "bundleTypeLabel": "Nợ kho: Fixture debt",
+            "bundleSummaryLine": "Fixture A — Nợ kho: Fixture debt",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 9,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 1
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": false,
+            "inventoryDebtStatus": "paid",
+            "paidAt": "<fixture-generated>",
+            "paidDate": "2026-11-26",
+            "paidTxId": "auto-mi-1",
+            "paymentBundleId": "auto-mi-1"
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Fixture debt",
+            "receiptType": "Fixture debt",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 60000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "inventoryDebt",
+                "type": "Thu nợ kho",
+                "label": "Nợ kho: Fixture debt",
+                "amount": 60000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Nợ kho: Fixture debt",
+            "bundleTypeLabel": "Nợ kho: Fixture debt",
+            "bundleSummaryLine": "Fixture A — Nợ kho: Fixture debt",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture debt",
+                  "total": 60000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 0,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 60000,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture debt",
+                  "total": 60000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 0,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 60000,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "other",
+      "components": [
+        "other"
+      ],
+      "amount": 30000,
+      "transport": "batch",
+      "receiptRows": [
+        {
+          "kind": "other",
+          "type": "Thu khác",
+          "label": "Fixture other",
+          "amount": 30000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Fixture other",
+            "receiptType": "Fixture other",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 30000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "other",
+                "type": "Thu khác",
+                "label": "Fixture other",
+                "amount": 30000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Fixture other",
+            "bundleTypeLabel": "Fixture other",
+            "bundleSummaryLine": "Fixture A — Fixture other",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 9,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 1
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": true
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Fixture other",
+            "receiptType": "Fixture other",
+            "paymentKind": "single",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 30000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "other",
+                "type": "Thu khác",
+                "label": "Fixture other",
+                "amount": 30000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Fixture other",
+            "bundleTypeLabel": "Fixture other",
+            "bundleSummaryLine": "Fixture A — Fixture other",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture other",
+                  "total": 30000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 0,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 30000
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture other",
+                  "total": 30000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 0,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 30000
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "tuitionExam",
+      "components": [
+        "tuition",
+        "exam"
+      ],
+      "amount": 330000,
+      "transport": "batch",
+      "receiptRows": [
+        {
+          "kind": "tuition",
+          "label": "Học phí 11/2026",
+          "amount": 250000,
+          "packageMonths": [
+            "2026-11"
+          ]
+        },
+        {
+          "kind": "exam",
+          "type": "Lệ phí thi",
+          "label": "Fixture exam",
+          "examTitle": "Fixture exam",
+          "amount": 80000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "update",
+          "path": "clubs/A/profiles/Fixture A",
+          "data": {
+            "paidUntil": "2026-11",
+            "paidMonths": {
+              "__arrayUnion": [
+                "2026-11"
+              ]
+            }
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Học phí + Lệ phí thi",
+            "receiptType": "Học phí + Fixture exam",
+            "paymentKind": "bundle",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 330000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [
+              "2026-11"
+            ],
+            "tuitionAmount": 250000,
+            "examAmount": 80000,
+            "examTitle": "Fixture exam",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "tuition",
+                "type": "Học phí",
+                "label": "Học phí 11/2026",
+                "amount": 250000,
+                "month": "2026-11",
+                "packageMonths": [
+                  "2026-11"
+                ],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "exam",
+                "type": "Lệ phí thi",
+                "label": "Fixture exam",
+                "amount": 80000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "Fixture exam",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Học phí 11/2026 + Fixture exam",
+            "bundleTypeLabel": "Học phí 11/2026 + Fixture exam",
+            "bundleSummaryLine": "Fixture A — Học phí 11/2026 + Fixture exam",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 9,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 1
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-11",
+            "paidMonths": [
+              "2026-11"
+            ]
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": true
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Học phí + Lệ phí thi",
+            "receiptType": "Học phí + Fixture exam",
+            "paymentKind": "bundle",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 330000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [
+              "2026-11"
+            ],
+            "tuitionAmount": 250000,
+            "examAmount": 80000,
+            "examTitle": "Fixture exam",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "tuition",
+                "type": "Học phí",
+                "label": "Học phí 11/2026",
+                "amount": 250000,
+                "month": "2026-11",
+                "packageMonths": [
+                  "2026-11"
+                ],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "exam",
+                "type": "Lệ phí thi",
+                "label": "Fixture exam",
+                "amount": 80000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "Fixture exam",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Học phí 11/2026 + Fixture exam",
+            "bundleTypeLabel": "Học phí 11/2026 + Fixture exam",
+            "bundleSummaryLine": "Fixture A — Học phí 11/2026 + Fixture exam",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Học phí + Fixture exam",
+                  "total": 330000,
+                  "tuition": 250000,
+                  "packageMonths": [
+                    "2026-11"
+                  ],
+                  "paidUntil": "2026-11",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "2026-11",
+                  "resultPaidUntil": "2026-11",
+                  "examFee": 80000,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Học phí + Fixture exam",
+                  "total": 330000,
+                  "tuition": 250000,
+                  "packageMonths": [
+                    "2026-11"
+                  ],
+                  "paidUntil": "2026-11",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "2026-11",
+                  "resultPaidUntil": "2026-11",
+                  "examFee": 80000,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "tuitionInventory",
+      "components": [
+        "tuition",
+        "inventory"
+      ],
+      "amount": 400000,
+      "transport": "transaction",
+      "receiptRows": [
+        {
+          "kind": "tuition",
+          "label": "Học phí 11/2026",
+          "amount": 250000,
+          "packageMonths": [
+            "2026-11"
+          ]
+        },
+        {
+          "kind": "inventory",
+          "type": "Kho",
+          "label": "Võ phục 170 x1",
+          "category": "Võ phục",
+          "size": "170",
+          "qty": 1,
+          "amount": 150000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "update",
+          "path": "clubs/A/profiles/Fixture A",
+          "data": {
+            "paidUntil": "2026-11",
+            "paidMonths": {
+              "__arrayUnion": [
+                "2026-11"
+              ]
+            }
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/inventory/auto-mi-2",
+          "data": {
+            "category": "Võ phục",
+            "size": "170",
+            "type": "Xuất bán",
+            "qty": 1,
+            "desc": "Fixture A",
+            "studentName": "Fixture A",
+            "profileId": "",
+            "memberId": "",
+            "amount": 150000,
+            "date": "2026-11-26",
+            "timestamp": "<fixture-generated>",
+            "paymentBundleId": "auto-mi-1",
+            "paidTxId": "auto-mi-1"
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/settings/inventory_stats",
+          "data": {
+            "Võ phục|||170_balance": {
+              "__increment": -1
+            },
+            "Võ phục|||170_out": {
+              "__increment": 1
+            }
+          },
+          "settings": {
+            "merge": true
+          }
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Học phí",
+            "receiptType": "Học phí + Võ phục",
+            "paymentKind": "bundle",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 400000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [
+              "2026-11"
+            ],
+            "tuitionAmount": 250000,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "tuition",
+                "type": "Học phí",
+                "label": "Học phí 11/2026",
+                "amount": 250000,
+                "month": "2026-11",
+                "packageMonths": [
+                  "2026-11"
+                ],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "inventory",
+                "type": "Thu Võ phục",
+                "label": "Võ phục 170 x1",
+                "amount": 150000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "auto-mi-2",
+                "category": "Võ phục",
+                "size": "170",
+                "qty": 1,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Học phí 11/2026 + Võ phục 170 x1",
+            "bundleTypeLabel": "Học phí 11/2026 + Võ phục 170 x1",
+            "bundleSummaryLine": "Fixture A — Học phí 11/2026 + Võ phục 170 x1",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 8,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 2
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-11",
+            "paidMonths": [
+              "2026-11"
+            ]
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": true
+          }
+        ],
+        [
+          "clubs/A/inventory/auto-mi-2",
+          {
+            "category": "Võ phục",
+            "size": "170",
+            "type": "Xuất bán",
+            "qty": 1,
+            "desc": "Fixture A",
+            "studentName": "Fixture A",
+            "profileId": "",
+            "memberId": "",
+            "amount": 150000,
+            "date": "2026-11-26",
+            "timestamp": "<fixture-generated>",
+            "paymentBundleId": "auto-mi-1",
+            "paidTxId": "auto-mi-1"
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Học phí",
+            "receiptType": "Học phí + Võ phục",
+            "paymentKind": "bundle",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 400000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [
+              "2026-11"
+            ],
+            "tuitionAmount": 250000,
+            "examAmount": 0,
+            "examTitle": "",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "tuition",
+                "type": "Học phí",
+                "label": "Học phí 11/2026",
+                "amount": 250000,
+                "month": "2026-11",
+                "packageMonths": [
+                  "2026-11"
+                ],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "inventory",
+                "type": "Thu Võ phục",
+                "label": "Võ phục 170 x1",
+                "amount": 150000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "auto-mi-2",
+                "category": "Võ phục",
+                "size": "170",
+                "qty": 1,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Học phí 11/2026 + Võ phục 170 x1",
+            "bundleTypeLabel": "Học phí 11/2026 + Võ phục 170 x1",
+            "bundleSummaryLine": "Fixture A — Học phí 11/2026 + Võ phục 170 x1",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Học phí + Võ phục",
+                  "total": 400000,
+                  "tuition": 250000,
+                  "packageMonths": [
+                    "2026-11"
+                  ],
+                  "paidUntil": "2026-11",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "2026-11",
+                  "resultPaidUntil": "2026-11",
+                  "examFee": 0,
+                  "inventoryTotal": 150000,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Học phí + Võ phục",
+                  "total": 400000,
+                  "tuition": 250000,
+                  "packageMonths": [
+                    "2026-11"
+                  ],
+                  "paidUntil": "2026-11",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "2026-11",
+                  "resultPaidUntil": "2026-11",
+                  "examFee": 0,
+                  "inventoryTotal": 150000,
+                  "inventoryDebtTotal": 0,
+                  "otherFee": 0
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    },
+    {
+      "kind": "mixedNonTuition",
+      "components": [
+        "exam",
+        "inventoryDebt",
+        "other"
+      ],
+      "amount": 170000,
+      "transport": "batch",
+      "receiptRows": [
+        {
+          "kind": "exam",
+          "type": "Lệ phí thi",
+          "label": "Fixture exam",
+          "examTitle": "Fixture exam",
+          "amount": 80000
+        },
+        {
+          "kind": "inventoryDebt",
+          "type": "Nợ kho",
+          "label": "📦 Nợ kho: Fixture debt",
+          "amount": 60000
+        },
+        {
+          "kind": "other",
+          "type": "Thu khác",
+          "label": "Fixture other",
+          "amount": 30000
+        }
+      ],
+      "plan": [
+        {
+          "kind": "update",
+          "path": "clubs/A/inventory/debt-1",
+          "data": {
+            "unpaid": false,
+            "inventoryDebtStatus": "paid",
+            "paidAt": "<fixture-generated>",
+            "paidDate": "2026-11-26",
+            "paidTxId": "auto-mi-1",
+            "paymentBundleId": "auto-mi-1"
+          },
+          "settings": null
+        },
+        {
+          "kind": "set",
+          "path": "clubs/A/transactions/auto-mi-1",
+          "data": {
+            "branch": "CS1",
+            "type": "Fixture exam + Fixture debt + Fixture other",
+            "receiptType": "Fixture exam + Fixture debt + Fixture other",
+            "paymentKind": "bundle",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 170000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 80000,
+            "examTitle": "Fixture exam",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "exam",
+                "type": "Lệ phí thi",
+                "label": "Fixture exam",
+                "amount": 80000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "Fixture exam",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "inventoryDebt",
+                "type": "Thu nợ kho",
+                "label": "Nợ kho: Fixture debt",
+                "amount": 60000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "other",
+                "type": "Thu khác",
+                "label": "Fixture other",
+                "amount": 30000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Fixture exam + Nợ kho: Fixture debt + Fixture other",
+            "bundleTypeLabel": "Fixture exam + Nợ kho: Fixture debt + Fixture other",
+            "bundleSummaryLine": "Fixture A — Fixture exam + Nợ kho: Fixture debt + Fixture other",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          },
+          "settings": null
+        }
+      ],
+      "appliedDocs": [
+        [
+          "clubs/A/settings/inventory_stats",
+          {
+            "Võ phục|||170_balance": 9,
+            "Võ phục|||170_in": 10,
+            "Võ phục|||170_out": 1
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture A",
+          {
+            "profileId": "profile-0",
+            "displayName": "Fixture A",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/profiles/Fixture B",
+          {
+            "profileId": "profile-1",
+            "displayName": "Fixture B",
+            "branch": "CS1",
+            "joinDate": "2026-08-05",
+            "status": "active",
+            "tuitionFee": 250000,
+            "paidUntil": "2026-10",
+            "paidMonths": []
+          }
+        ],
+        [
+          "clubs/A/inventory/debt-1",
+          {
+            "id": "debt-1",
+            "type": "Xuất bán",
+            "category": "Võ phục",
+            "size": "170",
+            "qty": 1,
+            "amount": 60000,
+            "unpaid": false,
+            "inventoryDebtStatus": "paid",
+            "paidAt": "<fixture-generated>",
+            "paidDate": "2026-11-26",
+            "paidTxId": "auto-mi-1",
+            "paymentBundleId": "auto-mi-1"
+          }
+        ],
+        [
+          "clubs/A/transactions/auto-mi-1",
+          {
+            "branch": "CS1",
+            "type": "Fixture exam + Fixture debt + Fixture other",
+            "receiptType": "Fixture exam + Fixture debt + Fixture other",
+            "paymentKind": "bundle",
+            "description": "Fixture A",
+            "studentName": "Fixture A",
+            "profileName": "Fixture A",
+            "profileId": "Fixture A",
+            "amount": 170000,
+            "date": "2026-11-26",
+            "txMonth": "2026-11",
+            "paymentMonth": "2026-11",
+            "packageMonths": [],
+            "tuitionAmount": 0,
+            "examAmount": 80000,
+            "examTitle": "Fixture exam",
+            "currentBeltAtPayment": "",
+            "examTargetBelt": "",
+            "components": [
+              {
+                "kind": "exam",
+                "type": "Lệ phí thi",
+                "label": "Fixture exam",
+                "amount": 80000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "Fixture exam",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "inventoryDebt",
+                "type": "Thu nợ kho",
+                "label": "Nợ kho: Fixture debt",
+                "amount": 60000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              },
+              {
+                "kind": "other",
+                "type": "Thu khác",
+                "label": "Fixture other",
+                "amount": 30000,
+                "month": "",
+                "packageMonths": [],
+                "relatedInvId": "",
+                "category": "",
+                "size": "",
+                "qty": 0,
+                "examTitle": "",
+                "examTargetBelt": "",
+                "currentBeltAtPayment": ""
+              }
+            ],
+            "componentSummary": "Fixture exam + Nợ kho: Fixture debt + Fixture other",
+            "bundleTypeLabel": "Fixture exam + Nợ kho: Fixture debt + Fixture other",
+            "bundleSummaryLine": "Fixture A — Fixture exam + Nợ kho: Fixture debt + Fixture other",
+            "timestamp": "<fixture-generated>",
+            "accountingMonths": [
+              "2026-11"
+            ],
+            "primaryAccountingMonth": "2026-11",
+            "accountingSchemaVersion": 1,
+            "accountingBoundarySource": "payment-bundle-builder"
+          }
+        ]
+      ],
+      "logicalAudit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture exam + Fixture debt + Fixture other",
+                  "total": 170000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 80000,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 60000,
+                  "otherFee": 30000
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "multiitem.pay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "branch": "CS1",
+                  "action": "pay",
+                  "receiptType": "Fixture exam + Fixture debt + Fixture other",
+                  "total": 170000,
+                  "tuition": 0,
+                  "packageMonths": [],
+                  "paidUntil": "2026-10",
+                  "previousPaidUntil": "2026-10",
+                  "candidatePaidUntil": "",
+                  "resultPaidUntil": "2026-10",
+                  "examFee": 80000,
+                  "inventoryTotal": 0,
+                  "inventoryDebtTotal": 60000,
+                  "otherFee": 30000
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": []
+        }
+      ]
+    }
+  ],
+  "quickPay": [
+    {
+      "id": "QUICKPAY_TRIPLE_CONTROL",
+      "operations": [
+        [
+          {
+            "kind": "set",
+            "path": "clubs/A/transactions/auto-mi-1",
+            "data": {
+              "branch": "CS1",
+              "type": "Học phí",
+              "description": "Fixture A",
+              "amount": 250000,
+              "date": "2026-11-26",
+              "txMonth": "2026-11",
+              "packageMonths": [
+                "2026-11"
+              ],
+              "timestamp": "<fixture-generated>",
+              "accountingMonths": [
+                "2026-11"
+              ],
+              "primaryAccountingMonth": "2026-11",
+              "accountingSchemaVersion": 1,
+              "accountingBoundarySource": "tuition-command-collect"
+            },
+            "settings": null
+          },
+          {
+            "kind": "update",
+            "path": "clubs/A/profiles/Fixture A",
+            "data": {
+              "paidUntil": "2026-11",
+              "paidMonths": {
+                "__arrayUnion": [
+                  "2026-11"
+                ]
+              }
+            },
+            "settings": null
+          }
+        ]
+      ],
+      "audit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "tuition.quickPay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "months": [
+                    "2026-11"
+                  ],
+                  "amount": 250000,
+                  "branch": "CS1",
+                  "txMonth": "2026-11",
+                  "source": "finance.quickPay"
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "tuition.quickPay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "months": [
+                    "2026-11"
+                  ],
+                  "amount": 250000,
+                  "branch": "CS1",
+                  "txMonth": "2026-11",
+                  "source": "finance.quickPay",
+                  "txId": "auto-mi-1",
+                  "paidUntil": "2026-11"
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": [
+            {
+              "path": "clubs/A/fee_audit",
+              "record": {
+                "studentId": "Fixture A",
+                "amount": 250000,
+                "date": "2026-11-26",
+                "type": "tuition",
+                "month": "2026-11",
+                "months": [
+                  "2026-11"
+                ],
+                "by": "admin@example.invalid",
+                "timestamp": "<fixture-generated>"
+              }
+            }
+          ]
+        }
+      ],
+      "final": {
+        "before": 1,
+        "native": 1,
+        "primaryAcks": 1,
+        "lock": false
+      }
+    },
+    {
+      "id": "QUICKPAY_DIFFERENT_PROFILE_CONTROL",
+      "operations": [
+        [
+          {
+            "kind": "set",
+            "path": "clubs/A/transactions/auto-mi-1",
+            "data": {
+              "branch": "CS1",
+              "type": "Học phí",
+              "description": "Fixture A",
+              "amount": 250000,
+              "date": "2026-11-26",
+              "txMonth": "2026-11",
+              "packageMonths": [
+                "2026-11"
+              ],
+              "timestamp": "<fixture-generated>",
+              "accountingMonths": [
+                "2026-11"
+              ],
+              "primaryAccountingMonth": "2026-11",
+              "accountingSchemaVersion": 1,
+              "accountingBoundarySource": "tuition-command-collect"
+            },
+            "settings": null
+          },
+          {
+            "kind": "update",
+            "path": "clubs/A/profiles/Fixture A",
+            "data": {
+              "paidUntil": "2026-11",
+              "paidMonths": {
+                "__arrayUnion": [
+                  "2026-11"
+                ]
+              }
+            },
+            "settings": null
+          }
+        ],
+        [
+          {
+            "kind": "set",
+            "path": "clubs/A/transactions/auto-mi-2",
+            "data": {
+              "branch": "CS1",
+              "type": "Học phí",
+              "description": "Fixture B",
+              "amount": 250000,
+              "date": "2026-11-26",
+              "txMonth": "2026-11",
+              "packageMonths": [
+                "2026-11"
+              ],
+              "timestamp": "<fixture-generated>",
+              "accountingMonths": [
+                "2026-11"
+              ],
+              "primaryAccountingMonth": "2026-11",
+              "accountingSchemaVersion": 1,
+              "accountingBoundarySource": "tuition-command-collect"
+            },
+            "settings": null
+          },
+          {
+            "kind": "update",
+            "path": "clubs/A/profiles/Fixture B",
+            "data": {
+              "paidUntil": "2026-11",
+              "paidMonths": {
+                "__arrayUnion": [
+                  "2026-11"
+                ]
+              }
+            },
+            "settings": null
+          }
+        ]
+      ],
+      "audit": [
+        {
+          "student": "Fixture A",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "tuition.quickPay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "months": [
+                    "2026-11"
+                  ],
+                  "amount": 250000,
+                  "branch": "CS1",
+                  "txMonth": "2026-11",
+                  "source": "finance.quickPay"
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "tuition.quickPay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture A",
+                  "months": [
+                    "2026-11"
+                  ],
+                  "amount": 250000,
+                  "branch": "CS1",
+                  "txMonth": "2026-11",
+                  "source": "finance.quickPay",
+                  "txId": "auto-mi-1",
+                  "paidUntil": "2026-11"
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": [
+            {
+              "path": "clubs/A/fee_audit",
+              "record": {
+                "studentId": "Fixture A",
+                "amount": 250000,
+                "date": "2026-11-26",
+                "type": "tuition",
+                "month": "2026-11",
+                "months": [
+                  "2026-11"
+                ],
+                "by": "admin@example.invalid",
+                "timestamp": "<fixture-generated>"
+              }
+            }
+          ]
+        },
+        {
+          "student": "Fixture B",
+          "stages": [
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "tuition.quickPay",
+                "stage": "before",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture B",
+                  "months": [
+                    "2026-11"
+                  ],
+                  "amount": 250000,
+                  "branch": "CS1",
+                  "txMonth": "2026-11",
+                  "source": "finance.quickPay"
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            },
+            {
+              "path": "clubs/A/financial_audit",
+              "record": {
+                "phase": "4K-6N",
+                "build": "financial-action-audit-trail-write-intent-20260608",
+                "action": "tuition.quickPay",
+                "stage": "after",
+                "intentId": "<fixture-generated>",
+                "clubId": "A",
+                "user": {
+                  "uid": "fixture-admin",
+                  "email": "admin@example.invalid",
+                  "role": "admin",
+                  "coachBranch": ""
+                },
+                "payload": {
+                  "studentName": "Fixture B",
+                  "months": [
+                    "2026-11"
+                  ],
+                  "amount": 250000,
+                  "branch": "CS1",
+                  "txMonth": "2026-11",
+                  "source": "finance.quickPay",
+                  "txId": "auto-mi-2",
+                  "paidUntil": "2026-11"
+                },
+                "clientTime": "<fixture-generated>",
+                "timestamp": "<fixture-generated>",
+                "url": "",
+                "userAgent": "A9R18-Financial-Fixture/1"
+              }
+            }
+          ],
+          "feeAudit": [
+            {
+              "path": "clubs/A/fee_audit",
+              "record": {
+                "studentId": "Fixture B",
+                "amount": 250000,
+                "date": "2026-11-26",
+                "type": "tuition",
+                "month": "2026-11",
+                "months": [
+                  "2026-11"
+                ],
+                "by": "admin@example.invalid",
+                "timestamp": "<fixture-generated>"
+              }
+            }
+          ]
+        }
+      ],
+      "final": {
+        "before": 2,
+        "native": 2,
+        "primaryAcks": 2,
+        "lock": false
+      }
+    }
+  ]
+}

@@ -72,7 +72,7 @@ import {
 } from './renderRegistry.js';
 
 import { invalidateFinanceRender, isFinanceSemanticSourceFresh } from "./computation/financeRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
-import { invalidateStudentsRender, isStudentsSemanticSourceFresh }  from "./computation/studentsRenderer.js?v=a9r18-bstats-r1-1-20261031";
+import { invalidateStudentsRender, isStudentsSemanticSourceFresh }  from "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1";
 import { invalidateInventoryRender } from "./computation/inventoryRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
 import {
     invalidateDashboardCache,
@@ -87,7 +87,7 @@ import {
     requestListsComputation,
     refreshDashboardComputation,
     getComputationDomainForList,
-} from "./listComputationRefresh.js?v=a9r18-bstats-r1-1-20261031";
+} from "./listComputationRefresh.js?v=a9r18-debt-render-cache-key-r1";
 
 // ── Dev helper ────────────────────────────────────────────────────────────────
 function _isDev() {

@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import {bindFinancialFixture} from './current-release-contract-adjudication-r1/financial-fixture.mjs';
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
+const currentContract=hasAdjudicatedAuthority(process.cwd());
 const read=p=>fs.readFileSync(p,'utf8'); let pass=0,fail=0;
 const check=(n,ok,d='')=>{if(ok){pass++;console.log('✅ '+n)}else{fail++;console.error('❌ '+n+(d?' — '+d:''))}};
 const tdiSrc=read('js/core/transactionDeleteIntegrity.js'), tcbSrc=read('js/core/tuitionCommandBoundary.js'), financeSrc=read('js/modules/finance.js'), statusSrc=read('js/core/studentStatusCommandBoundary.js'), appSrc=read('app.js'), htmlSrc=read('index.html');
@@ -16,11 +19,11 @@ check('6. one profile mutation lane Map', (tcbSrc.match(/const profileMutationLa
 check('7. external lane API reuses existing lane',/runInProfileTuitionMutationLane/.test(tcbSrc)&&/_withProfileMutationLane\(laneKey, task\)/.test(tcbSrc));
 check('8. no global finance mutex introduced',!/GlobalFinanceMutex|GenericDeleteLane|InventoryTuitionLane|SecondProfileLane/.test(tcbSrc+financeSrc));
 check('9. skipped-month mutations use Tuition profile lane',/student\.addSkippedMonth[\s\S]*runInProfileTuitionMutationLane/.test(statusSrc)&&/student\.removeSkippedMonth[\s\S]*runInProfileTuitionMutationLane/.test(statusSrc));
-check('10. tuition-affecting generic profile update is lane-aware',/tuitionFields = \['paidUntil', 'paidMonths', 'skippedMonths'\][\s\S]*runInProfileTuitionMutationLane/.test(statusSrc));
-check('11. transaction-form tuition uses existing lane',/reason:'finance\.transactionForm'/.test(financeSrc));
+check('10. tuition-affecting generic profile update is lane-aware',(currentContract?(/const tuitionFields = \['paidUntil', 'paidMonths', 'skippedMonths', 'feeExempt', 'tuitionFee'\][\s\S]*?tuitionAffecting[\s\S]*?runInProfileTuitionMutationLane/.test(statusSrc)):(/tuitionFields = \['paidUntil', 'paidMonths', 'skippedMonths'\][\s\S]*runInProfileTuitionMutationLane/.test(statusSrc))));
+check('11. transaction-form tuition uses existing lane',(currentContract?(/runInProfileTuitionMutationLane\([\s\S]{0,600}reason:\s*'finance\.transactionForm'/.test(financeSrc)):(/reason:'finance\.transactionForm'/.test(financeSrc))));
 check('12. family combo uses existing multi-profile lane',/reason:'finance\.processCombo'/.test(financeSrc)&&/runInProfileTuitionMutationLanes/.test(financeSrc));
 check('13. generic tuition-affecting delete uses existing lane',/reason: 'finance\.generic-delete'/.test(financeSrc));
-check('14. mixed unsafe branch occurs before confirm/destructive path',financeSrc.indexOf('if (impact && !impact.safeToHardDelete)')<financeSrc.indexOf("await FinanceService.deleteTransaction(txId)"));
+check('14. mixed unsafe branch occurs before confirm/destructive path',(currentContract?(financeSrc.indexOf('if (impact && !impact.safeToHardDelete)')>=0 && financeSrc.indexOf('if (impact && !impact.safeToHardDelete)')<financeSrc.indexOf('await FinanceService.deleteTransaction(txId,')):(financeSrc.indexOf('if (impact && !impact.safeToHardDelete)')<financeSrc.indexOf("await FinanceService.deleteTransaction(txId)"))));
 check('15. receipt queue preserved',/let _receiptRenderQueue = Promise\.resolve\(\)/.test(appSrc));
 check('16. one filterBranch preserved',(htmlSrc.match(/id="filterBranch"/g)||[]).length===1);
 
@@ -48,6 +51,7 @@ async function harness(){
  window.guardFinancialWriteIntent=()=>true;window.isFinancialWriteAllowed=r=>r===true||r?.ok===true;window.recordFinancialActionAudit=()=>{};window.recordRuntimeError=()=>{};window.invalidateLists=()=>{};window.refreshListsComputation=()=>{};window.invalidateDashboard=()=>{};window.invalidateList=()=>{};window.studentProfileStore={getAllProfilesCompat:()=>window.__store.profiles,mergeProfile:(k,v)=>window.__store.profiles[k]=v};
  await import(pathToFileURL(path.resolve('js/core/tuitionDebtCanonical.js')).href+`?f1d-c=${++seq}`);
  const primaryGate=deferred();let holdPrimary=false;const calls={primary:0};window.FinanceService={_arrayUnion:(...x)=>x,async commitAtomicWritePlan(plan){calls.primary++;if(holdPrimary)await primaryGate.promise;const id='tx-'+calls.primary;window.__store.transactions.push({id,...structuredClone(plan.transactions[0].data)});return{txIds:[id]}},async addFeeAuditSilent(){return{ok:true}},async deleteTransaction(){},async getStudentTuitionTxs(){return[]},async updateProfileAfterTxDelete(){}};window.TransactionDeleteIntegrity={analyzeTransactionDeleteImpact:tx=>({hasTuition:true,requiresProfileReconcile:true,studentName:tx.description||'A'})};
+ if(currentContract)bindFinancialFixture(window,{uid:'u',transactionRows:()=>window.__store.transactions});
  const {TuitionCommandBoundary:T}=await import(pathToFileURL(path.resolve('js/core/tuitionCommandBoundary.js')).href+`?f1d-t=${++seq}`);return{T,calls,primaryGate,setHold:v=>holdPrimary=v,collect:(n='A')=>T.collectTuition({studentName:n,months:['2026-09'],amount:100000,branch:'CS1'})};
 }
 {
@@ -69,7 +73,7 @@ check('33. F1C completed replay remains lane-aware',/completedReplayAfterLane:\s
 const canonSrc=read('js/core/tuitionDebtCanonical.js'), mainSrc=read('js/main.js');
 check('34. F1C legacy gap reversal preserved',/if \(!affectingBoundary\.length\) return previous/.test(canonSrc)&&/monthsActuallyRemoved:\s*monthsToRemove/.test(mainSrc));
 check('35. packageMonths fallback preserved',/Array\.isArray\(tx\.packageMonths\)/.test(canonSrc));check('36. txMonth fallback preserved',/tx\.txMonth/.test(canonSrc));
-check('37. fee_audit remains secondary',/void _service\(\)\.addFeeAuditSilent/.test(tcbSrc)&&!/await _service\(\)\.addFeeAuditSilent/.test(tcbSrc));
+check('37. fee_audit remains secondary',(currentContract?(/void service\.addFeeAuditSilent/.test(tcbSrc)&&!/await service\.addFeeAuditSilent/.test(tcbSrc)):(/void _service\(\)\.addFeeAuditSilent/.test(tcbSrc)&&!/await _service\(\)\.addFeeAuditSilent/.test(tcbSrc))));
 
 function walk(d,o=[]){for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name);if(e.isDirectory()){if(!['migrations','diagnostics'].includes(e.name))walk(f,o)}else if(e.name.endsWith('.js'))o.push(f)}return o}const runtime=['app.js',...walk('js')], pats={getDoc:/(?<![A-Za-z0-9_$])(?:getDoc|_getDoc|fbGetDoc)\s*\(/g,getDocs:/(?<![A-Za-z0-9_$])(?:getDocs|_getDocs|fbGetDocs|_pG4k)\s*\(/g,onSnapshot:/(?<![A-Za-z0-9_$])(?:onSnapshot|fbOnSnapshot)\s*\(/g},counts={getDoc:0,getDocs:0,onSnapshot:0};for(const f of runtime)for(const line of read(f).split('\n')){const t=line.trim();if(t.startsWith('//')||t.startsWith('*')||t.startsWith('/*'))continue;for(const[k,re]of Object.entries(pats)){re.lastIndex=0;if(re.test(line))counts[k]++}}
 check('38. no new getDoc',counts.getDoc<=29,JSON.stringify(counts));check('39. no new getDocs',counts.getDocs<=44,JSON.stringify(counts));check('40. no new onSnapshot',counts.onSnapshot===16,JSON.stringify(counts));check('41. Firestore budget 29/44/16',counts.getDoc<=29&&counts.getDocs<=44&&counts.onSnapshot===16,JSON.stringify(counts));

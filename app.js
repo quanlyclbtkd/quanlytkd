@@ -9816,6 +9816,7 @@ window.processMultiItem = async (action) => {
     let _miExpectedContext = null;
     let _miContextCurrent = () => action !== 'pay';
     let _miAuditIntent = null;
+    let _miOwnsAtomicLock = false;
     const _miAuditPayload = {
         studentName: name,
         branch: branch,
@@ -9853,6 +9854,7 @@ window.processMultiItem = async (action) => {
             if(!_miContextCurrent()){const e=new Error('CLB hoặc phiên đăng nhập đã thay đổi. Vui lòng mở lại thao tác thu.');e.code='finance/write-context-stale';throw e;}
             if (typeof window.recordFinancialActionAudit === 'function') window.recordFinancialActionAudit('multiitem.pay', 'before', _miAuditPayload, { intent: _miAuditIntent });
             window.processMultiItem.__atomicInFlight = true;
+            _miOwnsAtomicLock = true;
             const today = getLocalToday();
             const _runMultiItemPrimary = async () => {
                 if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
@@ -10036,7 +10038,9 @@ window.processMultiItem = async (action) => {
         if (action === 'pay' && typeof window.recordFinancialActionAudit === 'function') window.recordFinancialActionAudit('multiitem.pay', 'error', Object.assign({}, _miAuditPayload, { error: err && err.message || String(err) }), { intent: _miAuditIntent });
         console.error(err); alert(err?.code==='finance/write-context-stale'||err?.code==='multiitem/stale-profile-branch'?'CLB hoặc dữ liệu thanh toán đã thay đổi. Khoản thu chưa được ghi. Vui lòng mở lại thao tác Thu.':'Lỗi: ' + err.message);
     } finally {
-        if (action === 'pay') window.processMultiItem.__atomicInFlight = false;
+        if (action === 'pay' && _miOwnsAtomicLock) {
+            window.processMultiItem.__atomicInFlight = false;
+        }
     }
 };
 

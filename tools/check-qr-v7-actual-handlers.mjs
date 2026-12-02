@@ -1,3 +1,4 @@
+import {hasAdjudicatedAuthority} from './current-release-contract-adjudication-r1/exact-lineage.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +47,27 @@ await test('FAMILY different bank tuples denied',async()=>{const h=await createH
 await test('FAMILY same assigned tuple allowed',async()=>{const cfg=bankConfig();cfg.branchPaymentAccountMap.CS2='bank1';const h=await createHarness({config:cfg});assert.equal((await h.run(undefined,['CS1','CS2'])).ok,true);});
 for(const months of ['2026-10','2026-09,2026-10','2026-08,2026-09,2026-10'])await test('DEBT canonical months forwarded '+months,async()=>{const h=await createHarness({providerBytes:syntheticForUrl});h.eval(cut(source,'window.generateMultiMonthPaymentRequest =','window.copyAndOpenZalo ='));const r=await h.w.generateMultiMonthPaymentRequest('TEST VDV',months,'CS1',500000);assert.equal(r.ok,true);const u=new URL(h.fetches[0].url);assert.equal(Number(u.searchParams.get('amount')),500000);assert.ok(u.searchParams.get('addInfo').includes('2026'));assert.equal(h.writes.length,0);});
 await test('DEBT unverified canonical debt never generates payable QR',async()=>{const h=await createHarness();h.w.getDebtProfileCoverageStatus=()=>({ready:false,clubId:'club-a'});h.eval(cut(source,'window.generateMultiMonthPaymentRequest =','window.copyAndOpenZalo ='));const r=await h.w.generateMultiMonthPaymentRequest('TEST VDV','2026-10','CS1',500000);assert.equal(r.reason,'DEBT_NOT_READY');assert.equal(h.fetches.length,0);});
-await test('MEMO long names never silently truncate month references',async()=>{const h=await createHarness();const r=await h.run(undefined,'CS1',500000,'2026-10','TEN RAT DAI '.repeat(7));assert.equal(r.reason,'MEMO_TOO_LONG');assert.equal(h.fetches.length,0);});
+await test('MEMO long names never silently truncate month references',async()=>{const h=await createHarness();const r=await h.run(undefined,'CS1',500000,'2026-10','TEN RAT DAI '.repeat(7));assert.equal(r.reason,hasAdjudicatedAuthority(root)?'MEMO_REFERENCE_UNAVAILABLE':'MEMO_TOO_LONG');assert.equal(h.fetches.length,0);assert.equal(h.renders.length,0);});
+if (hasAdjudicatedAuthority(root)) {
+  for(const transition of ['generation','club']) {
+    await test('AUTHORITY revoked settings callback cannot overwrite bank config '+transition,async()=>{
+      const h=await createHarness();
+      const before=JSON.stringify(h.c.clubConfig);
+      if(transition==='generation') h.w.__verifiedAuthContextState.generation++;
+      else {
+        h.w.__verifiedAuthContextState.clubId='club-wrong';
+        h.c.currentClubId='club-wrong';
+      }
+      const replacement=bankConfig();
+      replacement.paymentAccounts.bank1.accountNo='009900001234';
+      h.publish(replacement);
+      assert.equal(JSON.stringify(h.c.clubConfig),before);
+      const r=await h.run();
+      assert.equal(r.ok,false);
+      assert.equal(h.fetches.length,0);
+    });
+  }
+}
 async function multiHarness({tuition=true,exam=false,other=false,inventory=false,debt=false,branch='CS1'}={}){
   const h=await createHarness({providerBytes:syntheticForUrl});h.eval(cut(source,'window.processMultiItem = async (action) => {','// ─── Setup currency inputs for multi-item modal'));
   const values={mi_name:'TEST VDV',mi_tuition_month:'2026-10',mi_tuition_pkg:'1',mi_tuition_actual:'500000',mi_exam_title:'X',mi_exam_actual:'10000',mi_other_desc:'O',mi_other_actual:'20000',mi_inv_category:'G',mi_inv_size_text:'S',mi_inv_qty:'1',mi_inv_total_actual:'30000',mi_inv_price_actual:'30000'};
