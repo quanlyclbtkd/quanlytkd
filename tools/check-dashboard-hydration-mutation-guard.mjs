@@ -22,7 +22,7 @@ const canonicalStart = dashboard.indexOf('export async function fetchHistoricalD
 const canonicalEnd = dashboard.indexOf('export function scheduleDashboardHistoryFetch', canonicalStart);
 const canonicalBlock = dashboard.slice(canonicalStart, canonicalEnd);
 
-check('cache schema remains v3 because hydration/backoff metadata is RAM-only', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*3\b/.test(dashboard));
+check('cache schema uses the revised historical finance contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*6\b/.test(dashboard));
 check('hydration state extends the existing freshness owner', dashboard.includes('hydration: {') && dashboard.includes('finance: new Map()') && dashboard.includes('members: new Map()'));
 check('hydration reconciliation performs no Firestore read', reconcileStart >= 0 && !/\bgetDoc(?:s)?\s*\(/.test(reconcileBlock));
 check('hydration API stays on the existing _moduleDashboard namespace', dashboard.includes('reconcileHydrationEvidence: reconcileDashboardHydrationEvidence') && !dashboard.includes('window.reconcileDashboardHydrationEvidence ='));
@@ -43,7 +43,7 @@ check('profile snapshot #1 records member hydration evidence from full Admin aut
 check('profile live dirty requires real docChanges', profiles.includes("change.type === 'added'") && profiles.includes("change.type === 'modified'") && profiles.includes("change.type === 'removed'") && profiles.includes("'profiles-live-mutation', 'members'"));
 check('Coach is excluded from both profile reconciliation and dirty marks', /if \(!isCoach && _state\.activeSnapshotCount === 1/.test(profiles) && /else if \(!isCoach && _state\.activeSnapshotCount > 1/.test(profiles));
 check('logout resets Dashboard hydration identity', app.includes("window._moduleDashboard?.resetFreshness?.('logout')"));
-check('all targeted stats reads remain inside canonical loader', (canonicalBlock.match(/\bgetDoc\s*\(/g) || []).length === 1 && !/\bgetDoc(?:s)?\s*\(/.test(reconcileBlock));
+check('all targeted stats reads remain inside canonical loader', (canonicalBlock.match(/readConfirmedServerSnapshot\(sdk.getDocFromServer \|\| sdk.getDoc/g) || []).length === 1 && !/\bgetDoc(?:s)?\s*\(/.test(reconcileBlock));
 check('unresolved dirty skip is evaluated before monthsToFetch', canonicalBlock.indexOf('_isDashboardDirtyBackoffActive') < canonicalBlock.indexOf('Promise.all(monthsToFetch.map'));
 check('new dirty revisions reset retry metadata', dashboard.includes('lastAttemptAt: 0') && dashboard.includes('attemptCount: 0') && dashboard.includes('nextRevalidateAt: 0'));
 check('build marker is exact C2 marker', main.includes('4K-6V5U6C2-dashboard-hydration-mutation-guard-20260812'));
@@ -107,7 +107,7 @@ function makeEnv({ month = '2026-08', clubId = 'club-A', generation = 1, role = 
       const monthId = String(ref.parts?.[ref.parts.length - 1] || '').replace('_', '-');
       readsByMonth.set(monthId, (readsByMonth.get(monthId) || 0) + 1);
       const data = statsByMonth.get(monthId);
-      return data ? { exists: () => true, data: () => ({ ...data }) } : { exists: () => false, data: () => ({}) };
+      return data ? { metadata: { fromCache:false, hasPendingWrites:false }, exists: () => true, data: () => ({ ...data }) } : { metadata: { fromCache:false, hasPendingWrites:false }, exists: () => false, data: () => ({}) };
     },
     collection: (...parts) => ({ parts }),
     query: (ref, ...args) => ({ ref, args }),

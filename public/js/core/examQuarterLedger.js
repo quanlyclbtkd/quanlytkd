@@ -1,13 +1,10 @@
-import { isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-usability-r13-20261202";
+import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isTypedFinancialDocument, isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
+import { createExamParticipantResolver, examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-exam-cancellation-20261205";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';
 const MIXED = 'Học phí + Lệ phí thi';
-
-function participantKey(value) {
-    return typeof value === 'string' && value === value.trim() && value
-        && value !== '.' && value !== '..' && !value.includes('/') ? value : '';
-}
 
 function amount(value) {
     const n = typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value;
@@ -15,6 +12,7 @@ function amount(value) {
 }
 
 export function hasExamPayment(row) {
+    if (isTypedFinancialDocument(row)) return Number.isSafeInteger(row.examAmount) && row.examAmount > 0;
     return row?.type === FEE || row?.type === MIXED || amount(row?.examAmount) > 0
         || (Array.isArray(row?.components) && row.components.some(isExamComponent));
 }
@@ -33,46 +31,34 @@ function receiptAmount(row, parts, isExpense) {
     return fee;
 }
 
-const PROFILE_KEYS = ['profileId', 'studentId', 'memberId', 'memberID'];
-function claimIndex(profiles) {
-    const index = new Map();
-    for (const [id, profile] of Object.entries(profiles || {})) {
-        for (const value of [id, ...[...PROFILE_KEYS, 'id', 'uid'].map(key => profile?.[key])]) {
-            const token = participantKey(value);
-            if (!token) continue;
-            if (!index.has(token)) index.set(token, id);
-            else if (index.get(token) !== id) index.set(token, '');
-        }
-    }
-    return index;
-}
-function recordIdentity(row, part, claims) {
-    const ids = new Set();
-    for (const item of [row, part]) {
-        for (const key of PROFILE_KEYS) {
-            const value = item?.[key], token = participantKey(value);
-            if (value == null || value === '') continue;
-            if (!token) return '';
-            const id = claims.has(token) ? claims.get(token) : key === 'profileId' ? token : null;
-            if (id === '') return '';
-            if (id) ids.add(id);
-        }
-    }
-    return ids.size === 1 ? Array.from(ids)[0] : '';
-}
-
 /** Build from server-confirmed rows carrying their physical Firestore document IDs. */
-export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSeal = false } = {}) {
+export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSeal = false, sealedHistorical = false } = {}) {
     const receipts = [], expenses = [], issues = [], duplicates = [], registered = new Map(), seen = new Set();
+    const cancellations = [], cancelledByProfile = Object.create(null);
     const byProfile = Object.create(null), branchMap = Object.create(null);
-    let revenue = 0, expenseTotal = 0;
+    let revenue = 0, expenseTotal = 0, cancelledAmount = 0;
     if (!isExamPeriod(period)) return { period: '', receipts, expenses, records: [], issues, duplicates, byProfile, branchMap,
+        cancellations, cancelledByProfile, cancelledAmount, recordedRevenue: 0,
         count: 0, revenue, expenseTotal, profit: 0, paymentDocumentCount: 0 };
 
-    const claims = claimIndex(profiles);
+    const resolveParticipant = createExamParticipantResolver(Object.entries(profiles || {}).map(([docId, fields]) => ({ docId, fields })));
     for (const row of rows) {
         if (!row || seen.has(row.id)) continue;
         seen.add(row.id);
+        if (row.financialIntegrityR14) {
+            if (!isExamPeriod(row.examPeriod) || row.examPeriod === period) {
+                issues.push({ id: row.id, reason: row.financialIntegrityR14.code,
+                    possibleExamPayment: row.financialIntegrityR14.possibleExamPayment === true });
+            }
+            continue;
+        }
+        const cancellation = receiptExamCancellation(row);
+        if (Object.hasOwn(row, EXAM_CANCELLATION_FIELD) && !cancellation) {
+            if (!isExamPeriod(row.examPeriod) || row.examPeriod === period) {
+                issues.push({ id: row.id, reason: 'EXAM_CANCELLATION_RECONCILIATION_REQUIRED', possibleExamPayment: true });
+            }
+            continue;
+        }
         if (row.examPaidCancelled === true) continue;
         const isExpense = row.type === EXPENSE;
         if (!isExpense && !hasExamPayment(row)) {
@@ -101,7 +87,13 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
             continue;
         }
 
-        const profileId = recordIdentity(row, parts[0], claims);
+        const typed = isTypedFinancialDocument(row);
+        const stamp = row.financialClassificationR14;
+        const classified = verifiedSeal && stamp?.status === 'VERIFIED_EXAM' && stamp.receiptId === row.id
+            && stamp.period === period && stamp.profileId === row.profileId && stamp.amount === fee;
+        const canonical = typed || classified;
+        const profileId = canonical ? examParticipantKey(row.profileId)
+            : resolveParticipant(row, parts, { sealedHistorical: verifiedSeal && sealedHistorical }).canonicalProfileId || '';
         const profile = Object.hasOwn(profiles || {}, profileId) ? profiles[profileId] : null;
         const record = {
             id: row.id, profileId, branch, amount: fee, date: row.date,
@@ -110,12 +102,26 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
             targetBelt: parts[0]?.examTargetBelt || row.examTargetBelt || '',
             beltAtPayment: parts[0]?.currentBeltAtPayment || row.currentBeltAtPayment || '',
             source: periodDecision.source,
+            ...(row.financialSchemaR14 === EXAM_FINANCIAL_DOCUMENT_SCHEMA ? { paymentRevision: row.examWriteRevision } : {}),
         };
+        if (cancellation && profileId && fee === cancellation.amount) {
+            const cancelled = { ...record, cancellation };
+            if (cancelledByProfile[profileId]) {
+                issues.push({ id: row.id, reason: 'DUPLICATE_EXAM_CANCELLATION', possibleExamPayment: true });
+            }
+            cancelledByProfile[profileId] = cancelled;
+            cancellations.push(cancelled);
+            cancelledAmount += fee;
+            totals.cancelledAmount = (totals.cancelledAmount || 0) + fee;
+            continue;
+        }
         revenue += fee;
         totals.revenue += fee;
         receipts.push(record);
-        if (!profileId || row.examEventId || parts[0]?.examEventId) {
-            issues.push({ id: row.id, reason: profileId ? 'EXAM_EVENT_RECONCILIATION_REQUIRED' : 'PARTICIPANT_RECONCILIATION_REQUIRED' });
+        if (!profileId || (canonical && !profile) || row.examEventId || parts[0]?.examEventId) {
+            const reason = canonical && !profile ? 'CANONICAL_EXAM_PROFILE_UNAVAILABLE'
+                : profileId ? 'EXAM_EVENT_RECONCILIATION_REQUIRED' : 'PARTICIPANT_RECONCILIATION_REQUIRED';
+            issues.push({ id: row.id, reason });
             continue;
         }
         const first = registered.get(profileId);
@@ -127,7 +133,12 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
         byProfile[profileId] = record;
         totals.registeredCount++;
     }
+    for (const cancelled of cancellations) {
+        const paid = registered.get(cancelled.profileId);
+        if (paid) issues.push({ id: paid.id, reason: 'ACTIVE_RECEIPT_AFTER_EXAM_CANCELLATION', possibleExamPayment: true });
+    }
     const records = Array.from(registered.values());
     return { period, receipts, expenses, records, issues, duplicates, byProfile, branchMap,
+        cancellations, cancelledByProfile, cancelledAmount, recordedRevenue: revenue + cancelledAmount,
         count: records.length, revenue, expenseTotal, profit: revenue - expenseTotal, paymentDocumentCount: receipts.length };
 }

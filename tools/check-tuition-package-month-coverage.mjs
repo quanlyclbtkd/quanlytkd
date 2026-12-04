@@ -13,7 +13,7 @@
  *  7.  financeRenderer.js không có guard txMatchesSelectedMonth
  *  8.  financeRenderer.js renderTxRow không hiển thị package date range
  *  9.  Không có queryTxByPackageMonths trong finance.service.js
- * 10.  reports.js không merge packageMonths query trong export
+ * 10.  Workbook không phân bổ đúng tháng giữa gói hoặc ghi tiền mặt ngoài tháng thu
  * 11.  Không có debugTuitionPackageCoverage trong main.js
  * 12.  debugRuntimeSmokeTest không include tuitionPackageCoverage
  * 13.  Không có .nojekyll ở root
@@ -26,6 +26,7 @@ import { readFileSync, existsSync } from 'fs';
 import { execSync } from 'child_process';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { runtimeHash } from './v11r2/cutover.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root      = resolve(__dirname, '..');
@@ -57,7 +58,6 @@ const appJs       = readFile('app.js');
 const svcJs       = readFile('js/services/finance.service.js');
 const financeJs   = readFile('js/modules/finance.js');
 const rendererJs  = readFile('js/ui/render/computation/financeRenderer.js');
-const reportsJs   = readFile('js/modules/reports.js');
 const pkgRaw      = readFile('package.json');
 let pkg = null;
 try { pkg = JSON.parse(pkgRaw || '{}'); } catch(_) {}
@@ -169,16 +169,23 @@ if (rendererJs) {
 }
 console.log();
 
-// ── Section 7: reports.js export ─────────────────────────────────
-console.log('▸ Section 7: reports.js export merges packageMonths query');
-if (reportsJs) {
-    check('reports.js: export calls queryTxByPackageMonths or txByPackage',
-        reportsJs.includes('queryTxByPackageMonths') || reportsJs.includes('txByPackage'),
-        'In excel export: load txByPackage via FinanceService.queryTxByPackageMonths(months) and merge into txAll');
-    check('reports.js: txAll merge includes txByPackage',
-        reportsJs.includes('txByPackage') && (reportsJs.includes('dedupeDocsById') || reportsJs.includes('txAll')),
-        'txAll = dedupeDocsById([...txByDate, ...txByMonth, ...txByPackage])');
+// ── Section 7: actual financial export ──────────────────────────
+console.log('▸ Section 7: XLSX generated through the application');
+let browserProof;
+try {
+    const file = process.env.R824_REPORT_PROOF || resolve(root, '../evidence/reports.json');
+    const proof = JSON.parse(readFileSync(file, 'utf8'));
+    if (proof.status === 'PASS' && proof.runtimeSHA256 === runtimeHash(root)) browserProof = proof;
+} catch (error) {
+    console.error('Run the reports lane to generate browser evidence for this runtime.', error.message);
 }
+const period = browserProof?.capacity;
+check('Legacy package appears in each accrued month and cash appears only in the month of collection',
+    browserProof?.package?.map(month => month.tuition).join('/') === '33333/33333/33333/0'
+        && browserProof.package.map(month => month.cashReceipts.filter(row => row.includes('oct-package')).length).join('/') === '0/0/0/1');
+check('Cross-year package accrues 30000 in January with zero cash and one receipt across the certified range',
+    period?.middle?.exported === true && period.middle.tuition === 30000 && period.middle.cashTotal === 0
+        && period.year.cashCount === 5001 && period.year.cashDistinct === 5001 && period.year.cashTotal === 5090000);
 console.log();
 
 // ── Section 8: debug helpers ──────────────────────────────────────

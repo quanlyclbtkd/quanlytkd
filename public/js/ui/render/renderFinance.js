@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
+import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 

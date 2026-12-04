@@ -1,0 +1,1 @@
+export const expectedManifestSHA256 = 'f4e56f4a7d78d0bbd8a9ab553cc696039be9d282f1eb18eccbff13ca2ab999ca';

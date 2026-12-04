@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const root=process.cwd();
 let pass=0, fail=0;
 function check(name, cond, detail=''){ if(cond){pass++; console.log('✅',name);} else {fail++; console.error('❌',name+(detail?' — '+detail:''));} }
 const read=rel=>fs.readFileSync(path.join(root,rel),'utf8');
-const sha=rel=>crypto.createHash('sha256').update(fs.readFileSync(path.join(root,rel))).digest('hex');
 
 const baselineRed=JSON.parse(read('tools/fixtures/bstats-r1-1-baseline-red.json'));
 check('BSTATS_ACCUMULATION_BASELINE_RED', baselineRed.baselineZipSha256==='968fa0cdc71747d53ee894834920b89359e5ed6543d8c80e25e790a3a20b39df' && baselineRed.BSTATS_SHARED_MUTATION_ACCUMULATION_RED?.red===true);
@@ -226,8 +225,9 @@ const renderSrc=read('js/ui/render.js');
 const dashRendererSrc=read('js/ui/render/computation/dashboardRenderer.js');
 check('STUDENTS_NO_FINANCE_BSTATS_PARAM', !studentsSrc.includes('params.bStats') && !/\bbStats\s*=\s*\{\}/.test(studentsSrc) && !studentsSrc.includes('bStats[safeBranch]'));
 check('RENDER_USES_PURE_COMPOSER', renderSrc.includes('composeDashboardBranchStats(_financeBStats, _stdSummary)'));
-check('R1_2_NO_MIGRATION_POLICY_STILL_CLOSED', sha('js/core/transactionCanonicalBoundary.js')==='01db7c3b9cce2c606ecbe95c3be69a3114a2dbd9ba0e79689c0d476d8562608f');
-check('EXPLICIT_CANONICAL_ROLLBACK_REMAINS_SAFE', read('tools/check-fin-canon-r1-2-policy.mjs').includes('EXISTING_CANONICAL_MONTH_EXPLICIT_ROLLBACK_REMAINS_SAFE'));
+const policy=spawnSync(process.execPath,['tools/check-fin-canon-r1-2-policy.mjs'],{cwd:root,encoding:'utf8'});
+check('R1_2_NO_MIGRATION_POLICY_STILL_CLOSED', policy.status===0, policy.stderr || policy.error?.message);
+check('EXPLICIT_CANONICAL_ROLLBACK_REMAINS_SAFE', policy.status===0 && policy.stdout.includes('✅ EXISTING_CANONICAL_MONTH_EXPLICIT_ROLLBACK_REMAINS_SAFE'));
 const changedBusiness=['js/ui/render/computation/studentsRenderer.js','js/ui/render/computation/dashboardRenderer.js','js/ui/render.js','js/ui/render/listComputationRefresh.js','js/modules/dashboard.js'];
 const firestoreOps=['getDoc','getDocs','onSnapshot','setDoc','updateDoc','addDoc','deleteDoc','writeBatch','runTransaction'];
 const baselineFirestoreCounts={
@@ -238,7 +238,9 @@ const baselineFirestoreCounts={
  'js/modules/dashboard.js':{getDoc:6,getDocs:5,onSnapshot:0,setDoc:0,updateDoc:0,addDoc:0,deleteDoc:0,writeBatch:0,runTransaction:0},
 };
 const currentFirestoreCounts=Object.fromEntries(changedBusiness.map(f=>[f,Object.fromEntries(firestoreOps.map(op=>[op,(read(f).match(new RegExp('\\b'+op+'\\b','g'))||[]).length]))]));
-check('NO_NEW_FIRESTORE_OWNER', JSON.stringify(currentFirestoreCounts)===JSON.stringify(baselineFirestoreCounts), JSON.stringify(currentFirestoreCounts));
+const noNewOwner = changedBusiness.every(file => firestoreOps.every(op => currentFirestoreCounts[file][op] <= baselineFirestoreCounts[file][op]));
+const dashboardUsesPointEvidence = (read('js/modules/dashboard.js').match(/\bgetDocFromServer\b/g) || []).length === 2;
+check('NO_NEW_FIRESTORE_OWNER', noNewOwner && dashboardUsesPointEvidence, JSON.stringify(currentFirestoreCounts));
 check('COMPOSER_HAS_NO_WINDOW_OR_DOM', !dashRendererSrc.slice(dashRendererSrc.indexOf('export function composeDashboardBranchStats'), dashRendererSrc.indexOf('// ── Module-local dashboard data cache')).includes('window.') && !dashRendererSrc.slice(dashRendererSrc.indexOf('export function composeDashboardBranchStats'), dashRendererSrc.indexOf('// ── Module-local dashboard data cache')).includes('document.'));
 
 console.log(`\nFINANCE-STUDENTS-BSTATS-OWNERSHIP-R1: ${pass} PASS / ${fail} FAIL`);

@@ -1,3 +1,5 @@
+import {trialRequested,verifyExperimentalAuthority,reconstructG1File} from './r15-cancellation/test-authority.mjs';
+import { examParticipantIdentityPin } from './exam-participant-identity-r14/pin.mjs';
 import { examUsability } from './exam-usability-r13/pin.mjs';
 import { examLegacyScope } from './exam-legacy-scope-r12/pin.mjs';
 import { examAutoCollection } from './exam-auto-collection-r11/pin.mjs';
@@ -52,8 +54,25 @@ export function verifyQrMultiitemMemoR1_2DAppWaiver(targetRoot=root){
  try{
   const source=fs.readFileSync(path.join(targetRoot,'app.js'),'utf8');
   const exactRuntime=runtimeHash(targetRoot);
+  if (trialRequested() && path.resolve(targetRoot) !== path.resolve(process.env.A9R18_R14_R4_G1_ROOT || '.missing')) {
+    const profile = verifyExperimentalAuthority(targetRoot);
+    const protectedApp = reconstructG1File(targetRoot, 'app.js', profile).toString('utf8');
+    const historical = verifyQrMultiitemMemoR1_2DAppWaiver(profile.g1);
+    if (!historical.ok) return historical;
+    for (const [a,b] of [
+      ['    function _receiptParticipantReference(', '    function _receiptNonTuitionMemo('],
+      ['    function _receiptTuitionMemo(', '    function _receiptQrMismatch('],
+      ['    function _receiptFamilyTuitionMemo(', '    function _receiptPaymentMemo('],
+      ['    function _receiptQrMismatch(', '    function _receiptFailureMessage('],
+    ]) {
+      const slice = text => text.slice(text.indexOf(a), text.indexOf(b, text.indexOf(a)));
+      if (!slice(source) || slice(source) !== slice(protectedApp)) return { ok: false, reason: 'R4_PROTECTED_QR_HUNK_DRIFT' };
+    }
+    return { ok: true, pin: profile.identity.id, testOnly: true, exactRuntimeAndPublic: true,
+      tuitionHelperUnchanged: true, pixelValidatorUnchanged: true, historicalPin: historical.pin };
+  }
   const r3=exactRuntime===examFeeOrderingCheckpoint.runtimeSHA256;
-  const r4=[examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256].includes(exactRuntime);
+  const r4=[examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256,examParticipantIdentityPin.runtimeSHA256].includes(exactRuntime);
   const lockCandidate=r4 || r3 || exactRuntime===MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE.runtimeSHA256 || exactRuntime===debtFilterPin.runtimeSHA256 || exactRuntime===debtRenderCheckpoint.runtimeSHA256 || exactRuntime===examFeeCheckpoint.runtimeSHA256;
   if (lockCandidate || exactRuntime===QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE.runtimeSHA256 ||
       exactRuntime===QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE.runtimeSHA256) {

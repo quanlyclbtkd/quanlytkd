@@ -1,3 +1,5 @@
+import { examParticipantIdentityPin } from '../exam-participant-identity-r14/pin.mjs';
+import { restoreR13Runtime } from '../exam-participant-identity-r14/scope.mjs';
 import { restoreR12Runtime } from '../exam-usability-r13/scope.mjs';
 import { examUsability } from '../exam-usability-r13/pin.mjs';
 import { restoreR11Runtime } from '../exam-legacy-scope-r12/scope.mjs';
@@ -31,11 +33,12 @@ export function isExactR4(root = process.cwd()) {
 
 export function usesQuarterReadOnlyContract(root = process.cwd()) {
     const runtime = runtimeHash(root);
-    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256].includes(runtime);
+    return [examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256,examParticipantIdentityPin.runtimeSHA256].includes(runtime);
 }
 
 export function restoreR3Runtime(root) {
-    const r12 = runtimeHash(root) === examUsability.runtimeSHA256 ? restoreR12Runtime(root) : {};
+    const r13 = runtimeHash(root) === examParticipantIdentityPin.runtimeSHA256 ? restoreR13Runtime(root) : {};
+    const r12 = runtimeHash(root, r13) === examUsability.runtimeSHA256 ? restoreR12Runtime(root, r13) : r13;
     const r11 = runtimeHash(root, r12) === examLegacyScope.runtimeSHA256 ? restoreR11Runtime(root,r12) : {};
     const r10 = runtimeHash(root, r11) === examAutoCollection.runtimeSHA256 ? restoreR10Runtime(root,r11) : {};
     const r9 = runtimeHash(root, r10) === examActivation.runtimeSHA256 ? restoreR9Runtime(root,r10) : {};

@@ -43,7 +43,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     isFinanceSemanticSourceFresh,
-} from "./computation/financeRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
+} from "./computation/financeRenderer.js?v=a9r18-r15-exam-cancellation-20261205";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
@@ -54,7 +54,7 @@ import {
     computeAndCacheInventory,
     getCachedUnpaidInvCount,
     getCachedLiveInvMap,
-} from "./computation/inventoryRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
+} from "./computation/inventoryRenderer.js?v=a9r18-reachable-dom-trust-r1-4b-20261105";
 import {
     invalidateDashboardCache,
     cacheDashboardData,
@@ -406,6 +406,9 @@ function _cacheAndApplyDashboardSummary(reason) {
         : _num(prevForContext.unpaidInvCount);
 
     const selMonth = _getSelMonth() || prevForContext.selMonth || '';
+    const txCoverage = st.transactionCoverage || {};
+    const financeNeedsReview = fin?.financialIntegrityComplete === false
+        || (txCoverage.month === selMonth && txCoverage.reason === 'financial-integrity-review');
     const tInc = incTuition + incOther + incExam + incUniform;
     const tExp = expTotal + expExamTotal + expUniform;
     const mActual = mActiveTheo - mSkipped;
@@ -413,14 +416,15 @@ function _cacheAndApplyDashboardSummary(reason) {
     const summaryNumbers = {
         incTuition, incExam, incOther, incUniform,
         expTotal, expExamTotal, expUniform,
-        activeCount, debtCount, totalDebtEst, debtSummaryPending, txCount,
+        activeCount, debtCount, totalDebtEst, debtSummaryPending, financeNeedsReview, txCount,
         selMonth, unpaidInvCount,
     };
 
     let reportHtml = '';
     if (selMonth) {
-        reportHtml =
-            `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td>` +
+        reportHtml = financeNeedsReview
+            ? `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td><td colspan="6">Phiếu tài chính cần đối soát</td></tr>`
+            : `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td>` +
             `<td class="text-slate-800 font-bold text-base">${mActual}</td>` +
             `<td class="text-emerald-600 font-medium">+${mNew}</td>` +
             `<td class="text-rose-600 font-medium">-${mQuit}</td>` +
@@ -444,6 +448,10 @@ function _cacheAndApplyDashboardSummary(reason) {
             chartData.expense[idx] = m === selMonth ? tExp : 0;
             chartData.active[idx]  = m === selMonth ? mActual : 0;
         });
+        if (financeNeedsReview) {
+            chartData.income[months.length - 1] = null;
+            chartData.expense[months.length - 1] = null;
+        }
     }
 
     const bStats = composeDashboardBranchStats((fin && fin.bStats) || {}, std || null);
@@ -470,7 +478,6 @@ function _cacheAndApplyDashboardSummary(reason) {
         Number(prevForContext.incOther     || 0) > 0 ||
         Number(prevForContext.incUniform   || 0) > 0;
 
-    const txCoverage = st.transactionCoverage || {};
     let debtCoverage = null;
     try { debtCoverage = window.getDebtProfileCoverageStatus?.() || null; } catch (_) {}
     const financeAuthorityComplete = txCoverage.complete === true && isFinanceSemanticSourceFresh();
@@ -478,7 +485,7 @@ function _cacheAndApplyDashboardSummary(reason) {
         && isStudentsSemanticSourceFresh();
     const authoritativeCurrentContext = financeAuthorityComplete && studentsAuthorityComplete;
 
-    if (incomingLooksEmpty && prevLooksNonEmpty && reason !== 'logout' && reason !== 'reset' &&
+    if (!financeNeedsReview && incomingLooksEmpty && prevLooksNonEmpty && reason !== 'logout' && reason !== 'reset' &&
         sameSummaryContext && !authoritativeCurrentContext) {
         console.warn('[DashboardSummary] Incomplete all-zero ignored for same context. reason:', reason);
         return /** @type {any} */ (prevForContext);

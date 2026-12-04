@@ -25,7 +25,9 @@
  * ────────────────────────────────────────────────────────────────────────
  */
 
+import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-exam-cancellation-20261205";
 import { escapeHtml } from '../utils/helpers.js';
+import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ── Bridge helpers ────────────────────────────────────────────────
 function _config() { return (window.__store || {}).clubConfig || window.clubConfig || {}; }
@@ -244,6 +246,10 @@ export function renderBranchStats(bStats) {
             </div>${feeBreakdown}
         </div>`;
     }
+    const unresolved = bStats.unresolved;
+    if (unresolved?.income || unresolved?.active) {
+        html += `<div class="bg-white border rounded-2xl p-4">Chưa xác định cơ sở · ${Number(unresolved.income || 0).toLocaleString()} ₫</div>`;
+    }
     bsGrid.innerHTML = html;
     } finally {
         window.PerformanceMonitor?.markEnd('dashboard:branchStats', _perfTokenBranch);
@@ -289,7 +295,7 @@ export function updateSummaryNumbers(data) {
         incTuition = 0, incExam = 0, incOther = 0, incUniform = 0,
         expTotal = 0, expExamTotal = 0, expUniform = 0,
         activeCount = 0, debtCount = 0, totalDebtEst = 0,
-        debtSummaryPending = false, txCount, selMonth, unpaidInvCount = 0
+        debtSummaryPending = false, financeNeedsReview = false, txCount, selMonth, unpaidInvCount = 0
     } = data;
 
     const tInc        = incTuition + incOther + incExam + incUniform;
@@ -298,18 +304,20 @@ export function updateSummaryNumbers(data) {
 
     const _set = (id, val) => { const e = document.getElementById(id); if (e) e.innerText = val; };
 
-    _set('sum_tuition',              _fmt(incTuition)  + ' ₫');
-    _set('sum_other',                _fmt(incOther)    + ' ₫');
-    _set('sum_expense_tab',          _fmt(expTotal)    + ' ₫');
+    const financial = value => financeNeedsReview ? 'Cần đối soát' : _fmt(value) + ' ₫';
+
+    _set('sum_tuition',              financial(incTuition));
+    _set('sum_other',                financial(incOther));
+    _set('sum_expense_tab',          financial(expTotal));
     _set('sum_debt_count_tab',       debtSummaryPending ? 'Đang đồng bộ…' : debtCount + ' Bạn');
     _set('sum_debt_amount_tab',      debtSummaryPending ? 'Đang đồng bộ…' : _fmt(totalDebtEst) + ' ₫');
-    _set('sum_uniform_in',           _fmt(incUniform)  + ' ₫');
-    _set('sum_uniform_out',          _fmt(expUniform)  + ' ₫');
-    _set('sum_uniform_profit',       _fmt(uniformProfit) + ' ₫');
-    _set('totalIncomeDashboard',     _fmt(tInc)        + ' ₫');
-    _set('totalExpenseDashboard',    _fmt(tExp)        + ' ₫');
-    _set('totalProfitDashboard',     _fmt(tInc - tExp) + ' ₫');
-    _set('totalUniformProfitDashboard', _fmt(uniformProfit) + ' ₫');
+    _set('sum_uniform_in',           financial(incUniform));
+    _set('sum_uniform_out',          financial(expUniform));
+    _set('sum_uniform_profit',       financial(uniformProfit));
+    _set('totalIncomeDashboard',     financial(tInc));
+    _set('totalExpenseDashboard',    financial(tExp));
+    _set('totalProfitDashboard',     financial(tInc - tExp));
+    _set('totalUniformProfitDashboard', financial(uniformProfit));
     _set('activeStudentCount',       String(activeCount));
     _set('debtCount',                debtSummaryPending ? 'Đang đồng bộ…' : debtCount + ' Bạn');
     _set('debtEst',                  debtSummaryPending ? 'Đang đồng bộ…' : 'Dự thu: ' + _fmt(totalDebtEst) + ' ₫');
@@ -319,7 +327,7 @@ export function updateSummaryNumbers(data) {
     // Mobile header bar (mhb*)
     const mhbAC  = document.getElementById('mhbActiveCount'); if (mhbAC)  mhbAC.innerText  = activeCount;
     const mhbDC  = document.getElementById('mhbDebtCount');   if (mhbDC)  mhbDC.innerText  = debtSummaryPending ? '…' : debtCount;
-    const mhbInc = document.getElementById('mhbIncome');      if (mhbInc) mhbInc.innerText = _fmtK(tInc);
+    const mhbInc = document.getElementById('mhbIncome');      if (mhbInc) mhbInc.innerText = financeNeedsReview ? 'Cần đối soát' : _fmtK(tInc);
     const mhbMon = document.getElementById('mhbMonth');
     if (mhbMon && selMonth) {
         mhbMon.innerText = 'T' + parseInt(selMonth.split('-')[1]) + '/' + selMonth.split('-')[0].substring(2);
@@ -412,11 +420,17 @@ export async function fetchMonthStats(month) {
     const clubId = store.clubId || store.currentClubId;
     if (!clubId) return null;
 
-    const { doc, getDoc } = sdk;
+    const { doc } = sdk;
+    const owner = _dashboardReadOwner();
     const docId  = month.replace('-', '_');
 
     try {
-        const snap = await getDoc(doc(db, 'clubs', clubId, 'stats', docId));
+        const snap = await readConfirmedServerSnapshot(sdk.getDocFromServer || sdk.getDoc,
+            doc(db, 'clubs', clubId, 'stats', docId), () => {
+                if (_dashboardReadOwner() !== owner || _currentDashboardClubId() !== clubId || window.__store?.db !== db) {
+                    throw new Error('Phạm vi thống kê đã thay đổi.');
+                }
+            });
         if (typeof window.recordFirestoreReadAttribution === 'function') {
             window.recordFirestoreReadAttribution('dashboard.monthStatsPointRead', 1, {
                 initial: true,
@@ -467,7 +481,7 @@ export async function tryApplyCurrentMonthStats(selMonth) {
 // ════════════════════════════════════════════════════════════════
 
 const _SPARK_HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
-const _SPARK_HISTORY_CACHE_VERSION = 3;
+const _SPARK_HISTORY_CACHE_VERSION = 6;
 const _DASHBOARD_DIRTY_RETRY_BACKOFF_MS = 90 * 1000;
 const _sparkHistoryInFlight = new Map();
 let _sparkHistoryDebounceTimer = null;
@@ -563,6 +577,12 @@ function _sparkHistoryCacheKey(clubId, selMonth) {
     return `tst:spark-dashboard-history:v${_SPARK_HISTORY_CACHE_VERSION}:${clubId}:${selMonth}`;
 }
 
+function _dashboardReadOwner() {
+    const auth = window.__verifiedAuthContextState || {};
+    return JSON.stringify([auth.uid, auth.role, auth.clubId, auth.generation, auth.branchGeneration,
+        auth.allowedBranches, auth.activeBranch, auth.sessionEpoch, auth.authGeneration, auth.ready]);
+}
+
 function _readSparkHistoryCache(clubId, selMonth) {
     try {
         const raw = localStorage.getItem(_sparkHistoryCacheKey(clubId, selMonth));
@@ -572,7 +592,7 @@ function _readSparkHistoryCache(clubId, selMonth) {
             !parsed.savedAt || !parsed.payload) return null;
         const payload = parsed.payload;
         if (payload.clubId !== clubId || payload.selectedMonth !== selMonth ||
-            !payload.monthStats || !payload.chartData) return null;
+            payload.readOwner !== _dashboardReadOwner() || !payload.monthStats || !payload.chartData) return null;
         return payload;
     } catch (_) {
         return null;
@@ -897,7 +917,7 @@ function _normalizeStatsUpdatedAt(value) {
     return 0;
 }
 
-function _normalizeDashboardMonthStats(raw, exists = true) {
+function _normalizeDashboardMonthStats(raw, exists = true, month = '') {
     if (!exists || !raw || typeof raw !== 'object') {
         return {
             exists: false,
@@ -921,9 +941,17 @@ function _normalizeDashboardMonthStats(raw, exists = true) {
         };
     }
 
-    const financeRejected = !!raw.cacheCoverage && raw.cacheCoverage.financeComplete !== true;
-    const income = _readStatsNumber(raw, 'income.total', 'income', 'total');
-    const expense = _readStatsNumber(raw, 'expense.total', 'expense', 'total');
+    const financeRejected = !!raw.cacheCoverage?.integrityReview;
+    const expectedStamp = window.FinanceService?.getVerifiedFinancialMonthStamp?.(month);
+    const allocation = raw.financialAllocation;
+    const certifiedCache = !!expectedStamp && raw.cacheCoverage?.financeComplete === true
+        && raw.cacheCoverage?.financialMonthStamp === expectedStamp && allocation?.month === month
+        && Number.isFinite(allocation.income) && Number.isFinite(allocation.expense);
+    const useArchive = !raw.cacheCoverage;
+    const income = certifiedCache ? {value:allocation.income,present:true}
+        : useArchive ? _readStatsNumber(raw, 'income.total', 'income', 'total') : {value:null,present:false};
+    const expense = certifiedCache ? {value:allocation.expense,present:true}
+        : useArchive ? _readStatsNumber(raw, 'expense.total', 'expense', 'total') : {value:null,present:false};
     const active = _readStatsNumber(raw, 'members.active', 'members', 'active');
     const mNew = _readStatsNumber(raw, 'members.new', 'members', 'new');
     const mQuit = _readStatsNumber(raw, 'members.quit', 'members', 'quit');
@@ -966,7 +994,8 @@ function _getLocalMonthTransactionEvidence(month) {
     });
     const summary = store._lastSummaryNumbers || {};
     const summaryMonth = String(summary.selMonth || '').slice(0, 7);
-    const hasSummary = summaryMonth === month && [
+    const financialReview = matching.some(tx => tx.financialIntegrityR14);
+    const hasSummary = !financialReview && summaryMonth === month && [
         summary.incTuition, summary.incExam, summary.incOther, summary.incUniform,
         summary.expTotal, summary.expExamTotal, summary.expUniform
     ].some(value => Number.isFinite(Number(value)));
@@ -977,7 +1006,7 @@ function _getLocalMonthTransactionEvidence(month) {
         ? Number(summary.expTotal || 0) + Number(summary.expExamTotal || 0) + Number(summary.expUniform || 0)
         : 0;
     let hasFinanceTotals = hasSummary;
-    if (!hasFinanceTotals && typeof window.computeMonthlyFinanceHistory === 'function') {
+    if (!financialReview && !hasFinanceTotals && typeof window.computeMonthlyFinanceHistory === 'function') {
         try {
             const history = window.computeMonthlyFinanceHistory(matching, [month]) || {};
             const row = history[month];
@@ -1205,6 +1234,10 @@ export function reconcileDashboardHydrationEvidence({ domain, month = '', reason
 }
 
 function _shouldApplyCanonicalCurrentMonth(payload, context = {}) {
+    const localCoverage = window.__store?.transactionCoverage;
+    if (localCoverage?.reason === 'financial-integrity-review' && localCoverage.month === payload?.selectedMonth) {
+        return { accepted: false, reason: 'financial-integrity-review', dirtyEntry: null, evidence: null };
+    }
     if (window.syncClubStatsCache?.isFinanceTransitionPending?.(payload?.clubId, payload?.selectedMonth) || payload?.monthStats?.[payload?.selectedMonth]?.financeRejected) {
         return { accepted: false, reason: 'finance-authority-unverified', dirtyEntry: null, evidence: null };
     }
@@ -1303,9 +1336,9 @@ export function getDashboardCanonicalStatsSnapshot(expectedMonth = '') {
     const authGeneration = _currentDashboardAuthGeneration();
     const ready = !!(
         !window.syncClubStatsCache?.isFinanceTransitionPending?.(currentClubId, currentMonth) &&
-        snap.ready &&
+        (snap.ready || snap.partial) &&
         snap.clubId &&
-        snap.clubId === currentClubId &&
+        snap.clubId === currentClubId && snap.readOwner === _dashboardReadOwner() &&
         (!currentMonth || snap.selectedMonth === currentMonth) &&
         Number(snap.authGeneration || 0) === authGeneration
     );
@@ -1395,11 +1428,12 @@ function _applyHistoricalDashboardPayload(payload, reason, requestToken) {
 
     _dashboardCanonicalStatsSnapshot = {
         ..._cloneCanonicalDashboardSnapshot(payload),
-        ready: true,
+        ready: payload.ready !== false,
         appliedAt: Date.now(),
         requestGeneration: requestToken.generation,
         authGeneration: requestToken.authGeneration,
         freshnessRevision: requestToken.freshnessRevision,
+        readOwner: payload.readOwner,
     };
 
     _applyCurrentMonthStatsFromPayload(_dashboardCanonicalStatsSnapshot);
@@ -1437,90 +1471,18 @@ function _applyHistoricalDashboardPayload(payload, reason, requestToken) {
     return getDashboardCanonicalStatsSnapshot(payload.selectedMonth);
 }
 
-async function _loadSparkHistoricalTransactions({ db, clubId, months, reason }) {
-    const sdk = window._fb_init || {};
-    const { collection, query, where, getDocs, limit } = sdk;
-    const txRef = collection(db, 'clubs', clubId, 'transactions');
-    const firstMonth = months[0];
-    const lastMonth = months[months.length - 1];
-    const startDate = firstMonth + '-01';
-    const endDate = lastMonth + '-31';
-
-    const jobs = [];
-    if (typeof window.loadTransactionsForTxMonthRange === 'function') {
-        jobs.push(window.loadTransactionsForTxMonthRange({
-            colRef: txRef,
-            startMonth: firstMonth,
-            endMonth: lastMonth,
-            pageSize: 500,
-            maxPages: 10,
-            reason: `${reason}:txMonth-range`,
-        }));
-    } else {
-        jobs.push(getDocs(query(
-            txRef,
-            where('txMonth', '>=', firstMonth),
-            where('txMonth', '<=', lastMonth),
-            limit(2000)
-        )).then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-    }
-
-    if (typeof window.loadTransactionsForDateRange === 'function') {
-        jobs.push(window.loadTransactionsForDateRange({
-            colRef: txRef,
-            startDate,
-            endDate,
-            pageSize: 500,
-            maxPages: 10,
-            reason: `${reason}:date-range`,
-        }));
-    } else {
-        jobs.push(getDocs(query(
-            txRef,
-            where('date', '>=', startDate),
-            where('date', '<=', endDate),
-            limit(2000)
-        )).then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-    }
-
-    // One query covers all 6 months instead of one array-contains query per month.
-    jobs.push(getDocs(query(
-        txRef,
-        where('packageMonths', 'array-contains-any', months.slice(0, 10)),
-        limit(2000)
-    )).then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-
-    const settled = await Promise.allSettled(jobs);
-    const map = new Map();
-    let rawDocsRead = 0;
-    settled.forEach(result => {
-        if (result.status !== 'fulfilled') {
-            console.warn('[spark-history] query group failed:', result.reason);
-            return;
-        }
-        const items = Array.isArray(result.value) ? result.value : [];
-        rawDocsRead += items.length;
-        items.forEach(item => { if (item && item.id) map.set(item.id, item); });
-    });
-
-    const metrics = _sparkReadMetrics();
-    metrics.dashboardHistoryQueryGroups += jobs.length;
-    metrics.dashboardHistoryEstimatedDocsRead += rawDocsRead;
-    if (typeof window.recordFirestoreReadAttribution === 'function') {
-        window.recordFirestoreReadAttribution('dashboard.transactionFallbackQueries', rawDocsRead, {
-            initial: true,
-            reason: reason || 'spark-history-transaction-fallback'
-        });
-    }
-
-    return { transactions: Array.from(map.values()), rawDocsRead, queryGroups: jobs.length };
+async function _loadSparkHistoricalTransactions({ db, clubId, months, reason, assertCurrent }) {
+    const { collection } = window._fb_init;
+    const colRef = collection(db, 'clubs', clubId, 'transactions');
+    const evidence = await loadTransactionsForReportPeriod({colRef,months,reason,assertCurrent,allowPartial:true});
+    return {...evidence,queryGroups:evidence.sources.length+evidence.pointReadCount+evidence.countQueryCount};
 }
 
 /**
  * Spark-compatible 6-month dashboard loader.
  * - localStorage TTL cache (6 hours)
  * - single-flight per club/month
- * - 6 stats reads + at most 3 transaction query groups for the entire 6-month range
+ * - stats documents with a bounded and verified transaction fallback for the missing months
  * - never runs automatically while Dashboard tab is hidden
  */
 export async function fetchHistoricalDashboardFallback(selMonth, reason, options = {}) {
@@ -1539,12 +1501,14 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
 
     _ensureDashboardFreshnessIdentity();
     const force = options.force === true || reason === 'force-reload';
-    const key = `${clubId}:${selMonth}`;
+    const owner = _dashboardReadOwner();
+    const key = JSON.stringify([clubId, selMonth, owner]);
     const monthStrings = _getDashboardMonthStrings(selMonth);
     const storageCached = force ? null : _readSparkHistoryCache(clubId, selMonth);
     const ramCached = !force && _dashboardCanonicalStatsSnapshot.ready &&
         _dashboardCanonicalStatsSnapshot.clubId === clubId &&
         _dashboardCanonicalStatsSnapshot.selectedMonth === selMonth &&
+        _dashboardCanonicalStatsSnapshot.readOwner === owner &&
         Number(_dashboardCanonicalStatsSnapshot.authGeneration || 0) === _currentDashboardAuthGeneration()
         ? _cloneCanonicalDashboardSnapshot(_dashboardCanonicalStatsSnapshot)
         : null;
@@ -1603,31 +1567,44 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
 
     flight.promise = (async () => {
         metrics.dashboardHistoryNetworkFetches++;
-        const { doc, getDoc } = sdk;
+        const { doc } = sdk;
         const labels = monthStrings.map(m => {
             if (typeof window.formatMonthLabel === 'function') return window.formatMonthLabel(m);
             const [y, mo] = m.split('-');
             return `T${Number(mo)}/${y}`;
         });
 
+        const inScope = () => _dashboardReadOwner() === owner && window.__store?.db === db
+            && _currentDashboardClubId() === clubId && _currentDashboardSelectedMonth() === selMonth;
+        const staleResult = () => {
+            metrics.dashboardStaleResultDropped++;
+            return { ready: false, stale: true, dropped: true, clubId, selectedMonth: selMonth };
+        };
+        const assertCurrent = () => {
+            if (!inScope()) {
+                throw Object.assign(Error('Phạm vi thống kê đã thay đổi.'), { code: 'reports/stale-context' });
+            }
+        };
         const fetchedAt = Date.now();
         const statResults = await Promise.all(monthsToFetch.map(async (month) => {
             const idx = monthStrings.indexOf(month);
             try {
-                const snap = await getDoc(doc(db, 'clubs', clubId, 'stats', month.replace('-', '_')));
+                const snap = await readConfirmedServerSnapshot(sdk.getDocFromServer || sdk.getDoc,
+                    doc(db, 'clubs', clubId, 'stats', month.replace('-', '_')), assertCurrent);
                 const exists = !!(snap && snap.exists());
                 const raw = exists ? (snap.data() || {}) : null;
-                const stats = _normalizeDashboardMonthStats(raw, exists);
+                const stats = _normalizeDashboardMonthStats(raw, exists, month);
                 stats.fetchedAt = fetchedAt;
                 return { month, idx, stats };
-            } catch (_) {
+            } catch (error) {
                 const stats = _normalizeDashboardMonthStats(null, false);
                 stats.fetchedAt = fetchedAt;
-                return { month, idx, stats };
+                return { month, idx, stats, failure: error };
             }
         }));
+        if (!inScope()) return staleResult();
 
-        if (window.syncClubStatsCache?.isFinanceTransitionPending?.(clubId, selMonth) || statResults.some(row => row.stats.financeRejected)) {
+        if (window.syncClubStatsCache?.isFinanceTransitionPending?.(clubId, selMonth)) {
             if (_isDashboardHistoryTokenCurrent(flight.token)) _dashboardCanonicalStatsSnapshot.ready = false;
             return { ready: false, financeRejected: true, clubId, selectedMonth: selMonth, source: 'finance-authority-unverified' };
         }
@@ -1683,37 +1660,59 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
             }
         }
 
-        const currentMonth = _getDashboardLocalMonth();
-        const needsTxFallback = monthStrings.some(month => {
-            if (month > currentMonth) return false;
-            const stats = mergedStats[month] || _normalizeDashboardMonthStats(null, false);
-            return !stats.coverage?.income || !stats.coverage?.expense;
+        const missingFinanceMonths = monthStrings.filter(month => {
+            const stats = mergedStats[month];
+            return !stats?.coverage?.income || !stats?.coverage?.expense;
         });
+        const readableMissingMonths = missingFinanceMonths.filter(month=>!mergedStats[month]?.financeRejected);
+        const needsTxFallback = readableMissingMonths.length > 0;
+        const unverifiedMonths = new Set(missingFinanceMonths);
 
         let history = {};
         let txMeta = { transactions: [], rawDocsRead: 0, queryGroups: 0 };
         if (needsTxFallback) {
-            console.info('[dashboard-history] stats incomplete — one compact 6-month transaction fallback');
-            txMeta = await _loadSparkHistoricalTransactions({
-                db,
-                clubId,
-                months: monthStrings,
-                reason: 'dashboard-canonical-history',
-            });
-            metrics.dashboardTransactionFallbackDocs += Number(txMeta.rawDocsRead || 0);
-            if (typeof window.recordFirestoreReadAttribution === 'function') {
-                window.recordFirestoreReadAttribution('dashboard.transactionFallbackDocs', Number(txMeta.rawDocsRead || 0), {
-                    initial: true,
-                    reason: 'dashboard-canonical-history'
+            try {
+                if (statResults.some(row => row.failure?.code === 'permission-denied')) {
+                    throw statResults.find(row => row.failure?.code === 'permission-denied').failure;
+                }
+                txMeta = await _loadSparkHistoricalTransactions({
+                    db, clubId, months: readableMissingMonths, reason: 'dashboard-canonical-history', assertCurrent,
                 });
-            }
-            if (typeof window.computeMonthlyFinanceHistory === 'function') {
-                history = window.computeMonthlyFinanceHistory(txMeta.transactions, monthStrings) || {};
+                history = window.computeMonthlyFinanceHistory(txMeta.transactions, txMeta.verifiedMonths);
+                for (const month of txMeta.verifiedMonths) unverifiedMonths.delete(month);
+                metrics.dashboardTransactionFallbackDocs += txMeta.rawDocsRead;
+                metrics.dashboardHistoryQueryGroups += txMeta.queryGroups;
+                metrics.dashboardHistoryEstimatedDocsRead += txMeta.rawDocsRead;
+                window.recordFirestoreReadAttribution?.('dashboard.transactionFallbackDocs', txMeta.rawDocsRead, {
+                    initial: true, reason: reason || 'dashboard-canonical-history',
+                });
+            } catch (error) {
+                if (!inScope()) return staleResult();
+                if (_isDashboardHistoryTokenCurrent(applyToken)) {
+                    const previous = _dashboardCanonicalStatsSnapshot;
+                    const retained = error.code !== 'permission-denied' && previous.clubId === clubId
+                        && previous.selectedMonth === selMonth && previous.readOwner === owner && !!previous.chartData;
+                    previous.ready = false;
+                    const reportList = document.getElementById('reportList');
+                    if (reportList) {
+                        if (!retained) reportList.textContent = '';
+                        if (!reportList.querySelector('[data-unverified-finance]')) {
+                            reportList.insertAdjacentHTML('afterbegin', retained
+                                ? '<tr data-unverified-finance><td colspan="6" role="status">Đang hiển thị số liệu đã xác minh lần trước. Chưa cập nhật được.</td></tr>'
+                                : '<tr data-unverified-finance><td colspan="6" role="status">Chưa xác minh đủ dữ liệu tài chính.</td></tr>');
+                        }
+                    }
+                }
+                return {
+                    ready: false, financeRejected: true, clubId, selectedMonth: selMonth,
+                    coverage: { income: false, expense: false }, source: 'finance-history-incomplete',
+                    failure: error.code || 'read-failed',
+                };
             }
         }
 
-        const income = Array(monthStrings.length).fill(0);
-        const expense = Array(monthStrings.length).fill(0);
+        const income = Array(monthStrings.length).fill(null);
+        const expense = Array(monthStrings.length).fill(null);
         const active = Array(monthStrings.length).fill(0);
         const rows = [];
         const monthStats = {};
@@ -1726,6 +1725,13 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
 
         monthStrings.forEach((month, idx) => {
             const stats = mergedStats[month] || _normalizeDashboardMonthStats(null, false);
+            if (unverifiedMonths.has(month)) {
+                active[idx] = stats.coverage?.active ? Number(stats.active) : 0;
+                monthStats[month] = {...stats,incomeTotal:null,expenseTotal:null,
+                    source:'finance-history-incomplete',coverage:{...stats.coverage,income:false,expense:false}};
+                rows.push(`<tr data-unverified-finance><td>${labels[idx]}</td><td colspan="6">Chưa xác minh đủ dữ liệu tài chính.</td></tr>`);
+                return;
+            }
             const fallback = history[month] || null;
             const hasStatsFinance = !!(stats.coverage?.income && stats.coverage?.expense);
             let inc = hasStatsFinance ? Number(stats.incomeTotal) : Number(fallback && fallback.income || 0);
@@ -1752,7 +1758,9 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                 };
                 metrics.lastDashboardCurrentAuthority = decision.reason;
 
-                const hasRamFinance = currentEvidence.hasSummary || currentEvidence.hasFinanceTotals;
+                const monthProof = window.FinanceService?.getCurrentMonthEvidenceForWrite?.({month});
+                const hasRamFinance = (currentEvidence.hasSummary || currentEvidence.hasFinanceTotals)
+                    && (!window.FinanceService || monthProof?.serverComplete === true);
                 const hasRamMembers = !!currentMemberEvidence?.activeAvailable;
                 if (!decision.accepted && (hasRamFinance || hasRamMembers)) {
                     if (hasRamFinance) {
@@ -1762,7 +1770,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                     act = hasRamMembers
                         ? Number(currentMemberEvidence.activeCount || 0)
                         : Number(currentEvidence.activeCount || act || 0);
-                    source = 'ram-newer-than-stats';
+                    if (hasRamFinance) source = 'ram-newer-than-stats';
                     metrics.dashboardCurrentStatsRejectedStale++;
                     metrics.dashboardCurrentRamPreserved++;
                 } else if (decision.accepted && decision.clearsDirty && selectedDirty && monthsToFetch.includes(month)) {
@@ -1829,7 +1837,11 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
 
         const payload = {
             schemaVersion: _SPARK_HISTORY_CACHE_VERSION,
-            ready: true,
+            readOwner: owner,
+            ready: unverifiedMonths.size === 0,
+            partial: unverifiedMonths.size > 0,
+            unverifiedMonths: [...unverifiedMonths],
+            coverage:{income:unverifiedMonths.size===0,expense:unverifiedMonths.size===0},
             clubId,
             selectedMonth: selMonth,
             months: monthStrings,
@@ -1851,7 +1863,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
         metrics.lastDashboardHistoryAt = Date.now();
         metrics.lastDashboardHistorySource = payload.source;
         const applied = _applyHistoricalDashboardPayload(payload, reason || 'spark-network', applyToken);
-        if (!applied?.stale) _writeSparkHistoryCache(clubId, selMonth, payload);
+        if (!applied?.stale && payload.ready) _writeSparkHistoryCache(clubId, selMonth, payload);
         return applied;
     })().finally(() => {
         const current = _sparkHistoryInFlight.get(key);
@@ -1948,10 +1960,10 @@ export function initDashboard() {
     window.getMemberChart  = () => _getMemChart();
 
     // ── Phase 4K-5N: normalizeBranchCodeForStats ─────────────────────────────
-    window.normalizeBranchCodeForStats = function(branchInput, branchCount) {
+    window.normalizeBranchCodeForStats = function(branchInput, branchCount, { strict = false } = {}) {
         const cfg = (window.__store && window.__store.clubConfig) || window.clubConfig || {};
         const raw = String(branchInput || '').trim();
-        if (!raw) return 'CS1';
+        if (!raw) return strict ? 'unresolved' : 'CS1';
 
         const m = raw.match(/^CS(\d+)$/i);
         if (m) {
@@ -1974,32 +1986,12 @@ export function initDashboard() {
             if (norm === ('co so ' + i)) return code;
             if (norm === ('coso ' + i)) return code;
         }
-        return raw.startsWith('CS') ? raw : 'CS1';
+        return strict ? 'unresolved' : (raw.startsWith('CS') ? raw : 'CS1');
     };
 
     // ── Phase 4K-5N: getComponentAmountForSelectedMonth ──────────────────────
     window.getComponentAmountForSelectedMonth = function(component, selectedMonth) {
-        const c = component || {};
-        const kind = c.kind || '';
-        const amount = Number(c.amount || 0);
-        const month = String(selectedMonth || '').slice(0, 7);
-        if (!amount || !month) return 0;
-
-        if (kind === 'tuition') {
-            const months = Array.isArray(c.packageMonths)
-                ? c.packageMonths.map(m => String(m).slice(0, 7))
-                : [];
-            if (months.length > 0) {
-                return months.includes(month) ? amount / months.length : 0;
-            }
-            const cm = String(c.month || c.txMonth || '').slice(0, 7);
-            return cm === month ? amount : 0;
-        }
-
-        // exam / inventory / other: tính theo month/txMonth/date
-        const cm = String(c.month || c.txMonth || c.date || '').slice(0, 7);
-        if (!cm || cm === month) return amount;
-        return 0;
+        return getFinancialComponentAmountForMonth(component, selectedMonth);
     };
 
     // ── Phase 4K-5N: refreshDashboardBranchStatsFullMonth ────────────────────
@@ -2023,75 +2015,29 @@ export function initDashboard() {
             bExamStats['CS' + bi] = 0;
         }
 
-        txs.forEach(function(t) {
-            if (typeof window.txMatchesSelectedMonth === 'function') {
-                if (!window.txMatchesSelectedMonth(t, month)) return;
-            }
-            if (t.type === 'Chi phí' || t.type === 'Chi phí kỳ thi') return;
-
-            const comps = typeof window.getAccountingComponents === 'function'
-                ? window.getAccountingComponents(t)
-                : (typeof window.expandTransactionComponentsForAccounting === 'function'
-                    ? window.expandTransactionComponentsForAccounting(t)
-                    : (Array.isArray(t.components) ? t.components : []));
-
-            let usedComps = false;
-            if (Array.isArray(comps) && comps.length > 0) {
-                usedComps = true;
-                comps.forEach(function(c) {
-                    const ck = c.kind || '';
-                    const ca = Number(c.amount || 0);
-                    if (ca <= 0) return;
-                    const cBr = window.normalizeBranchCodeForStats(c.branch || t.branch || 'CS1', bCount);
-                    if (!bStats[cBr]) { bStats[cBr] = { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} }; }
-                    if (bExamStats[cBr] === undefined) bExamStats[cBr] = 0;
-                    const amtM = window.getComponentAmountForSelectedMonth(c, month);
-                    if (ck === 'tuition') {
-                        if (amtM <= 0) return;
-                        bStats[cBr].income += amtM;
-                        const fk = Math.round(Array.isArray(c.packageMonths) && c.packageMonths.length > 1 ? ca / c.packageMonths.length : ca);
-                        if (fk > 0) bStats[cBr].tuitionMap[fk] = (bStats[cBr].tuitionMap[fk] || 0) + 1;
-                    } else if (ck === 'exam') {
-                        const cm2 = String(c.month || c.txMonth || t.txMonth || t.date || '').slice(0, 7);
-                        if (month && cm2 && cm2 !== month) return;
-                        bStats[cBr].income += ca;
-                        const ek = Math.round(ca);
-                        if (ek > 0) bStats[cBr].examFeeMap[ek] = (bStats[cBr].examFeeMap[ek] || 0) + 1;
-                        bExamStats[cBr] = (bExamStats[cBr] || 0) + ca;
-                    } else if (ck === 'inventory' || ck === 'inventoryDebt') {
-                        bStats[cBr].income += amtM || ca;
-                    } else {
-                        if (amtM <= 0) return;
-                        bStats[cBr].income += amtM;
-                    }
-                });
-            }
-
-            if (!usedComps) {
-                const br = window.normalizeBranchCodeForStats(t.branch || 'CS1', bCount);
-                if (!bStats[br]) { bStats[br] = { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} }; }
-                if (bExamStats[br] === undefined) bExamStats[br] = 0;
-                let alloc = Number(t.amount) || 0;
-                if (t.type === 'Học phí') {
-                    alloc = t.packageMonths && t.packageMonths.length > 1 ? alloc / t.packageMonths.length : alloc;
-                    bStats[br].income += alloc;
-                    const tf = Math.round(Number(t.amount) || 0);
-                    if (tf > 0) bStats[br].tuitionMap[tf] = (bStats[br].tuitionMap[tf] || 0) + 1;
-                } else if (t.type === 'Học phí + Lệ phí thi') {
-                    const ta = Number(t.tuitionAmount) || 0;
-                    const ea = Number(t.examAmount) || 0;
-                    bStats[br].income += ta + ea;
-                    if (ta > 0) bStats[br].tuitionMap[Math.round(ta)] = (bStats[br].tuitionMap[Math.round(ta)] || 0) + 1;
-                    if (ea > 0) { bStats[br].examFeeMap[Math.round(ea)] = (bStats[br].examFeeMap[Math.round(ea)] || 0) + 1; bExamStats[br] += ea; }
-                } else if (t.type === 'Lệ phí thi') {
-                    bStats[br].income += alloc;
-                    const ek = Math.round(alloc);
-                    if (ek > 0) { bStats[br].examFeeMap[ek] = (bStats[br].examFeeMap[ek] || 0) + 1; bExamStats[br] += alloc; }
-                } else {
-                    bStats[br].income += alloc;
+        for (const t of txs) {
+            if (!t || (window.txMatchesSelectedMonth && !window.txMatchesSelectedMonth(t, month))) continue;
+            const parts = accountingComponents(t);
+            if (!parts.length) return { ready: false, financeRejected: true };
+            if (t.type === 'Chi phí' || t.type === 'Chi phí kỳ thi'
+                || window.classifyInventoryFinanceTx?.(t)?.direction === 'expense') continue;
+            const branch = window.normalizeBranchCodeForStats(t.branch, bCount, { strict: true });
+            const totals = bStats[branch] ??= { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
+            bExamStats[branch] ??= 0;
+            for (const part of parts) {
+                const amount = getFinancialComponentAmountForMonth(part, month);
+                if (amount <= 0) continue;
+                totals.income += amount;
+                if (part.kind === 'tuition') {
+                    const fee = Math.round(part.amount / (part.packageMonths?.length || 1));
+                    if (fee > 0) totals.tuitionMap[fee] = (totals.tuitionMap[fee] || 0) + 1;
+                } else if (part.kind === 'exam') {
+                    const fee = Math.round(part.amount);
+                    totals.examFeeMap[fee] = (totals.examFeeMap[fee] || 0) + 1;
+                    bExamStats[branch] += amount;
                 }
             }
-        });
+        }
 
         // ── Phase 4K-5P: Override exam branch stats with canonical ledger ────
         const examBranchLedger = typeof window.buildCanonicalExamBranchLedger === 'function'

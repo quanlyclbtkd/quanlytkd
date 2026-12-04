@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
+import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
 import {buildImportGraph} from './v11r2/import-graph.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +50,7 @@ check('attendance report source/public mirrors match', report === publicReport);
 // by release-gate.mjs; a historical CUTOVER_PROOF is not an SDK dependency.
 function attendanceProfileMatches() {
   try {
-    return !!verifyRuntimeProfile(root);
+    return !!checkerRuntimeProfile(root);
   } catch { return false; }
 }
 check('attendance SDK profile: pinned source, gate alignment and exact cache graph', attendanceProfileMatches());
@@ -59,10 +59,10 @@ const mainFacadeImport = main.match(/reportExportFacade\.js\?v=([^'"\s)]+)/)?.[0
 const publicMainFacadeImport = publicMain.match(/reportExportFacade\.js\?v=([^'"\s)]+)/)?.[0] || '';
 check('main cache-busts report facade', /^reportExportFacade\.js\?v=.+/.test(mainFacadeImport));
 check('main source/public mirrors match for report import', mainFacadeImport !== '' && publicMainFacadeImport === mainFacadeImport);
-function coherentEntryHTML(html){try{const profile=verifyRuntimeProfile(root),g=buildImportGraph(root);const scopes=profile.identity.cacheLineageScopes||[];return ['app.js','js/main.js'].every(f=>{const edge=g.edges.find(e=>e.from==='index.html'&&e.to===f);if(!edge||!html.includes(edge.url))return false;const scope=scopes.find(s=>(s.edges||[]).some(x=>Array.isArray(x)&&x[0]==='index.html'&&x[1]===f));if(!scope)return false;const u=new URL(edge.url,'https://qa/');return u.searchParams.get('v')===scope.token;});}catch{return false;}}
+function coherentEntryHTML(html){try{const profile=checkerRuntimeProfile(root),g=buildImportGraph(root);const scopes=profile.identity.cacheLineageScopes||[];return ['app.js','js/main.js'].every(f=>{const edge=g.edges.find(e=>e.from==='index.html'&&e.to===f);if(!edge||!html.includes(edge.url))return false;const scope=scopes.find(s=>(s.edges||[]).some(x=>Array.isArray(x)&&x[0]==='index.html'&&x[1]===f));if(!scope)return false;const u=new URL(edge.url,'https://qa/');return u.searchParams.get('v')===scope.token;});}catch{return false;}}
 check('index cache-busts app/main with current pinned coherent lineage',coherentEntryHTML(index));
 check('public index cache-busts app/main with current pinned coherent lineage',coherentEntryHTML(publicIndex));
-const activeProfile=verifyRuntimeProfile(root);
+const activeProfile=checkerRuntimeProfile(root);
 const activeAppUrl=buildImportGraph(root).edges.find(e=>e.from==='index.html'&&e.to==='app.js')?.url || '';
 check('stale entrypoint token is rejected by coherence check',!coherentEntryHTML(index.replace(activeAppUrl,activeAppUrl.replace(/v=[^&]+/,'v=STALE_TEST_BUILD'))));
 check('APP patch marker updated in app/main', app.includes(patch) && main.includes(patch));
@@ -76,7 +76,7 @@ check('build:public keeps public as runtime-only output', !publicPkgExists);
 globalThis.window = globalThis;
 const {HISTORY_AUTHORITY}=await import(pathToFileURL(path.join(root,'js/core/attendanceContract.js')).href);
 const serviceModule=await import(pathToFileURL(path.join(root,'js/services/attendance.service.js')).href);
-window.APP_BUILD_VERSION=verifyRuntimeProfile(root).identity.buildTag;window.AttendanceModule={getHistoryReadOwner:()=>serviceModule.AttendanceHistoryReadOwner};
+window.APP_BUILD_VERSION=checkerRuntimeProfile(root).identity.buildTag;window.AttendanceModule={getHistoryReadOwner:()=>serviceModule.AttendanceHistoryReadOwner};
 const testDb={};window.userRole='admin';window.__store={db:testDb,clubId:'club-a',currentClubId:'club-a',userRole:'admin',currentUser:{uid:'sdk-test'}};window.__verifiedAuthContextState={uid:'sdk-test',role:'admin',clubId:'club-a',ready:true,generation:1};
 let documentIdCalls = 0;
 let orderByArg = null;

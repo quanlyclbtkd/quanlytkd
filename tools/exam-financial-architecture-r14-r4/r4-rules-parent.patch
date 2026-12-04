@@ -1,0 +1,127 @@
+--- a/firestore.rules
++++ b/firestore.rules
+@@ -473,7 +473,8 @@
+         let next = request.resource.data.get('examHistoryFenceR14', {});
+         return old == next || (next is map && next.keys().hasOnly(['state', 'period', 'revision', 'ownerUid', 'expiresAt'])
+           && validExamPeriod(next.period) && validExamKey(next.revision) && next.expiresAt is timestamp
+-          && (next.state == 'NORMALIZING' ? startExamFence(old, next) : releaseExamFence(old, next)));
++          && ((next.state == 'NORMALIZING' && startExamFence(old, next))
++            || (next.state == 'RELEASED' && releaseExamFence(old, next))));
+       }
+       function startExamFence(old, next) {
+         let record = getAfter(quarterPath(next.period)).data;
+@@ -488,36 +489,52 @@
+       function releaseExamFence(old, next) {
+         let record = getAfter(quarterPath(next.period)).data;
+         return next.state == 'RELEASED' && next.diff(old).affectedKeys().hasOnly(['state'])
+-          && boundExamCoverage(record, old) && (record.phase == 'PAUSED' ? canPauseExamFence(old)
+-            : examOperatorOwns(old) && record.phase in ['ACTIVE', 'REVIEW_REQUIRED']);
++          && boundExamCoverage(record, old)
++          && ((record.phase == 'PAUSED' && canPauseExamFence(old))
++            || (examOperatorOwns(old) && record.phase in ['ACTIVE', 'REVIEW_REQUIRED']));
+       }
+       function writeExamCoverage(period, after) {
+         let nextFence = getAfter(clubPathR14()).data.get('examHistoryFenceR14', {});
+         return isSuperAdmin() && validExamPeriod(period) && nextFence.get('period', '') == period
+-          && boundExamCoverage(after, nextFence) && (after.phase == 'PREPARING' ? prepareExamCoverage(after, nextFence)
+-            : finishExamCoverage(after, nextFence));
++          && boundExamCoverage(after, nextFence)
++          && ((after.phase == 'PREPARING' && prepareExamCoverage(after, nextFence))
++            || (after.phase in ['PAUSED', 'ACTIVE', 'REVIEW_REQUIRED'] && finishExamCoverage(after, nextFence)));
+       }
+       function prepareExamCoverage(after, nextFence) {
+         return examOperatorOwns(nextFence) && nextFence.revision != examFenceR14().get('revision', '')
+-          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema']);
++          && after.inventoryVersion == 1
++          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'inventoryVersion']);
+       }
+       function finishExamCoverage(after, nextFence) {
+         let fence = examFenceR14();
+         return nextFence.state == 'RELEASED' && resource.data.get('phase', '') == 'PREPARING'
+           && resource.data.revision == fence.get('revision', '') && boundExamCoverage(after, fence)
+-          && (after.phase == 'PAUSED' ? pauseExamCoverage(after, fence) : certifyExamCoverage(after, fence));
++          && ((after.phase == 'PAUSED' && pauseExamCoverage(after, fence))
++            || (after.phase in ['ACTIVE', 'REVIEW_REQUIRED'] && certifyExamCoverage(after, fence)));
+       }
+       function pauseExamCoverage(after, fence) {
+         return canPauseExamFence(fence) && after.pausedBy == request.auth.uid
+           && after.pauseReason in ['OPERATOR_PAUSED', 'INVENTORY_LIMIT']
+           && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'pausedBy', 'pauseReason']);
+       }
++      function inventoryHead(period, revision, corpus) {
++        return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/inventoryRuns/$(revision)/sources/$(corpus)/progress/head;
++      }
++      function inventorySegment(period, revision, corpus, index) {
++        return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/inventoryRuns/$(revision)/sources/$(corpus)/segments/$(index);
++      }
++      function inventoryComplete(fence, corpus) {
++        return get(inventoryHead(fence.period, fence.revision, corpus)).data.terminal == true;
++      }
+       function certifyExamCoverage(after, fence) {
+-        return examOperatorOwns(fence)
+-          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'historyDigest', 'proof', 'blockedProfiles', 'unresolved'])
++        return examOperatorOwns(fence) && resource.data.inventoryVersion == 1 && after.inventoryVersion == 1
++          && inventoryComplete(fence, 'profiles') && inventoryComplete(fence, 'transactions')
++          && inventoryComplete(fence, 'participants')
++          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'inventoryVersion', 'historyDigest', 'proof', 'blockedProfiles', 'unresolved'])
+           && after.historyDigest.matches('^[a-f0-9]{64}$') && after.blockedProfiles is map && after.proof is map
+           && after.unresolved is int && after.unresolved >= 0
+-          && after.phase == (after.unresolved == 0 ? 'ACTIVE' : 'REVIEW_REQUIRED');
++          && ((after.phase == 'ACTIVE' && after.unresolved == 0)
++            || (after.phase == 'REVIEW_REQUIRED' && after.unresolved > 0));
+       }
+       function canCollectExam(data) {
+         let club = get(clubPathR14()).data;
+@@ -674,6 +691,42 @@
+           && (isClubAdmin(clubId) || isSuperAdmin());
+       }
+ 
++      function validInventoryOwner(period, revision, corpus) {
++        let fence = examFenceR14();
++        return examOperatorOwns(fence) && fence.period == period && fence.revision == revision
++          && corpus in ['profiles', 'transactions', 'participants'];
++      }
++      function validInventoryAdvance(next, old) {
++        return next.keys().hasOnly(['position', 'prior', 'last', 'count', 'total', 'digest', 'terminal'])
++          && !old.get('terminal', false) && next.position is int && next.position == old.get('position', -1) + 1
++          && next.prior == old.get('last', '') && next.last is string
++          && next.count is int && next.count >= 0 && next.count <= 8000
++          && ((next.count == 0 && next.last == next.prior)
++            || (next.count > 0 && validExamKey(next.last) && next.last != next.prior))
++          && next.total is int && next.total == old.get('total', 0) + next.count
++          && next.terminal is bool && (next.terminal || next.count == 8000)
++          && next.digest is string && next.digest.matches('^[a-f0-9]{64}$');
++      }
++      match /examObligations/{period}/inventoryRuns/{revision}/sources/{corpus}/progress/head {
++        allow get: if isSuperAdmin();
++        function appendedInventorySegment(next) {
++          let segment = inventorySegment(period, revision, corpus, string(next.position));
++          return !exists(segment) && getAfter(segment).data == next;
++        }
++        allow create: if validInventoryOwner(period, revision, corpus)
++          && validInventoryAdvance(request.resource.data, {}) && appendedInventorySegment(request.resource.data);
++        allow update: if validInventoryOwner(period, revision, corpus)
++          && validInventoryAdvance(request.resource.data, resource.data) && appendedInventorySegment(request.resource.data);
++      }
++      match /examObligations/{period}/inventoryRuns/{revision}/sources/{corpus}/segments/{index} {
++        allow get: if isSuperAdmin();
++        allow create: if validInventoryOwner(period, revision, corpus)
++          && index == string(request.resource.data.position)
++          && getAfter(inventoryHead(period, revision, corpus)).data == request.resource.data
++          && (!exists(inventoryHead(period, revision, corpus))
++            || get(inventoryHead(period, revision, corpus)).data.position + 1 == request.resource.data.position);
++      }
++
+       match /examObligations/{period}/reviewRuns/{revision}/receipts/{receiptId} {
+         allow get, list: if isSuperAdmin();
+         function validReview(data) {
+@@ -704,7 +757,8 @@
+             && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin', 'authorityRevision'])
+             && newExamClaim(request.resource.data, period, profileId))
+           || (request.resource.data.get('origin', '') == 'history'
+-            && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin', 'verifiedR14'])
++            && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin', 'verifiedR14', 'createdR14'])
++            && request.resource.data.createdR14 == request.resource.data.verifiedR14
+             && historyClaimAttested(request.resource.data, period, profileId)));
+         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verifiedR14'])
+           && historyClaimAttested(request.resource.data, period, profileId);

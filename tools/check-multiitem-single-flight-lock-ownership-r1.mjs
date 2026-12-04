@@ -170,7 +170,8 @@ async function settlementCase(auth) {
     for(const name of [A,A,B]) blocked.push(await rejected(h,()=>h.invoke(name),h.id));
     h.releaseRead();
     const primary=await pending(h,first);
-    assert.deepEqual(pick(primary,['native','evidenceEntries','evidenceReads']),{native:1,evidenceEntries:1,evidenceReads:3});
+    assert.deepEqual(pick(primary,['native','evidenceEntries','evidenceReads']),{native:1,evidenceEntries:1,
+        evidenceReads:typeof auth.FinanceService.getVerifiedFinancialMonthStamp==='function' ? 1 : 3});
     await h.drain();
     return {held,blocked,primary,final:lockReleased(h,first),extraReads:0,extraSettlementEntries:0,audit:auditSequence(h),events:h.events};
 }
@@ -249,7 +250,7 @@ const terminalPaths=[
     {id:'NORMAL_SUCCESS',native:1,audit:['before','after']},
     {id:'PRIMARY_REJECTION',native:1,rejectPrimary:true,message:'fixture primary rejection',audit:['before','error']},
     {id:'ALREADY_PAID',options:{profile:{paidMonths:[MONTH],paidUntil:MONTH}},decision:'PAID',audit:['before']},
-    {id:'UNKNOWN_SETTLEMENT',options:{reads:'cache'},decision:'UNKNOWN',error:'TUITION_SETTLEMENT_UNVERIFIED',audit:['before','error']},
+    {id:'UNKNOWN_SETTLEMENT',options:{reads:'cache'},decision:'UNKNOWN',error:'finance/snapshot-unverified',audit:['before','error']},
     {id:'PARTIAL_SETTLED',options:{profile:{paidMonths:[MONTH],paidUntil:MONTH}},settings:{package:3},decision:'PARTIAL_SETTLED',error:'multiitem/partial-settlement-changed',audit:['before','error']},
     {id:'NON_CHARGEABLE',options:{profile:{feeExempt:true}},decision:'NON_CHARGEABLE',error:'tuition/non-chargeable-fee-exempt',audit:['before','error']},
     {id:'STALE_PROFILE',transition:h=>{h.profiles[A]={...h.profiles[A],profileId:'reassigned'};},decision:'UNKNOWN',error:'FINANCE_EVIDENCE_CONTEXT_STALE',audit:['before','error']},
@@ -351,13 +352,32 @@ async function paymentCase(auth,[kind,components,amount],baseline) {
         receiptRows:h.eventsOf('receipt-invoked')[0].rows,events:h.events};
 }
 
-function compareGuardedPayment(row, guarded) {
-    if (!guarded || !row.components.includes('exam')) return comparisonPlan(row);
+function compareGuardedPayment(row, guarded, financialDocument) {
     const event = row.events.find(entry=>entry.kind==='primary-plan-ready');
     const receipt = event.plan.find(op=>op.path.includes('/transactions/'));
+    if (financialDocument) {
+        // Exercise the current converter for every full plan and compare all component fields.
+        const { encodeFinancialDocument, decodeFinancialDocument } = financialDocument;
+        const stored = encodeFinancialDocument(receipt.data);
+        const decoded = decodeFinancialDocument(stored, receipt.path.split('/').at(-1));
+        const { financialSchemaR14, ordinaryAmountR14, ...rowFields } = decoded;
+        assert.equal(financialSchemaR14,'typed-payment-parts-v2');
+        assert.equal(ordinaryAmountR14 + decoded.examAmount, receipt.data.amount);
+        const adjustedComponents = rowFields.components.map(part => {
+            if (part.kind !== 'exam') return part;
+            const {examPeriod, ...details} = part;
+            assert.equal(examPeriod,'2026-Q4');
+            return details;
+        });
+        assert.deepEqual({...rowFields,components:adjustedComponents},receipt.data,'CURRENT_FINANCIAL_WIRE_DRIFT '+row.kind);
+    }
+    if (!guarded || !row.components.includes('exam')) return comparisonPlan(row);
+
     const claimPath = 'clubs/A/examObligations/2026-Q4/participants/'+A;
     const claims = event.plan.filter(op=>op.path.includes('/examObligations/'));
-    assert.deepEqual(claims,[{kind:'set',path:claimPath,data:{receiptId:receipt.path.split('/').at(-1),amount:80000,origin:'payment'},settings:null}]);
+    const claimData = {receiptId:receipt.path.split('/').at(-1),amount:80000,origin:'payment'};
+    if (financialDocument) claimData.authorityRevision='fixture-r9';
+    assert.deepEqual(claims,[{kind:'set',path:claimPath,data:claimData,settings:null}]);
     assert.deepEqual(row.appliedDocs.find(([name])=>name===claimPath)?.[1],claims[0].data);
     const withoutClaimFields = data => {
         const { examPeriod, examWriteRevision, ...fields } = data;
@@ -417,7 +437,7 @@ if(mode==='BASELINE_PLAN_REFERENCE'||mode==='CANDIDATE_GREEN'&&!selected) {
 }
 if(reference) {
     proof.referenceComparison=compareFinancialReference(reference,
-        proof.payments.map(row=>compareGuardedPayment(row,!!auth.FinanceService.stageExamReceipt)),quickPayReference(proof.matrix));
+        proof.payments.map(row=>compareGuardedPayment(row,!!auth.FinanceService.stageExamReceipt,auth.financialDocument)),quickPayReference(proof.matrix));
     const {events,auditFlags}=proof.matrix.find(row=>row.id==='MI_SINGLE_CONTROL');
     proof.auditPolicyControls=runAuditPolicyControls(events,auditFlags,root);
 }

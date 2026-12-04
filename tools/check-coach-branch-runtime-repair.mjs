@@ -1,14 +1,12 @@
 #!/usr/bin/env node
-import {verifySourceIdentity,ACCEPTED_SOURCE} from './v11r2/source-identity.mjs';
-import {runtimeHash} from './v11r2/cutover.mjs';
 import {buildImportGraph,affectedModules,assertCacheGraph} from './v11r2/import-graph.mjs';
 import {spawnSync} from 'node:child_process';
 import {assertReviewedA9R1CacheScope} from './a9/reviewed-cache-scope.mjs';
-import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
-const reviewedIdentity=verifySourceIdentity(process.cwd(),runtimeHash(process.cwd()));
+import {checkerRuntimeProfile,checkerSourceIdentity} from './r15-cancellation/test-authority.mjs';
+const reviewedIdentity=checkerSourceIdentity(process.cwd());
 const verifiedAssignmentContract=reviewedIdentity.coachAssignmentContract==='server-verified-multi-branch-v1';
 if(verifiedAssignmentContract||['V11R6_A6_COACH_QR_MAINTENANCE','V11R6_A9R1_COACH_REPAIR_UI_TEST_ONLY','V11R6_A9R3_MIRROR_VERSION_CAS_TEST_ONLY','V11R6_A9R4_COACH_ONBOARDING_QR_DIAGNOSTICS_TEST_ONLY'].includes(reviewedIdentity.id)){
- if(verifiedAssignmentContract)verifyRuntimeProfile(process.cwd());
+ if(verifiedAssignmentContract)checkerRuntimeProfile(process.cwd());
  else if(['V11R6_A9R1_COACH_REPAIR_UI_TEST_ONLY','V11R6_A9R3_MIRROR_VERSION_CAS_TEST_ONLY','V11R6_A9R4_COACH_ONBOARDING_QR_DIAGNOSTICS_TEST_ONLY'].includes(reviewedIdentity.id))assertReviewedA9R1CacheScope(process.cwd());
  else {const g=buildImportGraph(process.cwd());assertCacheGraph(g,affectedModules(g),reviewedIdentity.buildTag)}
  const tests=['tools/a6/coach-assignment.test.mjs','tools/a6/admin-assignment.test.mjs'];

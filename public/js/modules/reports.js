@@ -51,9 +51,11 @@ import {
     formatDate,
     formatMonth,
     formatMonthCompact,
-    normalizeYYYYMM,
     addMonthsToYYYYMM,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
+import { accountingComponents, getFinancialComponentAmountForMonth, hasExamAndOrdinaryCharges } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { quarterFromMonth, validDateMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+import { getTransactionBookingMonth, loadTransactionsForReportPeriod } from "../firebase/paginatedQuery.js?v=a9r18-r15-exam-cancellation-20261205";
 
 const resolveReportDisplayName = function(profileKey, profile) {
     const p = profile || {};
@@ -220,6 +222,7 @@ export function buildExamFullRosterDataForExport({ profiles = {}, paidByName = {
 
 // ── Phase 4K-4D: Fallback classify helper (reports — Node/export context safe) ──
 function _classifyInvTxForReport(tx, cats) {
+    if (hasExamAndOrdinaryCharges(tx)) return { isInventory: false, direction: '', amount: 0 };
     const type   = String(tx && tx.type || '').trim();
     const amount = Number(tx && tx.amount || 0);
     const _cats  = Array.isArray(cats) ? cats : ['Võ phục', 'Áo thun', 'Bảo hộ'];
@@ -262,12 +265,18 @@ function _sdk()          { return window._fb_init || {}; }
 /** SheetJS global từ CDN */
 function _XLSX()         { return window.XLSX; }
 
-function _reportExportGuard(controlIds) {
+function _reportExportGuard(controlIds, watchExam = false) {
     const context=()=>{const a=window.__verifiedAuthContextState||{},s=window.__store||{};return JSON.stringify([a.uid,a.role,a.clubId,a.ready,a.generation,a.branchGeneration,a.assignmentVersion,a.allowedBranches,a.activeBranch,a.coachBranch,a.branchSelectionPending,a.sessionEpoch,a.authGeneration,window.userRole,s.currentUser?.uid,s.clubId,controlIds.map(id=>document.getElementById(id)?.value)]);};
     const a=window.__verifiedAuthContextState,s=window.__store||{},db=s.db;
     if(a?.ready!==true||!a.uid||!['admin','owner','super_admin'].includes(a.role)||a.role!==window.userRole||a.branchSelectionPending===true||(a.role!=='super_admin'&&a.clubId!==s.clubId))throw Object.assign(Error('Chưa xác minh quyền xuất báo cáo.'),{code:'reports/authority-required'});
     const captured=context();
-    const ensure=()=>{if(context()!==captured||window.__store?.db!==db)throw Object.assign(Error('Phiên hoặc phạm vi báo cáo đã thay đổi.'),{code:'reports/stale-context'});};
+    const examVersion=watchExam ? window.FinanceService?.getExamCancellationObservation?.() : null;
+    const ensure=()=>{
+        if(context()!==captured||window.__store?.db!==db)throw Object.assign(Error('Phiên hoặc phạm vi báo cáo đã thay đổi.'),{code:'reports/stale-context'});
+        if(watchExam && examVersion!==window.FinanceService?.getExamCancellationObservation?.()) {
+            throw Object.assign(Error('Vừa có phiếu hủy ghi nhận. Vui lòng xuất lại sau khi xác minh quý.'),{code:'reports/exam-evidence-changed'});
+        }
+    };
     return{ensure,async wait(producer){ensure();const value=await producer();ensure();return value;}};
 }
 
@@ -348,7 +357,7 @@ export function initReports() {
     // ════════════════════════════════════════════════════════════
 
     window.executeExcelExport = async () => {
-        const _exportGuard=_reportExportGuard(["excel_year","excel_periodType","excel_periodValue","filterMonth"]);
+        const _exportGuard=_reportExportGuard(["excel_year","excel_periodType","excel_periodValue"], true);
         await _exportGuard.wait(()=>(window.ensureXlsxReady?.('reports-excel-export')));
         if (window.userRole === 'viewer') return;
 
@@ -373,11 +382,6 @@ export function initReports() {
 
         const periodTitle = `${pLabel} năm ${year}`;
 
-        if (typeof window.ensureAllProfilesForExport === 'function') {
-            await _exportGuard.wait(()=>(window.ensureAllProfilesForExport('excel-export')));
-        }
-        // Phase 4.0A-2: Inventory export guard
-        await _exportGuard.wait(()=>(window.ensureInventoryForFeature?.('export', 'excel-export')));
         // Phase 4.0A-2: Metrics tracking
         const _excelStartMs = Date.now();
         window.__reportsModuleMetrics.excelExportCalls++;
@@ -386,70 +390,46 @@ export function initReports() {
 
         const colRef = _colRef();
         const invRef = _invRef();
-        const allProfiles = _profiles();
         const clubData    = _clubData();
         const clubConfig  = _config();
         const XLSX        = _XLSX();
-        const { getDocs, query, where, limit } = _sdk();
-
         try {
-            let txAll = [], invAll = [];
-            const _startM = startStr.substring(0, 7);
-            const _endM   = endStr.substring(0, 7);
-
-            const _paginationToastTimer = setTimeout(() => {
-                window.showToast("⏳ Đang tải toàn bộ dữ liệu báo cáo...", 30000, true);
-            }, 2000);
-
-            try {
-                const txByDate = await _exportGuard.wait(()=>(window.loadTransactionsForDateRange({
-                    colRef,
-                    startDate: startStr,
-                    endDate:   endStr,
-                    reason:    'excel-export-date-range',
-                })));
-                const txByMonth = await _exportGuard.wait(()=>(window.loadTransactionsForTxMonthRange({
-                    colRef,
-                    startMonth: _startM,
-                    endMonth:   _endM,
-                    reason:     'excel-export-txMonth-range',
-                })));
-                // Phase 4K-4F: Merge packageMonths query for middle-month coverage
-                let txByPackage = [];
-                try {
-                    const _months = [];
-                    let _mCursor = _startM;
-                    while (_mCursor <= _endM && _months.length < 36) {
-                        _months.push(_mCursor);
-                        const [_my, _mm] = _mCursor.split('-').map(Number);
-                        const _next = _mm === 12 ? (_my + 1) + '-01' : _my + '-' + String(_mm + 1).padStart(2, '0');
-                        _mCursor = _next;
-                    }
-                    if (_mCursor <= _endM) throw new Error('Kỳ xuất vượt giới hạn 36 tháng; chưa đọc đủ dữ liệu.');
-                    if (window.FinanceService && typeof window.FinanceService.queryTxByPackageMonths === 'function') {
-                        txByPackage = await _exportGuard.wait(()=>(window.FinanceService.queryTxByPackageMonths(_months)));
-                    } else if (typeof FinanceService !== 'undefined' && typeof FinanceService.queryTxByPackageMonths === 'function') {
-                        txByPackage = await _exportGuard.wait(()=>(FinanceService.queryTxByPackageMonths(_months)));
-                    } else throw new Error('Thiếu nguồn giao dịch packageMonths.');
-                } catch (_pkgErr) {
-            _exportGuard.ensure();
-                    throw _pkgErr;
-                }
-                txAll = window.dedupeDocsById([...txByDate, ...txByMonth, ...txByPackage]);
-                txAll.sort((a, b) => a.date > b.date ? 1 : -1);
-                invAll = await _exportGuard.wait(()=>(window.loadInventoryForDateRange({
-                    invRef,
-                    startDate: startStr,
-                    endDate:   endStr,
-                    reason:    'excel-export-inventory-range',
-                })));
-                invAll.sort((a, b) => a.date > b.date ? 1 : -1);
-            } catch (_paginationErr) {
-            _exportGuard.ensure();
-                throw _paginationErr;
-            } finally {
-                clearTimeout(_paginationToastTimer);
+            const profilesReady = await _exportGuard.wait(() => window.ensureAllProfilesForExport?.('excel-export'));
+            const profileMetrics = window.getProfilesListenerMetrics?.();
+            if (profilesReady !== true || profileMetrics?.authorityHasPendingWrites === true) {
+                throw new Error('Chưa xác minh đủ hồ sơ từ máy chủ để xuất báo cáo.');
             }
+            const allProfiles = _profiles();
+            await _exportGuard.wait(() => window.ensureInventoryForFeature?.('export', 'excel-export'));
+            const firstMonth = startStr.slice(0, 7);
+            const lastMonth = endStr.slice(0, 7);
+            const reportMonths = [];
+            for (let month = firstMonth; month && month <= lastMonth && reportMonths.length < 12; month = addMonthsToYYYYMM(month, 1)) {
+                reportMonths.push(month);
+            }
+            const { transactions: txAll, cashTransactions } = await _exportGuard.wait(() => loadTransactionsForReportPeriod({
+                colRef, months: reportMonths, reason: 'excel-export', assertCurrent: _exportGuard.ensure,
+            }));
+            const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || a.id.localeCompare(b.id);
+            cashTransactions.sort(byDate);
+            const invAll = await _exportGuard.wait(() => window.loadInventoryForDateRange({
+                invRef, startDate: startStr, endDate: endStr, reason: 'excel-export-inventory-range', assertCurrent: _exportGuard.ensure,
+            }));
+            invAll.sort(byDate);
+
+            const examPeriods = new Map();
+            for (const month of reportMonths) {
+                const period = quarterFromMonth(month);
+                examPeriods.set(period.periodKey, period);
+            }
+            const examEvidence = [];
+            for (const period of examPeriods.values()) {
+                const view = await _exportGuard.wait(() => window.FinanceService.loadExamQuarterForReport(period, _exportGuard.ensure));
+                const verified = view?.verifiedComplete === true && view.period === period.periodKey && !view.retainedEvidence;
+                examEvidence.push({ period: period.periodKey, ledger: verified ? view.ledger : null });
+            }
+            const examVerified = examEvidence.every(entry => entry.ledger);
+            const examQuarterTotal = examVerified ? examEvidence.reduce((sum, entry) => sum + entry.ledger.revenue, 0) : null;
 
             const wb       = XLSX.utils.book_new();
             const clubName = clubData.clubName || 'CLB';
@@ -499,76 +479,56 @@ export function initReports() {
             };
 
             // ── SHEET 1: TỔNG QUAN ──────────────────────────────────────────
-            let incTuition=0, incExam=0, incOther=0, incUniform=0, expUniform=0, exp=0, expExam=0;
-            const _exBCount  = clubConfig.branchCount || 1;
-            const _exBIncome = {};
-            for (let _ebi = 1; _ebi <= _exBCount; _ebi++) _exBIncome['CS' + _ebi] = 0;
-            txAll.forEach(t => {
-                const a   = Number(t.amount) || 0;
-                const _tb = t.branch || 'CS1';
-                // Phase 4K-5E: Bundle — dùng components làm nguồn chính
-                if (Array.isArray(t.components) && t.components.length > 0 &&
-                    (t.paymentKind === 'bundle' || t.components.length > 1)) {
-                    const _acComps = typeof window.expandTransactionComponentsForAccounting === 'function'
-                        ? window.expandTransactionComponentsForAccounting(t) : t.components;
-                    _acComps.forEach(function(c) {
-                        const ca = Number(c.amount || 0);
-                        const ck = c.kind || '';
-                        if (ck === 'tuition') {
-                            let _alloc = ca;
-                            if (Array.isArray(c.packageMonths) && c.packageMonths.length > 0) {
-                                const _mInPeriod = c.packageMonths.filter(function(pm){ return pm >= _startM && pm <= _endM; });
-                                _alloc = _mInPeriod.length > 0 ? Math.round(ca * _mInPeriod.length / c.packageMonths.length) : 0;
-                            }
-                            incTuition += _alloc;
-                            if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += _alloc;
-                        } else if (ck === 'exam') {
-                            incExam += ca;
-                            if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += ca;
-                        } else if (ck === 'inventory' || ck === 'inventoryDebt') {
-                            incUniform += ca;
-                            if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += ca;
-                        } else {
-                            incOther += ca;
-                            if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += ca;
+            let incTuition = 0, cashExam = 0, incOther = 0, incUniform = 0, expUniform = 0, exp = 0, expExam = 0;
+            const branchCount = clubConfig.branchCount || 1;
+            const branchCodes = Array.from({ length: branchCount }, (_, i) => 'CS' + (i + 1));
+            const branchCode = raw => window.normalizeBranchCodeForStats(raw, branchCount, { strict: true });
+            const branchLabel = raw => {
+                const code = branchCode(raw);
+                return code === 'unresolved' ? 'Chưa xác định cơ sở' : _branchName(code);
+            };
+            const branchIncome = Object.fromEntries([...branchCodes, 'unresolved'].map(code => [code, 0]));
+            const categories = window.getInventoryCategoryNames?.() || ['Võ phục', 'Áo thun', 'Bảo hộ'];
+            const classifyInventory = tx => window.classifyInventoryFinanceTx?.(tx) || _classifyInvTxForReport(tx, categories);
+            const cashIds = new Set(cashTransactions.map(tx => tx.id));
+            const verifiedTuitionByProfile = new Map();
+            for (const tx of txAll) {
+                const booking = cashIds.has(tx.id);
+                const branch = branchCode(tx.branch);
+                if (tx.type === 'Chi phí' || tx.type === 'Chi phí kỳ thi') {
+                    if (booking && tx.type === 'Chi phí') exp += Number(tx.amount);
+                    if (booking && tx.type === 'Chi phí kỳ thi') expExam += Number(tx.amount);
+                    continue;
+                }
+                const inventory = classifyInventory(tx);
+                if (inventory.isInventory) {
+                    if (booking && inventory.direction === 'expense') expUniform += Number(tx.amount);
+                    if (booking && inventory.direction === 'income') {
+                        incUniform += Number(tx.amount);
+                        branchIncome[branch] += Number(tx.amount);
+                    }
+                    continue;
+                }
+                for (const part of accountingComponents(tx)) {
+                    const amount = part.kind === 'tuition'
+                        ? Math.round(reportMonths.reduce((sum, month) => sum + getFinancialComponentAmountForMonth(part, month), 0))
+                        : (booking ? part.amount : 0);
+                    if (part.kind === 'tuition') {
+                        incTuition += amount;
+                        const id = tx.profileId;
+                        if (part.amount > 0 && typeof id === 'string' && Object.hasOwn(allProfiles, id)) {
+                            const entries = verifiedTuitionByProfile.get(id) || [];
+                            entries.push({ profileId: id, type: 'Học phí', tuitionMonths: part.packageMonths?.length
+                                ? part.packageMonths : [part.month] });
+                            verifiedTuitionByProfile.set(id, entries);
                         }
-                    });
-                    return;
+                    } else if (part.kind === 'exam') cashExam += amount;
+                    else if (part.kind === 'inventory' || part.kind === 'inventoryDebt') incUniform += amount;
+                    else incOther += amount;
+                    branchIncome[branch] += amount;
                 }
-                if (t.type === 'Học phí') {
-                    // Phase 4K-4G: Phân bổ gói nhiều tháng đúng theo kỳ báo cáo
-                    let _allocTuition = a;
-                    if (Array.isArray(t.packageMonths) && t.packageMonths.length > 0) {
-                        const _mInPeriod = t.packageMonths.filter(pm => pm >= _startM && pm <= _endM);
-                        _allocTuition = _mInPeriod.length > 0
-                            ? Math.round(a * _mInPeriod.length / t.packageMonths.length)
-                            : 0;
-                    }
-                    incTuition += _allocTuition;
-                    if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += _allocTuition;
-                }
-                else if (t.type === 'Học phí + Lệ phí thi')  {
-                    const _ta = (Number(t.tuitionAmount) || 0) + (Number(t.examAmount) || 0);
-                    incTuition += Number(t.tuitionAmount) || 0; incExam += Number(t.examAmount) || 0;
-                    if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += _ta;
-                }
-                else if (t.type === 'Lệ phí thi')              { incExam    += a; if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += a; }
-                else if (t.type === 'Chi phí')      exp    += a;
-                else if (t.type === 'Chi phí kỳ thi') expExam += a;
-                else if (t.type === 'Thu khác')     { incOther += a; if (_exBIncome[_tb] !== undefined) _exBIncome[_tb] += a; }
-                else {
-                    // Phase 4K-4D: Classify inventory (custom categories + backward compat)
-                    const _cats = typeof window.getInventoryCategoryNames === 'function'
-                        ? window.getInventoryCategoryNames() : ['Võ phục', 'Áo thun', 'Bảo hộ'];
-                    const _c = typeof window.classifyInventoryFinanceTx === 'function'
-                        ? window.classifyInventoryFinanceTx(t) : _classifyInvTxForReport(t, _cats);
-                    if (_c.isInventory) {
-                        if      (_c.direction === 'income')  incUniform += a;
-                        else if (_c.direction === 'expense') expUniform += a;
-                    }
-                }
-            });
-            const totalInc = incTuition + incExam + incOther + incUniform;
+            }
+            const totalInc = incTuition + cashExam + incOther + incUniform;
             const totalExp = exp + expExam + expUniform;
             const profit   = totalInc - totalExp;
 
@@ -577,7 +537,7 @@ export function initReports() {
                 [makeCell('',normFont,null,null), makeCell('',normFont,null,null), makeCell('',normFont,null,null)],
                 [hc('KHOẢN MỤC'), hc('CHI TIẾT'), hc('SỐ TIỀN (VNĐ)')],
                 [bc('THU HỌC PHÍ'), nc('Học phí các tháng'), bNum(incTuition)],
-                [bc('THU LỆ PHÍ THI'), nc('Kỳ thi thăng đai'), bNum(incExam)],
+                [bc('THU TIỀN LỆ PHÍ THI'), nc('Theo tháng ghi sổ'), bNum(cashExam)],
                 [bc('THU VÕ PHỤC'), nc('Bán trang phục'), bNum(incUniform)],
                 [bc('THU KHÁC'), nc('Dịch vụ & phát sinh'), bNum(incOther)],
                 [totTxt('TỔNG THU'), totTxt(''), totNum(totalInc)],
@@ -593,19 +553,28 @@ export function initReports() {
             ];
             ov_rows[2][2].s.numFmt = '';
             const _ovMerges = [{s:{r:0,c:0},e:{r:0,c:2}},{s:{r:14,c:0},e:{r:14,c:1}}];
-            if (_exBCount > 1) {
-                ov_rows.push([makeCell('',normFont,null,null), makeCell('',normFont,null,null), makeCell('',normFont,null,null)]);
-                const _brTitleIdx = ov_rows.length;
+            ov_rows.push([bc('THU LỆ PHÍ THI'), nc(examEvidence.map(entry => entry.period).join(', ')),
+                examVerified ? bNum(examQuarterTotal) : warnTxt('Chưa xác minh đủ quý')]);
+            ov_rows.push([bc('LỆ PHÍ THI ĐÃ HỦY GHI NHẬN'), nc('Theo quý thi'),
+                examVerified ? bNum(examEvidence.reduce((sum, entry) => sum + entry.ledger.cancelledAmount, 0)) : warnTxt('Chưa xác minh đủ quý')]);
+            const activeByBranch = {};
+            for (const profile of Object.values(allProfiles)) {
+                if (window.classifyProfileStatus(profile) !== 'active') continue;
+                const code = branchCode(profile.branch);
+                activeByBranch[code] = (activeByBranch[code] || 0) + 1;
+            }
+            if (branchCount > 1 || branchIncome.unresolved || activeByBranch.unresolved) {
+                const branchTitle = ov_rows.length;
                 ov_rows.push(titleRow('THỐNG KÊ DOANH THU THEO CƠ SỞ', 3));
                 ov_rows.push([hc('CƠ SỞ'), hc('DOANH THU (VNĐ)'), hc('VÕ SINH ĐANG TẬP')]);
-                for (let _ebi = 1; _ebi <= _exBCount; _ebi++) {
-                    const _ebKey  = 'CS' + _ebi;
-                    const _ebName = clubConfig['branchName' + _ebi] || ('Cơ sở ' + _ebi);
-                    const _ebInc  = _exBIncome[_ebKey] || 0;
-                    const _ebAct  = Object.values(allProfiles).filter(p => p.status === 'active' && (p.branch || 'CS1') === _ebKey).length;
-                    ov_rows.push([bc(_ebName), bNum(_ebInc), bNum(_ebAct)]);
+                for (const code of branchCodes) {
+                    const name = clubConfig['branchName' + code.slice(2)] || ('Cơ sở ' + code.slice(2));
+                    ov_rows.push([bc(name), bNum(branchIncome[code]), bNum(activeByBranch[code] || 0)]);
                 }
-                _ovMerges.push({s:{r:_brTitleIdx,c:0},e:{r:_brTitleIdx,c:2}});
+                if (branchIncome.unresolved || activeByBranch.unresolved) {
+                    ov_rows.push([bc('Chưa xác định cơ sở'), bNum(branchIncome.unresolved), bNum(activeByBranch.unresolved || 0)]);
+                }
+                _ovMerges.push({s:{r:branchTitle,c:0},e:{r:branchTitle,c:2}});
             }
             const ws_ov = XLSX.utils.aoa_to_sheet(ov_rows);
             ws_ov['!cols']   = [{wch:28},{wch:32},{wch:22}];
@@ -615,30 +584,23 @@ export function initReports() {
 
             // ── SHEET 2: THU CHI ────────────────────────────────────────────
             const cols2 = isSingle
-                ? ['Ngày','Phân loại','Võ sinh / Nội dung','Kỳ T.Thu','Số tiền (VNĐ)']
-                : ['Ngày','Cơ sở','Phân loại','Võ sinh / Nội dung','Kỳ T.Thu','Số tiền (VNĐ)'];
+                ? ['Ngày','Phân loại','Võ sinh / Nội dung','Tháng ghi sổ','Số tiền (VNĐ)','Mã phiếu']
+                : ['Ngày','Cơ sở','Phân loại','Võ sinh / Nội dung','Tháng ghi sổ','Số tiền (VNĐ)','Mã phiếu'];
             const tx_rows = [
                 titleRow(`BẢNG THU CHI — ${periodTitle.toUpperCase()}`, cols2.length),
                 cols2.map(hc),
             ];
             let txTotal = 0;
-            txAll.filter(t => {
-                    // Phase 4K-4D: Exclude ALL inventory transactions (not just Võ phục)
-                    const _cats = typeof window.getInventoryCategoryNames === 'function'
-                        ? window.getInventoryCategoryNames() : ['Võ phục', 'Áo thun', 'Bảo hộ'];
-                    const _c = typeof window.classifyInventoryFinanceTx === 'function'
-                        ? window.classifyInventoryFinanceTx(t) : _classifyInvTxForReport(t, _cats);
-                    return !_c.isInventory;
-                }).forEach(t => {
+            cashTransactions.filter(t => !classifyInventory(t).isInventory).forEach(t => {
                 const a        = Number(t.amount) || 0;
                 const _displayType = typeof window.getFinanceTransactionDisplayType === 'function'
                     ? window.getFinanceTransactionDisplayType(t)
                     : (typeof window.normalizeFinanceTransactionType === 'function' ? window.normalizeFinanceTransactionType(t) : (String(t.type || '').trim() === 'Thu nhập học' ? 'Học phí' : (t.type || '')));
                 const isIncome = !String(_displayType || t.type || '').startsWith('Chi');
                 const amtCell  = { v:a, t:'n', s:{ font:Object.assign({},normFont,{color:{rgb:isIncome?'166534':'991B1B'},bold:true}), border:borderAll, alignment:rightAlign, numFmt:'#,##0' } };
-                const txMonthStr = t.txMonth ? formatMonth(t.txMonth) : (t.date||'').substring(0,7).split('-').reverse().join('/');
-                if (isSingle) tx_rows.push([nc(formatDate(t.date)), nc(_displayType||''), nc(t.description||''), nc(txMonthStr), amtCell]);
-                else          tx_rows.push([nc(formatDate(t.date)), nc(_branchName(t.branch)), nc(_displayType||''), nc(t.description||''), nc(txMonthStr), amtCell]);
+                const txMonthStr = formatMonth(getTransactionBookingMonth(t));
+                if (isSingle) tx_rows.push([nc(formatDate(t.date)), nc(_displayType||''), nc(t.description||''), nc(txMonthStr), amtCell, nc(t.id)]);
+                else          tx_rows.push([nc(formatDate(t.date)), nc(branchLabel(t.branch)), nc(_displayType||''), nc(t.description||''), nc(txMonthStr), amtCell, nc(t.id)]);
                 if (isIncome) txTotal += a; else txTotal -= a;
             });
             const totRow2 = isSingle
@@ -646,8 +608,8 @@ export function initReports() {
                 : [totTxt('TỔNG'), totTxt(''), totTxt(''), totTxt(''), totTxt(''), totNum(txTotal)];
             tx_rows.push(totRow2);
             const ws_tx = XLSX.utils.aoa_to_sheet(tx_rows);
-            ws_tx['!cols']   = isSingle ? [{wch:12},{wch:22},{wch:32},{wch:12},{wch:18}]
-                                        : [{wch:12},{wch:14},{wch:22},{wch:32},{wch:12},{wch:18}];
+            ws_tx['!cols']   = isSingle ? [{wch:12},{wch:22},{wch:32},{wch:14},{wch:18},{wch:24}]
+                                        : [{wch:12},{wch:18},{wch:22},{wch:32},{wch:14},{wch:18},{wch:24}];
             ws_tx['!merges'] = [{s:{r:0,c:0},e:{r:0,c:cols2.length-1}}];
             XLSX.utils.book_append_sheet(wb, ws_tx, '2. Thu Chi');
 
@@ -703,43 +665,15 @@ export function initReports() {
             XLSX.utils.book_append_sheet(wb, ws_inv, '4. Kho Vo Phuc');
 
             // ── SHEET 5: DANH SÁCH NỢ ───────────────────────────────────────
-            const selMonth = document.getElementById('filterMonth').value;
             const debt_rows = [
                 titleRow(`BÁO CÁO NỢ HỌC PHÍ — ${periodTitle.toUpperCase()}`, isSingle ? 4 : 5),
+                [nc(`Tính từ hồ sơ hiện tại đến ${formatMonth(lastMonth)}`)],
                 (isSingle
                     ? ['Họ và Tên','Số tháng nợ','Học phí/Tháng','Ước tính nợ (VNĐ)']
                     : ['Họ và Tên','Cơ sở','Số tháng nợ','Học phí/Tháng','Ước tính nợ (VNĐ)']
                 ).map(hc),
             ];
             let totalDebt = 0;
-            const _debtSelectedMonth = normalizeYYYYMM(selMonth);
-            const _reportChargeableMonths = function(profile) {
-                if (typeof window !== 'undefined' && typeof window.getChargeableTuitionMonths === 'function') {
-                    return window.getChargeableTuitionMonths(profile, _debtSelectedMonth, { reason: 'excel-report-debt-sheet' });
-                }
-                const pp = profile || {};
-                if (!_debtSelectedMonth || pp.feeExempt === true) return [];
-                const skipped = Array.isArray(pp.skippedMonths) ? pp.skippedMonths.map(normalizeYYYYMM).filter(Boolean) : [];
-                const rawPaidMonths = Array.isArray(pp.paidMonths) ? pp.paidMonths.map(normalizeYYYYMM).filter(Boolean) : [];
-                const paidUntil = normalizeYYYYMM(pp.paidUntil || '');
-                // Phase 4K-6V4B11: report debt sheet must match UI debt rules.
-                const paidMonths = paidUntil ? rawPaidMonths.filter(m => m <= paidUntil) : rawPaidMonths;
-                let cur = paidUntil ? addMonthsToYYYYMM(paidUntil, 1) : (normalizeYYYYMM(pp.admissionDate || pp.joinDate || pp.joinedAt || pp.createdAt || pp.enrollDate || _debtSelectedMonth) || _debtSelectedMonth);
-                const out = [];
-                let guard = 0;
-                while (cur && cur <= _debtSelectedMonth && guard < 36) {
-                    if (!skipped.includes(cur) && !paidMonths.includes(cur)) out.push(cur);
-                    cur = addMonthsToYYYYMM(cur, 1);
-                    guard++;
-                }
-                if (pp.isOwed === true && Array.isArray(pp.owedMonths)) {
-                    pp.owedMonths.map(normalizeYYYYMM).filter(Boolean).forEach(m => {
-                        if (m <= _debtSelectedMonth && !skipped.includes(m) && !paidMonths.includes(m) && !out.includes(m)) out.push(m);
-                    });
-                    out.sort();
-                }
-                return out;
-            };
             Object.keys(allProfiles).sort().forEach(name => {
                 const p = allProfiles[name] || {};
                 const kind = typeof window !== 'undefined' && typeof window.classifyProfileStatus === 'function'
@@ -747,7 +681,10 @@ export function initReports() {
                     : (p.status === 'quit' || p.active === false || p.isActive === false ? 'quit' : 'active');
                 if (kind !== 'active') return;
                 if (p.feeExempt) return;
-                const owedMonths = _reportChargeableMonths(p);
+                const debtEvidence = window.computeTuitionDebtCanonical({ ...p, profileId: name }, lastMonth, {
+                    name, transactions: verifiedTuitionByProfile.get(name) || [], reason: 'excel-report-debt-sheet',
+                });
+                const owedMonths = debtEvidence.chargeableMonths;
                 const months = owedMonths.length;
                 if (months <= 0) return;
                 const debt = months * (Number(p.tuitionFee) || 0);
@@ -755,7 +692,7 @@ export function initReports() {
                 const monthsLabel = `${months} tháng` + (owedMonths.length ? ` (${formatMonthCompact(owedMonths.join(','))})` : '');
                 const row = isSingle
                     ? [bc(resolveReportDisplayName(name, p)), nc(monthsLabel), nNum(p.tuitionFee||0), warnNum(debt)]
-                    : [bc(resolveReportDisplayName(name, p)), nc(_branchName(p.branch)), nc(monthsLabel), nNum(p.tuitionFee||0), warnNum(debt)];
+                    : [bc(resolveReportDisplayName(name, p)), nc(branchLabel(p.branch)), nc(monthsLabel), nNum(p.tuitionFee||0), warnNum(debt)];
                 debt_rows.push(row);
             });
             const debtCols  = isSingle ? 4 : 5;
@@ -770,53 +707,33 @@ export function initReports() {
             XLSX.utils.book_append_sheet(wb, ws_debt, '5. Bao Cao No');
 
             // ── SHEET 6: THI ĐAI ────────────────────────────────────────────
-            let paidExamStudents = {};
-            txAll.forEach(t => {
-                if (t.type === 'Lệ phí thi' || t.type === 'Học phí + Lệ phí thi') {
-                    const rawStuName = String(t.profileId || t.studentId || '').trim() || (
-                        typeof window.extractExamStudentName === 'function'
-                            ? window.extractExamStudentName(t)
-                            : (function(tx) {
-                                const desc = String(tx.description || '').trim();
-                                const m = desc.match(/^(.*?)\s*\(Thi lên/i);
-                                return m ? m[1].trim() : desc.split(' (')[0].trim();
-                            })(t)
-                    );
-                    const stuName = typeof window.getCanonicalStudentName === 'function'
-                        ? window.getCanonicalStudentName(rawStuName, allProfiles)
-                        : rawStuName;
-                    if (!stuName) return;
-                    const _ep = allProfiles[stuName] || {};
-                    const belt = typeof window.getExamTargetBeltFromTx === 'function'
-                        ? window.getExamTargetBeltFromTx(t, _ep)
-                        : (t.examTitle || '');
-                    paidExamStudents[stuName] = {
-                        amount: t.type === 'Học phí + Lệ phí thi' ? t.examAmount : t.amount,
-                        belt
-                    };
-                }
-            });
-            const exam_rows = [
-                titleRow(`DANH SÁCH VÕ SINH KỲ THI — ${periodTitle.toUpperCase()}`, isSingle ? 5 : 6),
-                (isSingle
-                    ? ['STT','Họ và Tên','Mã HV','Cấp đai','Đăng ký thi lên','Trạng thái phí']
-                    : ['STT','Họ và Tên','Mã HV','Cơ sở','Cấp đai','Đăng ký thi lên','Trạng thái phí']
-                ).map(hc),
+            const examColumns = ['Quý thi', 'Họ và Tên', 'Mã hồ sơ', 'Mã phiếu', 'Cơ sở', 'Cấp đai lúc thu',
+                'Đăng ký thi lên', 'Trạng thái phí', 'Số tiền trên phiếu (VNĐ)', 'Lý do Hủy'];
+            const examRows = [
+                titleRow('ĐỐI SOÁT LỆ PHÍ THI THEO QUÝ', examColumns.length),
+                examColumns.map(hc),
             ];
-            let stt2 = 1;
-            Object.keys(paidExamStudents).sort().forEach(name => {
-                const p    = allProfiles[name] || {};
-                const paid = paidExamStudents[name];
-                const paidCell = { v:`Đã nộp (${Number(paid.amount||0).toLocaleString()} đ)`, t:'s', s:{ font:Object.assign({},boldFont,{color:{rgb:'166534'}}), fill:{patternType:'solid',fgColor:{rgb:'DCFCE7'}}, border:borderAll, alignment:leftAlign } };
-                const row = isSingle
-                    ? [nc(String(stt2++)), bc(resolveReportDisplayName(name, p)), nc(p.memberId||'-'), nc(p.belt||''), nc(paid.belt||''), paidCell]
-                    : [nc(String(stt2++)), bc(resolveReportDisplayName(name, p)), nc(p.memberId||'-'), nc(_branchName(p.branch)), nc(p.belt||''), nc(paid.belt||''), paidCell];
-                exam_rows.push(row);
-            });
-            const ws_exam = XLSX.utils.aoa_to_sheet(exam_rows);
-            ws_exam['!cols']   = isSingle ? [{wch:5},{wch:28},{wch:14},{wch:24},{wch:24},{wch:22}]
-                                           : [{wch:5},{wch:28},{wch:14},{wch:14},{wch:24},{wch:24},{wch:22}];
-            ws_exam['!merges'] = [{s:{r:0,c:0},e:{r:0,c:isSingle?5:6}}];
+            for (const { period, ledger } of examEvidence) {
+                if (!ledger) {
+                    examRows.push([bc(period), warnTxt('Chưa xác minh đủ dữ liệu kỳ thi')]);
+                    continue;
+                }
+                if (!ledger.records.length) examRows.push([bc(period), nc('0 võ sinh đã nộp')]);
+                for (const receipt of ledger.records) {
+                    const profile = allProfiles[receipt.profileId] || {};
+                    examRows.push([nc(period), bc(resolveReportDisplayName(receipt.profileId, profile)),
+                        nc(receipt.profileId), nc(receipt.id), nc(branchLabel(receipt.branch)),
+                        nc(receipt.beltAtPayment), nc(receipt.targetBelt), nc('Đã nộp'), nNum(receipt.amount)]);
+                }
+                for (const receipt of ledger.cancellations) {
+                    const name = resolveReportDisplayName('', allProfiles[receipt.profileId]) || receipt.displayName;
+                    examRows.push([nc(period), bc(name), nc(receipt.profileId), nc(receipt.id), nc(branchLabel(receipt.branch)),
+                        nc(receipt.beltAtPayment), nc(receipt.targetBelt), nc('Đã hủy ghi nhận'), nNum(receipt.amount), nc(receipt.cancellation.reason)]);
+                }
+            }
+            const ws_exam = XLSX.utils.aoa_to_sheet(examRows);
+            ws_exam['!cols'] = [12, 35, 24, 24, 22, 22, 22, 24, 24, 40].map(wch => ({ wch }));
+            ws_exam['!merges'] = [{s:{r:0,c:0},e:{r:0,c:examColumns.length-1}}];
             XLSX.utils.book_append_sheet(wb, ws_exam, '6. Ket Qua Thi Dai');
 
             const fileName = `BaoCao_${clubName.replace(/\s/g,'_')}_${pLabel.replace(/\s/g,'_')}_${year}.xlsx`;
@@ -1062,7 +979,7 @@ export function initReports() {
     // ════════════════════════════════════════════════════════════
 
     window.exportExamPaidList = async () => {
-        const _exportGuard = _reportExportGuard(['filterMonth']);
+        const _exportGuard = _reportExportGuard(['filterMonth'], true);
         const _examStartMs = Date.now();
         const finance = window.FinanceService;
         const period = finance?.getExamQuarterView?.()?.period;
@@ -1075,7 +992,8 @@ export function initReports() {
         await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true }));
         let view = available();
         if (!view) return window.showToast?.('Chưa tải được danh sách đã nộp từ máy chủ.');
-        if (!view.ledger.records.length) return window.showToast?.('Quý này chưa có đăng ký đã nộp được xác nhận.');
+        if (!view.ledger.records.length) return window.showToast?.(view.verifiedComplete
+            ? 'Quý này không còn đăng ký có lệ phí hiệu lực.' : 'Chưa xác minh đủ dữ liệu để xuất danh sách đăng ký.');
 
         await _exportGuard.wait(() => window.ensureXlsxReady?.('reports-export-exam-paid-list'));
         view = available();
@@ -1092,8 +1010,9 @@ export function initReports() {
         const examRosterData = Object.create(null);
         for (const record of view.ledger.records) {
             const profile = allProfiles[record.profileId] || {};
+            const displayName = resolveReportDisplayName('', profile) || record.displayName;
             examRosterData[record.profileId] = {
-                profile: { ...profile, displayName: record.displayName, belt: record.beltAtPayment },
+                profile: { ...profile, displayName, belt: record.beltAtPayment },
                 branch: record.branch, currentBelt: record.beltAtPayment,
                 targetBelt: knownTargets.has(record.targetBelt) ? record.targetBelt : '', paid: true, amount: record.amount, txId: record.id,
             };
@@ -1322,8 +1241,6 @@ export function initReports() {
         const colRef  = _colRef();
         const clubConfig = _config();
         const XLSX    = _XLSX();
-        const { getDocs, query, where, limit } = _sdk();
-
         try {
             // === Phase 3.8D: Thay limit(2000) bằng paginated fetch cho tax export ===
             let _taxRawDocs = [];
@@ -1333,6 +1250,7 @@ export function initReports() {
                     startDate: startStr,
                     endDate:   endStr,
                     reason:    'tax-export-date-range',
+                    assertCurrent: _exportGuard.ensure,
                 })));
                 const _qs38d = window.__queryScaleMetrics;
                 if (_qs38d) {
@@ -1346,6 +1264,10 @@ export function initReports() {
                 throw _taxPaginationErr;
             }
 
+            if (_taxRawDocs.some(tx => tx.financialIntegrityR14 || !validDateMonth(tx.date))) {
+                throw Object.assign(new Error('Chưa thể xuất sổ thuế vì có phiếu tài chính cần đối soát trong kỳ đã chọn.'),
+                    { code: 'finance/report-reconciliation-required' });
+            }
             let filteredTx = _taxRawDocs.filter(t => {
                 return t.type.includes('Thu') || t.type.includes('Học phí') || t.type.includes('Lệ phí');
             });
@@ -1482,7 +1404,8 @@ export function initReports() {
             // Phase 4.0A-2: Record error
             window.__reportsModuleMetrics.lastError = error ? error.message : 'unknown';
             window.__reportsModuleMetrics.lastExportDurationMs = Date.now() - _taxStartMs;
-            alert("Lỗi khi xuất sổ thuế. Có thể do nghẽn mạng.");
+            alert(error?.code === 'finance/report-reconciliation-required'
+                ? error.message : 'Lỗi khi xuất sổ thuế. Có thể do nghẽn mạng.');
             document.getElementById('toastMessage').classList.remove('show');
         }
     };

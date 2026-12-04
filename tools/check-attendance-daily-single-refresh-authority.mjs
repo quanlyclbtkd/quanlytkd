@@ -10,7 +10,7 @@ import { HISTORY_COACH_ACCESS } from '../js/core/attendanceContract.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { verifyRuntimeProfile } from './v11r2/runtime-profile.mjs';
+import { checkerRuntimeProfile } from './r15-cancellation/test-authority.mjs';
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -73,7 +73,7 @@ check(app.includes("renderDailyFromRam('legacy-renderApp-profile-presentation')"
 // never pin runtime backwards to A6/V5U6D merely to satisfy a retired tag.
 const attendanceEventImports = Array.from(main.matchAll(/import\s*\{\s*initAttendanceEvents\s*\}\s*from\s*['"]\.\/events\/attendance\.events\.js\?v=([a-z0-9-]+)['"]/g));
 check(attendanceEventImports.length === 1 && count(main, /if\s*\(guardOnce\('initAttendanceEvents'\)\)\s*initAttendanceEvents\(\)/g) === 1, 'canonical attendance event layer is mounted once by main');
-const sourceIdentity = verifyRuntimeProfile(root).identity;
+const sourceIdentity = checkerRuntimeProfile(root).identity;
 // Source identity authenticates main/tabs bytes; derive active dependency tokens
 // from those accepted sources instead of assuming a retired single-lineage tag.
 const nestedImporterToken = /\.\/ui\/render\.js\?v=([^"']+)/.exec(main)?.[1] || '';

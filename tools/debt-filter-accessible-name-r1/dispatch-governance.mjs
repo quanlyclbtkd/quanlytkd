@@ -1,5 +1,8 @@
+import {trialRequested,verifyExperimentalAuthority} from '../r15-cancellation/test-authority.mjs';
 import {examUsability} from '../exam-usability-r13/pin.mjs';
 import {verifyExamUsability} from '../exam-usability-r13/check-governance.mjs';
+import {examParticipantIdentityPin} from '../exam-participant-identity-r14/pin.mjs';
+import {verifyExamParticipantIdentityCheckpoint} from '../exam-participant-identity-r14/check-governance.mjs';
 import {examLegacyScope} from '../exam-legacy-scope-r12/pin.mjs';
 import {verifyExamLegacyScope} from '../exam-legacy-scope-r12/check-governance.mjs';
 import {examAutoCollection} from '../exam-auto-collection-r11/pin.mjs';
@@ -37,12 +40,15 @@ const quarterVerifiers = new Map([[examQuarterR4.runtimeSHA256,verifyExamQuarter
     [examActivation.runtimeSHA256,verifyExamActivation],
     [examAutoCollection.runtimeSHA256,verifyExamAutoCollection],
     [examLegacyScope.runtimeSHA256,verifyExamLegacyScope],
-    [examUsability.runtimeSHA256,verifyExamUsability]]);
-if (quarterVerifiers.has(runtime)) {
-    const verify = quarterVerifiers.get(runtime);
+    [examUsability.runtimeSHA256,verifyExamUsability],
+    [examParticipantIdentityPin.runtimeSHA256,verifyExamParticipantIdentityCheckpoint]]);
+if (quarterVerifiers.has(runtime) || trialRequested()) {
+    const verify = trialRequested() ? location => verifyExperimentalAuthority(location).identity : quarterVerifiers.get(runtime);
     console.log(JSON.stringify(verify(root), null, 2));
-    for (const name of ['debt-filter-render-cache-key-r1/fixture.mjs', 'exam-fee-setting-context-r2/fixture.mjs',
-        'exam-fee-ordering-r3/fixture.mjs', 'exam-period-normalization-r3/fixture.mjs', 'exam-quarter-r4/runtime-contract.mjs']) {
+    const fixtures = ['debt-filter-render-cache-key-r1/fixture.mjs', 'exam-fee-setting-context-r2/fixture.mjs',
+        'exam-fee-ordering-r3/fixture.mjs', 'exam-period-normalization-r3/fixture.mjs', 'exam-quarter-r4/runtime-contract.mjs'];
+    if (runtime === examParticipantIdentityPin.runtimeSHA256 || trialRequested()) fixtures.push('exam-participant-identity-r14/check.mjs');
+    for (const name of fixtures) {
         const result = spawnSync(process.execPath, [path.join(root, 'tools', name), root], { cwd: root, stdio: 'inherit' });
         if (result.error) throw result.error;
         if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }

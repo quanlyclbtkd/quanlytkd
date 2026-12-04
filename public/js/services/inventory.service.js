@@ -10,6 +10,8 @@
  * ────────────────────────────────────────────────────────────────
  */
 
+import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+
 function _sdk()     { return window._fb_init || {}; }
 function _db()      { const db = (window.__store || {}).db; if (!db) throw new Error('[InventoryService] db chưa sẵn sàng'); return db; }
 function _clubId()  { const id = (window.__store || {}).clubId; if (!id) throw new Error('[InventoryService] clubId chưa sẵn sàng'); return id; }
@@ -427,10 +429,11 @@ export const InventoryService = {
         const db = _db(), writeClubId = _clubId(), projectionScope = _projectionScope();
         const itemRef = doc(db, 'clubs', writeClubId, 'inventory', invId);
         if (typeof runTransaction !== 'function') throw _stockError('INVENTORY_TRANSACTION_UNAVAILABLE', 'Chưa tải được chức năng lưu Kho an toàn. Vui lòng tải lại.');
-        const relatedPatch = options.relatedTransaction?.id
+        const canonicalRelatedPatch = options.relatedTransaction?.id
             ? (typeof window.canonicalizeTransactionPatch === 'function'
                 ? window.canonicalizeTransactionPatch(options.relatedTransaction.data || {}, options.relatedTransaction.previous || null, 'inventory-service-update-related-transaction')
                 : options.relatedTransaction.data || {}) : null;
+        const relatedPatch = canonicalRelatedPatch && ordinaryFinancialAmountPatch(canonicalRelatedPatch, options.relatedTransaction.previous);
         const next = await _runStockTransaction(runTransaction, db, async transaction => {
             _assertMutationScope(projectionScope);
             const snapshot = await transaction.get(itemRef);

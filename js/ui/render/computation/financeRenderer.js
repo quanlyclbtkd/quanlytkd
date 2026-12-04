@@ -28,6 +28,7 @@
 
 import { formatDate, formatMonth } from "../../../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { rankStudentNameSearchResults } from '../../../core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
+import { accountingComponents, getFinancialComponentAmountForMonth, getFinancialBookingMonth } from "../../../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ── Phase 4K-4D: Fallback classify (nếu window.classifyInventoryFinanceTx chưa load) ──
 function _fallbackClassifyInvTx(tx, invCats) {
@@ -399,12 +400,20 @@ export function computeAndCacheFinance(transactions, params) {
     // ── Single pass — mirrors renderApp() lines 249-324 exactly ──
     // Phase 4K-4F: _selectedMonth is part of the R2R5 presentation context above.
 
+    let financialIntegrityIssueCount = 0;
     transactions.forEach(t => {
         // Phase 4K-4F: skip transactions not belonging to selected month
         // (still counts packageMonths — txMatchesSelectedMonth covers that)
         if (_selectedMonth && typeof window.txMatchesSelectedMonth === 'function') {
             if (!window.txMatchesSelectedMonth(t, _selectedMonth)) return;
         }
+        const parts = accountingComponents(t);
+        if (!parts.length) {
+            financialIntegrityIssueCount++;
+            return;
+        }
+        const partAmount = part => _selectedMonth ? getFinancialComponentAmountForMonth(part, _selectedMonth) : part.amount;
+        if (_selectedMonth && getFinancialBookingMonth(t) !== _selectedMonth && !parts.some(part=>partAmount(part)>0)) return;
 
         const cleanName    = t.description ? t.description.trim() : '';
         // Phase 4K-4D: classifyInventoryFinanceTx hỗ trợ custom categories + dữ liệu cũ
@@ -439,8 +448,8 @@ export function computeAndCacheFinance(transactions, params) {
             : '';
 
         if (isUniformTx) {
-            if      (_invClass.direction === 'income')  incUniform += Number(t.amount) || 0;
-            else if (_invClass.direction === 'expense') expUniform += Number(t.amount) || 0;
+            if      (_invClass.direction === 'income')  incUniform += partAmount(parts[0]);
+            else if (_invClass.direction === 'expense') expUniform += partAmount(parts[0]);
             // direction === 'gift' → không cộng doanh thu / chi
             return;
         }
@@ -451,143 +460,39 @@ export function computeAndCacheFinance(transactions, params) {
             : '';
 
         if (t.type === 'Chi phí') {
-            exp += Number(t.amount) || 0;
+            exp += partAmount(parts[0]);
             if (buildExpRows) {
                 expenseRows += renderExpenseRow(t, { branchTdHTML, btnDel, btnEditExp });
             }
         } else if (t.type === 'Chi phí kỳ thi') {
-            expExamTotal += Number(t.amount) || 0;
+            expExamTotal += partAmount(parts[0]);
             if (buildExamExpRows) {
                 examExpRows += renderExamExpRow(t, { btnDel, btnEditExp });
             }
         } else {
             txCount++;
-            let allocatedAmount = Number(t.amount) || 0;
 
-            // Phase 4K-5E: Bundle — dùng components làm nguồn chính
-            if (Array.isArray(t.components) && t.components.length > 0 &&
-                (t.paymentKind === 'bundle' || t.components.length > 1)) {
-                const _acComps = typeof window.expandTransactionComponentsForAccounting === 'function'
-                    ? window.expandTransactionComponentsForAccounting(t)
-                    : t.components;
-                _acComps.forEach(function(c) {
-                    const ca = Number(c.amount || 0);
-                    const ck = c.kind || '';
-                    if (ck === 'tuition') {
-                        const alloc = Array.isArray(c.packageMonths) && c.packageMonths.length > 1
-                            ? ca / c.packageMonths.length : ca;
-                        incTuition += alloc;
-                    } else if (ck === 'exam') {
-                        incExam += ca;
-                    } else if (ck === 'inventory' || ck === 'inventoryDebt') {
-                        incUniform += ca;
-                    } else {
-                        incOther += ca;
-                    }
-                });
-            } else if ((typeof window.normalizeFinanceTransactionType === 'function' ? window.normalizeFinanceTransactionType(t) : t.type) === 'Học phí') {
-                allocatedAmount = t.packageMonths
-                    ? allocatedAmount / t.packageMonths.length
-                    : allocatedAmount;
-                incTuition += allocatedAmount;
-            } else if ((typeof window.normalizeFinanceTransactionType === 'function' ? window.normalizeFinanceTransactionType(t) : t.type) === 'Học phí + Lệ phí thi') {
-                allocatedAmount = t.packageMonths
-                    ? (Number(t.tuitionAmount) || 0) / t.packageMonths.length
-                    : (Number(t.tuitionAmount) || 0);
-                incTuition += allocatedAmount;
-                incExam    += Number(t.examAmount) || 0;
-            } else if ((typeof window.normalizeFinanceTransactionType === 'function' ? window.normalizeFinanceTransactionType(t) : t.type) === 'Lệ phí thi') {
-                incExam += allocatedAmount;
-            } else {
-                incOther += allocatedAmount;
-            }
-
-            // ── Phase 4K-5N: Branch stats — components as primary source ──────────
-            // Normalize branch code (handles "Cơ sở 1", "Huỳnh Tấn Phát", etc.)
-            const _normBr = typeof window.normalizeBranchCodeForStats === 'function'
-                ? window.normalizeBranchCodeForStats(t.branch || 'CS1', bCount)
-                : (t.branch || 'CS1');
-
-            // Ensure slot exists for normalized branch
-            if (!bStats[_normBr]) {
-                bStats[_normBr] = { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
-            }
-            if (bExamStats[_normBr] === undefined) bExamStats[_normBr] = 0;
-
-            let _usedCompBranch = false;
-
-            // Try components first (covers bundles AND single-type transactions with components)
-            const _brComps = typeof window.getAccountingComponents === 'function'
-                ? window.getAccountingComponents(t)
-                : (typeof window.expandTransactionComponentsForAccounting === 'function'
-                    ? window.expandTransactionComponentsForAccounting(t)
-                    : (Array.isArray(t.components) ? t.components : []));
-
-            if (Array.isArray(_brComps) && _brComps.length > 0) {
-                _usedCompBranch = true;
-                _brComps.forEach(function(c) {
-                    const ck = c.kind || '';
-                    const ca = Number(c.amount || 0);
-                    if (ca <= 0) return;
-                    const cBr = typeof window.normalizeBranchCodeForStats === 'function'
-                        ? window.normalizeBranchCodeForStats(c.branch || t.branch || 'CS1', bCount)
-                        : (c.branch || t.branch || 'CS1');
-                    if (!bStats[cBr]) {
-                        bStats[cBr] = { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
-                    }
-                    if (bExamStats[cBr] === undefined) bExamStats[cBr] = 0;
-
-                    const amtM = typeof window.getComponentAmountForSelectedMonth === 'function'
-                        ? window.getComponentAmountForSelectedMonth(c, _selectedMonth)
-                        : ca;
-
-                    if (ck === 'tuition') {
-                        if (amtM <= 0) return;
-                        bStats[cBr].income += amtM;
-                        const fk = Math.round(
-                            Array.isArray(c.packageMonths) && c.packageMonths.length > 1
-                                ? ca / c.packageMonths.length : ca
-                        );
-                        if (fk > 0) bStats[cBr].tuitionMap[fk] = (bStats[cBr].tuitionMap[fk] || 0) + 1;
-                    } else if (ck === 'exam') {
-                        // Exam không chia theo packageMonths — tính theo txMonth/date
-                        const cm = String(c.month || c.txMonth || t.txMonth || t.date || '').slice(0, 7);
-                        if (_selectedMonth && cm && cm !== _selectedMonth) return;
-                        bStats[cBr].income += ca;
-                        const ek = Math.round(ca);
-                        if (ek > 0) bStats[cBr].examFeeMap[ek] = (bStats[cBr].examFeeMap[ek] || 0) + 1;
-                        bExamStats[cBr] = (bExamStats[cBr] || 0) + ca;
-                    } else if (ck === 'inventory' || ck === 'inventoryDebt') {
-                        bStats[cBr].income += amtM || ca;
-                    } else {
-                        if (amtM <= 0) return;
-                        bStats[cBr].income += amtM;
-                    }
-                });
-            }
-
-            // Legacy fallback — only when no components available (prevents double-count)
-            if (!_usedCompBranch) {
-                const _normTxTypeForStats = typeof window.normalizeFinanceTransactionType === 'function' ? window.normalizeFinanceTransactionType(t) : t.type;
-                const _examPart = (_normTxTypeForStats === 'Học phí + Lệ phí thi')
-                    ? (Number(t.examAmount) || 0)
-                    : 0;
-                bStats[_normBr].income += allocatedAmount + _examPart;
-
-                if (_normTxTypeForStats === 'Lệ phí thi') {
-                    const _ek = Math.round(allocatedAmount);
-                    if (_ek > 0) bStats[_normBr].examFeeMap[_ek] = (bStats[_normBr].examFeeMap[_ek] || 0) + 1;
-                    bExamStats[_normBr] = (bExamStats[_normBr] || 0) + allocatedAmount;
-                } else if (_normTxTypeForStats === 'Học phí + Lệ phí thi') {
-                    const _ek2 = Math.round(Number(t.examAmount) || 0);
-                    if (_ek2 > 0) bStats[_normBr].examFeeMap[_ek2] = (bStats[_normBr].examFeeMap[_ek2] || 0) + 1;
-                    bExamStats[_normBr] = (bExamStats[_normBr] || 0) + (Number(t.examAmount) || 0);
-                }
-                if (_normTxTypeForStats === 'Học phí' || _normTxTypeForStats === 'Học phí + Lệ phí thi') {
-                    const _tf = Math.round(Number(
-                        _normTxTypeForStats === 'Học phí + Lệ phí thi' ? t.tuitionAmount : t.amount
-                    ) || 0);
-                    if (_tf > 0) bStats[_normBr].tuitionMap[_tf] = (bStats[_normBr].tuitionMap[_tf] || 0) + 1;
+            // Receipt rows retain the charged amount. Both monthly summaries use the component allocation.
+            const branch = window.normalizeBranchCodeForStats?.(t.branch, bCount, { strict: true }) || safeBranch;
+            const totals = bStats[branch] ??= { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
+            bExamStats[branch] ??= 0;
+            for (const part of parts) {
+                const allocated = partAmount(part);
+                if (allocated <= 0) continue;
+                totals.income += allocated;
+                if (part.kind === 'tuition') {
+                    incTuition += allocated;
+                    const fee = Math.round(part.amount / (part.packageMonths?.length || 1));
+                    if (fee > 0) totals.tuitionMap[fee] = (totals.tuitionMap[fee] || 0) + 1;
+                } else if (part.kind === 'exam') {
+                    incExam += allocated;
+                    const fee = Math.round(part.amount);
+                    totals.examFeeMap[fee] = (totals.examFeeMap[fee] || 0) + 1;
+                    bExamStats[branch] += allocated;
+                } else if (part.kind === 'inventory' || part.kind === 'inventoryDebt') {
+                    incUniform += allocated;
+                } else {
+                    incOther += allocated;
                 }
             }
 
@@ -648,7 +553,11 @@ export function computeAndCacheFinance(transactions, params) {
     }
 
     // ── Store results in module-local cache ──
-    if (buildTxRows)      _cache.txRows      = txRows;
+    if (buildTxRows) {
+        const reconciliation = financialIntegrityIssueCount
+            ? `<tr><td colspan="12" role="status">Dữ liệu chưa đầy đủ. Có ${financialIntegrityIssueCount} phiếu cần đối chiếu.</td></tr>` : '';
+        _cache.txRows = reconciliation + txRows;
+    }
     if (buildExpRows)     _cache.expenseRows = expenseRows;
     if (buildExamExpRows) _cache.examExpRows = examExpRows;
 
@@ -656,6 +565,7 @@ export function computeAndCacheFinance(transactions, params) {
         incTuition, incExam, incOther, incUniform,
         exp, expExamTotal, expUniform, txCount,
         bStats, bExamStats,
+        financialIntegrityComplete: financialIntegrityIssueCount === 0,
     };
     _cache.paramsKey   = paramsKey;
     _cache.sourceKey   = sourceKey;

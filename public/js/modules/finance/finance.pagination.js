@@ -1,3 +1,5 @@
+import { getFinancialReceiptMonths } from "../../firebase/paginatedQuery.js?v=a9r18-r15-exam-cancellation-20261205";
+
 /** Presentation state of the existing finance page. No transport or writer. */
 export function attachTransactionPageProjection({ store, pgState, pageSize: PAGE_SIZE, getMonth, getSearch, getContext, renderControls }) {
     const principalKey = () => [store.clubId || '', store.auth?.currentUser?.uid || store.currentUser?.uid || '', window.userRole || store.userRole || '', Number(window.__verifiedAuthContextState?.generation || 0)].join('|');
@@ -26,9 +28,11 @@ export function attachTransactionPageProjection({ store, pgState, pageSize: PAGE
 
     function _matchesPage(tx) {
         const month = getMonth();
-        const matchesMonth = typeof window.txMatchesSelectedMonth === 'function'
-            ? window.txMatchesSelectedMonth(tx, month)
-            : !month || tx.txMonth === month || tx.paymentMonth === month || tx.packageMonths?.includes(month) || String(tx.date || '').startsWith(month);
+        const semanticMonths = month && getFinancialReceiptMonths(tx);
+        const matchesMonth = semanticMonths ? semanticMonths.includes(month)
+            : typeof window.txMatchesSelectedMonth === 'function' ? window.txMatchesSelectedMonth(tx, month)
+            : !month || tx.txMonth === month || tx.month === month || tx.paymentMonth === month
+                || tx.accountingMonths?.includes(month) || tx.packageMonths?.includes(month) || String(tx.date || '').startsWith(month);
         const search = getSearch();
         const normalize = value => typeof window.normalizeVNForSearch === 'function' ? window.normalizeVNForSearch(value) : String(value || '').toLowerCase();
         const blob = typeof window.getTransactionSearchBlob === 'function' ? window.getTransactionSearchBlob(tx) : [tx.description, tx.type, tx.branch, tx.txMonth, ...(tx.packageMonths || [])].join(' ');
@@ -41,8 +45,8 @@ export function attachTransactionPageProjection({ store, pgState, pageSize: PAGE
         if (mode === 'canonical') return ['canonical'];
         return [
             String(row.date || '').startsWith(month) ? 'byDate' : '',
-            row.txMonth === month ? 'byTxMonth' : '',
-            Array.isArray(row.packageMonths) && row.packageMonths.includes(month) ? 'byPackageMonth' : '',
+            (row.txMonth === month || row.month === month || row.paymentMonth === month) ? 'byTxMonth' : '',
+            (row.packageMonths?.includes(month) || row.accountingMonths?.includes(month)) ? 'byPackageMonth' : '',
         ].filter(Boolean);
     }
 

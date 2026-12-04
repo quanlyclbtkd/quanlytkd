@@ -38,7 +38,8 @@ check('canonical loader reuses one single-flight map', dashboard.includes('const
 check('canonical loader uses immutable flight freshness token', canonicalBlock.includes('Object.freeze({ ...requestToken })') && !canonicalBlock.includes('flight.token = requestToken'));
 check('dirty month revalidation remains inside canonical loader', canonicalBlock.includes('monthsToFetch') && canonicalBlock.includes('_isCachedDashboardMonthReusable'));
 check('hidden Dashboard remains zero-read via scheduler gate', dashboard.includes('dashboardHistorySkippedHidden') && dashboard.includes("skipped: 'dashboard-hidden'"));
-check('compact transaction fallback remains txMonth/date/packageMonths', dashboard.includes('loadTransactionsForTxMonthRange') && dashboard.includes('loadTransactionsForDateRange') && dashboard.includes("'array-contains-any'"));
+check('compact transaction fallback uses one verified period reader', dashboard.includes('await loadTransactionsForReportPeriod({')
+  && dashboard.includes('assertCurrent'));
 check('canonical payload includes monthStats/current month reuse', canonicalBlock.includes('monthStats') && canonicalBlock.includes('selectedMonth: selMonth'));
 check('zero values use coverage, not truthiness, for authority', dashboard.includes('stats.coverage.income') && dashboard.includes('stats.coverage.expense') && !dashboard.includes('if (!incTotal)'));
 check('stale guard captures club/month/auth/request generation', dashboard.includes('_captureDashboardHistoryRequestToken') && dashboard.includes('_isDashboardHistoryTokenCurrent'));
@@ -88,7 +89,7 @@ function makeEnv({month='2026-08', clubId='club-A', generation=1, deferredGroups
       if(useDeferred){
         if(getDocCount<=6) await gateA.promise; else await gateB.promise;
       }
-      return {exists:()=>true,data:()=>({...statsData})};
+      return {metadata:{fromCache:false,hasPendingWrites:false},exists:()=>true,data:()=>({...statsData})};
     },
     collection:(...parts)=>({parts}),
     query:(ref,...args)=>({ref,args}),

@@ -1,26 +1,109 @@
 import { usesQuarterReadOnlyContract } from '../exam-quarter-r4/scope.mjs';
+import { usesTypedQuarterContract, typedQuarterSnapshot, serverSnapshot } from '../exam-financial-schema-r14/protected-contract.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-const ROOT=process.env.ROOT||process.cwd();let pass=0,fail=0;
+const ROOT=process.env.ROOT||process.cwd();const currentQuarter=usesTypedQuarterContract(ROOT);let pass=0,fail=0;
 const check=(n,ok,d='')=>{console.log(`${ok?'PASS':'FAIL'} ${n}${d?` :: ${d}`:''}`);ok?pass++:fail++};
 class El{constructor(id='',v=''){this.id=id;this.value=v;this.style={display:'flex'};this.dataset={};this.options=[];this.checked=false;this.textContent='';this.innerHTML='';}addEventListener(){}focus(){}reset(){globalThis.__effects.push({kind:'reset',club:window.__store.clubId,id:this.id})}}
-function setCtx(club='A',generation=1){window.__store.clubId=club;window.__store.colRef={path:`clubs/${club}/transactions`,club};window.currentClubId=club;window.__verifiedAuthContextState={ready:true,uid:'u',generation,sessionEpoch:1,authGeneration:1}}
+function setCtx(club='A',generation=1){window.__store.clubId=club;window.__store.colRef={path:`clubs/${club}/transactions`,club};window.currentClubId=club;window.__verifiedAuthContextState={ready:true,uid:'u',clubId:club,role:'admin',generation,sessionEpoch:1,authGeneration:1}}
 function env(){globalThis.__effects=[];globalThis.__writes=[];globalThis.__reads=[];const E=new Map(),put=(id,v='')=>{const e=new El(id,v);E.set(id,e);return e};global.document={getElementById:id=>E.get(id)||null,querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>new El()};global.prompt=()=> '250000';global.confirm=()=>true;global.alert=()=>{};global.window={location:{hostname:'prod'},userRole:'admin',currentUserEmail:'admin@test',__store:{db:{},clubId:'A',colRef:{path:'clubs/A/transactions',club:'A'},profiles:{S:{profileId:'pS',branch:'CS1',belt:'White'}},transactions:[],allTransactions:[],_activeTxReadMode:'legacy',_activeTxProjectionEpoch:1},__verifiedAuthContextState:{ready:true,uid:'u',generation:1,sessionEpoch:1,authGeneration:1},BranchIdentity:{isSameBranch:(a,b)=>a===b},ProfileCanonicalStore:{resolveDisplayName:()=> 'S'},BELT_NEXT:{White:'Yellow'},getClubExamFee:()=>250000,buildCanonicalExamPaymentLedger:()=>({byName:{}}),mergeTransactionIntoRuntimeStore:tx=>globalThis.__effects.push({kind:'txmerge',club:window.__store.clubId,id:tx.id}),guardFinancialWriteIntent:()=>({ok:true}),isFinancialWriteAllowed:x=>x?.ok===true,showToast:m=>globalThis.__effects.push({kind:'toast',club:window.__store.clubId,msg:String(m)}),toggleTxFormType:()=>globalThis.__effects.push({kind:'toggle',club:window.__store.clubId}),renderExamList:()=>globalThis.__effects.push({kind:'renderExam',club:window.__store.clubId}),canonicalizeTransactionForWrite:d=>({...d}),canonicalizeTransactionPatch:d=>({...d}),getCanonicalStudentName:n=>n};setCtx();return{E,put}}
-function sdk({switchAfterAdd='',switchAfterUpdate='',switchOnRead=false,readReject=false,addReject=false,updateReject=false}={}){let rc=0;window._fb_init={collection:(db,...p)=>({kind:'col',path:p.join('/'),club:p[1]}),where:(...a)=>({kind:'where',a}),limit:n=>({kind:'limit',n}),query:(col,...rest)=>({kind:'query',col,rest}),startAfter:x=>({kind:'after',x}),getDocs:async q=>{const club=q?.col?.club||'A';globalThis.__reads.push(club);rc++;if(readReject)throw Object.assign(new Error('network'),{code:'unavailable'});if(switchOnRead&&rc===1){await Promise.resolve();setCtx('B',2)}return{docs:[],metadata:{fromCache:false,hasPendingWrites:false}}},addDoc:async(col,payload)=>{globalThis.__writes.push({op:'add',club:col?.club||String(col?.path||'').split('/')[1],payload});if(addReject)throw new Error('add failed');if(switchAfterAdd){await Promise.resolve();switchAfterAdd==='auth'?setCtx('A',2):setCtx('B',2)}return{id:'tx1'}},doc:(db,...p)=>({kind:'doc',path:p.join('/'),club:p[1],id:p.at(-1)}),updateDoc:async(ref,patch)=>{globalThis.__writes.push({op:'update',club:ref.club,path:ref.path,patch});if(updateReject)throw new Error('update failed');if(switchAfterUpdate){await Promise.resolve();switchAfterUpdate==='auth'?setCtx('A',2):setCtx('B',2)}},deleteDoc:async()=>{}}}
-async function init(tag){const m=await import(pathToFileURL(path.join(ROOT,'js/modules/finance.js')).href+`?r1_2b1-${tag}-${Date.now()}-${Math.random()}`);m.initFinance();return m}
-function setupExam(put){put('filterMonth','2026-11');put('exam_fee_all_actual','250000')}
+function sdk({switchAfterAdd='',switchAfterUpdate='',switchOnRead=false,readReject=false,addReject=false,updateReject=false,paidExam=false}={}){
+    let rc=0;
+    window._fb_init={
+        collection:(db,...p)=>({kind:'col',path:p.join('/'),club:p[1]}),
+        where:(...a)=>({kind:'where',a}),
+        limit:n=>({kind:'limit',n}),
+        query:(col,...rest)=>({kind:'query',col,rest}),
+        startAfter:x=>({kind:'after',x}),
+        async getDocs(q){
+            const club=q?.col?.club||'A';
+            globalThis.__reads.push(club);
+            rc++;
+            if(readReject) throw Object.assign(new Error('network'),{code:'unavailable'});
+            if(switchOnRead&&rc===1){await Promise.resolve();setCtx('B',2);}
+            return {docs:[],metadata:{fromCache:false,hasPendingWrites:false}};
+        },
+        async getDocsFromServer(){
+            return {docs:[],size:0,metadata:{fromCache:false,hasPendingWrites:false}};
+        },
+        async getDocFromServer(ref){
+            if(ref.path.endsWith('/examObligations/2026-Q4')) return typedQuarterSnapshot('2026-Q4');
+            if(ref.path.endsWith('/participants/S')) {
+                globalThis.__reads.push(ref.club);
+                if(switchOnRead){await Promise.resolve();setCtx('B',2);}
+                if(readReject) throw Object.assign(new Error('network'),{code:'unavailable'});
+                return serverSnapshot(paidExam?{receiptId:'old',origin:'payment',authorityRevision:'fixture-r14',amount:250000}:undefined);
+            }
+            return serverSnapshot({});
+        },
+        async addDoc(col,payload){
+            globalThis.__writes.push({op:'add',club:col?.club||String(col?.path||'').split('/')[1],payload});
+            if(addReject) throw new Error('add failed');
+            if(switchAfterAdd){await Promise.resolve();switchAfterAdd==='auth'?setCtx('A',2):setCtx('B',2);}
+            return {id:'tx1'};
+        },
+        doc(db,...p){
+            const full = p.length ? p.join('/') : db.path+'/tx1';
+            return {kind:'doc',path:full,club:full.split('/')[1],id:full.split('/').at(-1)};
+        },
+        writeBatch(){
+            const operations=[];
+            return {
+                set(ref,payload){operations.push({path:ref.path,payload});},
+                async commit(){
+                    const {path}=operations[0];
+                    assertPrimaryExamPlan(operations);
+                    globalThis.__writes.push({op:'atomic',club:path.split('/')[1],operations});
+                    if(addReject) throw Error('add failed');
+                    if(switchAfterAdd){await Promise.resolve();switchAfterAdd==='auth'?setCtx('A',2):setCtx('B',2);}
+                },
+            };
+        },
+        async updateDoc(ref,patch){
+            globalThis.__writes.push({op:'update',club:ref.club,path:ref.path,patch});
+            if(updateReject) throw new Error('update failed');
+            if(switchAfterUpdate){await Promise.resolve();switchAfterUpdate==='auth'?setCtx('A',2):setCtx('B',2);}
+        },
+        async deleteDoc(){},
+    };
+}
+function assertPrimaryExamPlan(operations) {
+    if (operations.length!==2 || !operations[0].path.startsWith('clubs/A/transactions/')
+        || operations[1].path!=='clubs/A/examObligations/2026-Q4/participants/S'
+        || operations[1].payload?.receiptId!==operations[0].path.split('/').at(-1)
+        || operations[1].payload?.authorityRevision!=='fixture-r14') throw Error('Unexpected Exam plan');
+}
+async function init(tag) {
+    const file=path.join(ROOT,'js/modules/finance.js');
+    const m=await import(pathToFileURL(file).href+'?r1_2b1-'+tag+'-'+Date.now()+'-'+Math.random());
+    m.initFinance();
+    if (currentQuarter && tag.startsWith('q-')) {
+        const spec=fs.readFileSync(file,'utf8').match(/["'](\.\.\/services\/finance\.service\.js\?v=[^"']+)["']/u)[1];
+        const {FinanceService}=await import(new URL(spec,pathToFileURL(file)));
+        const view=await FinanceService.loadExamQuarterEvidence({refresh:true});
+        check('DEMO_CERTIFIED_QUARTER_'+tag,view?.canCollect===true && view.period==='2026-Q4');
+    }
+    return m;
+}
+function setupExam(put){
+    put('filterMonth','2026-11');
+    put('exam_fee_all_actual','250000');
+    window.__store.currentUser={uid:'u'};
+    window.__store.profiles.S.status='active';
+}
 function setupOther(put){const f=put('transactionForm'),t=put('type','Thu khác');t.options=[{value:'Học phí'},{value:'Học phí + Lệ phí thi'},{value:'Thu khác'}];put('description','Thu khác A');put('amountActual','100000');put('date','2026-11-03');const b=put('branch','CS1');b.options=[{value:'CS1'}];const p=put('tx_package','1');p.options=[{value:'1'}];put('tx_exam_amountActual','0');put('tx_exam_title','');put('tx_discount','');put('tx_discount_pct','10');put('tx_discount_saved','');return f}
 function setupExpense(put,exam){const f=put(exam?'examExpenseForm':'expenseForm');put('filterMonth','2026-11');if(exam){put('ee_desc','Exam cost');put('ee_amountActual','100000')}else{put('exp_date','2026-11-03');put('exp_branch','CS1');put('exp_desc','Cost A');put('exp_amountActual','100000')}return f}
 async function qEvidenceStale(){const{put}=env();setupExam(put);sdk({switchOnRead:true});await init('q-stale');const ok=await window.quickCollectExam('S','CS1');return{ok,writes:[...__writes],effects:[...__effects],reads:[...__reads]}}
 async function qAck(sw='B'){const{put}=env();setupExam(put);window.__store.transactionCoverage={clubId:'A',month:'2026-11',ready:true,complete:true,pageServerComplete:true,pageEvidence:{epoch:1},readMode:'legacy'};sdk({switchAfterAdd:sw==='none'?'':sw});await init('q-ack-'+sw);const ok=await window.quickCollectExam('S','CS1');return{ok,writes:[...__writes],effects:[...__effects]}}
-async function qPaid(){const{put}=env();setupExam(put);window.buildCanonicalExamPaymentLedger=()=>({byName:{S:{id:'old'}}});sdk();await init('q-paid');const ok=await window.quickCollectExam('S','CS1');return{ok,writes:[...__writes],effects:[...__effects]}}
+async function qPaid(){const{put}=env();setupExam(put);window.buildCanonicalExamPaymentLedger=()=>({byName:{S:{id:'old'}}});sdk({paidExam:true});await init('q-paid');const ok=await window.quickCollectExam('S','CS1');return{ok,writes:[...__writes],effects:[...__effects]}}
 async function qUnknown(){const{put}=env();setupExam(put);sdk({readReject:true});await init('q-unknown');const ok=await window.quickCollectExam('S','CS1');return{ok,writes:[...__writes],effects:[...__effects]}}
 async function qError(){const{put}=env();setupExam(put);window.__store.transactionCoverage={clubId:'A',month:'2026-11',ready:true,complete:true,pageServerComplete:true,pageEvidence:{epoch:1},readMode:'legacy'};sdk({addReject:true});await init('q-error');const ok=await window.quickCollectExam('S','CS1');return{ok,writes:[...__writes],effects:[...__effects]}}
 async function other(sw='B',reject=false){const{put}=env(),f=setupOther(put);sdk({switchAfterAdd:sw==='none'?'':sw,addReject:reject});await init('other-'+sw+'-'+reject);const ok=await f.onsubmit({preventDefault(){},target:f});return{ok,writes:[...__writes],effects:[...__effects]}}
 async function expCreate(exam=false,sw='B',reject=false){const{put}=env(),f=setupExpense(put,exam);sdk({switchAfterAdd:sw==='none'?'':sw,addReject:reject});await init(`exp-${exam}-${sw}-${reject}`);const ok=await f.onsubmit({preventDefault(){},target:f});return{ok,writes:[...__writes],effects:[...__effects]}}
 async function expEdit(sw='B',reject=false){const{put}=env();put('eexp_txId','e1');put('eexp_branch','CS1');put('eexp_desc','Edit A');put('eexp_amountActual','120000');put('eexp_date','2026-11-03');put('editExpModal').style.display='flex';window.__editingExpenseOriginal={id:'e1',branch:'CS1',description:'Old',amount:100000,date:'2026-11-02',type:'Chi phí'};sdk({switchAfterUpdate:sw==='none'?'':sw,updateReject:reject});await init(`edit-${sw}-${reject}`);const ok=await window.saveEditExpense();return{ok,writes:[...__writes],effects:[...__effects],editing:window.__editingExpenseOriginal,modal:document.getElementById('editExpModal').style.display}}
 let r=await qEvidenceStale();check('QUICKEXAM_EVIDENCE_STALE_ZERO_WRITE',r.ok===false&&r.writes.length===0,JSON.stringify(r));
-const r4 = usesQuarterReadOnlyContract(ROOT);
+const r4 = usesQuarterReadOnlyContract(ROOT) && !currentQuarter;
 let quickExamPrimaryOriginalClub=false;
 if (r4) {
     for (const [name,test] of [['A-to-B',()=>qAck('B')],['A-to-A',()=>qAck('none')],

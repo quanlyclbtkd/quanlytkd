@@ -97,10 +97,11 @@
  */
 
 // ── Phase 1–3.2: Core imports (eager — cần ngay khi app start) ──
+import { hasExamAndOrdinaryCharges } from "./core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { SuperAdminQuotaGuard }               from './core/superAdminQuotaGuard.js';
 import { initProductionAuthorityPolicy }       from './core/productionAuthorityPolicy.js?v=production-authority-closure-20260814-v5u6e';
-import { initClubStatsAutoCache }              from "./core/clubStatsAutoCache.js?v=qr-v11r6-a9r18-usability-perf-r2r4-finance5-20261029";
-import { initSuperAdminServerRefresh }         from './core/superAdminServerRefresh.js?v=a9r18-reachable-dom-trust-r1-4b-20261105';
+import { initClubStatsAutoCache }              from "./core/clubStatsAutoCache.js?v=a9r18-r15-exam-cancellation-20261205";
+import { initSuperAdminServerRefresh }         from "./core/superAdminServerRefresh.js?v=a9r18-exam-financial-readers-r14-r6-20261204";
 import { initProductionStabilityGate }         from './core/productionStabilityGate.js?v=production-authority-closure-20260814-v5u6e';
 import { initStudentSearchIndex }             from './core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
 import { initListenerOwnershipBoundary }      from './core/listenerOwnershipBoundary.js';
@@ -112,22 +113,22 @@ import { LegacyRenderEntrypoints }            from './core/legacyRenderEntrypoin
 import { InlineHandlerAudit }                from './core/inlineHandlerAudit.js';
 import { EventActionBridge, initEventActionBridge } from './ui/eventActionBridge.js';
 import { initLegacyUiShell }                  from './ui/legacyUiShell.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23';
-import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-exam-usability-r13-20261202";
+import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r15-exam-cancellation-20261205";
 import { store, resetStore, installSemanticSourceEpochBridge } from './store.js';
 import { initFirebase }                        from "./firebase/config.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
 import { showToast, registerToastGlobal }      from './ui/toast.js';
 import { registerModalGlobals }                from './ui/modal.js';
-import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-exam-usability-r13-20261202";
-import { initRender }                          from "./ui/render.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r15-exam-cancellation-20261205";
+import { initRender }                          from "./ui/render.js?v=a9r18-r15-exam-cancellation-20261205";
 // V5U6D compatibility marker: ./ui/render.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 // Phase 3.4: Render Isolation Architecture — island initialisers + legacy shims
-import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205";
 import { initStudentIslands, registerStudentsLegacyGlobals }     from "./ui/render/renderStudents.js?v=a9r18-debt-render-cache-key-r1";
-import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
+import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=a9r18-system-audit-fixes-20261204";
 import { initAttendanceIslands }                                  from './ui/render/renderAttendance.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d';
 import { initDashboardIslands }                                   from './ui/render/renderDashboard.js?v=a9r18-bstats-r1-1-20261031';
 // Phase 3.5B: Render Invalidation & Lifecycle Stabilization
-import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-debt-render-cache-key-r1";
+import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-r15-exam-cancellation-20261205";
 import { registerLoadingGlobals, showLoading, hideLoading, forceHideLoading } from './ui/loading.js';
 import {
     getLocalToday, formatDate, formatMonth,
@@ -222,7 +223,7 @@ try {
 }
 
 // ── Phase 4K-4G: Monthly revenue allocation + active student sort ─────────────
-import { initMonthlyHelpers } from './utils/monthlyHelpers.js';
+import { initMonthlyHelpers } from "./utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
 import { TAB_LISTS, DEFAULT_CLUB_CONFIG }      from './utils/constants.js';
 import {
     getActiveKeys,
@@ -249,7 +250,7 @@ import { SecurityPosture }   from './core/securityPosture.js';
 import { ActionGuard }        from './core/actionGuard.js';
 import { initCanonicalDomainCommandBoundary } from './core/canonicalDomainCommandBoundary.js?v=tuition-command-cutover-20260730-v5u2';
 import { initStudentStatusCommandBoundary } from "./core/studentStatusCommandBoundary.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
-import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-exam-usability-r13-20261202";
+import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r15-exam-cancellation-20261205";
 // Phase 4K-6E: Transaction Delete Integrity
 import { TransactionDeleteIntegrity } from './core/transactionDeleteIntegrity.js';
 // Phase 4K-6F: Legacy App Kernel Audit + Diagnostics Extraction
@@ -293,7 +294,7 @@ import {
     getQuitStatusValues,
     getProfilesListenerMetrics,
     ensureAllProfilesForExport,
-} from "./listeners/profiles.listeners.js?v=a9r18-exam-usability-r13-20261202";
+} from "./listeners/profiles.listeners.js?v=a9r18-r15-exam-cancellation-20261205";
 // Compatibility marker: ./listeners/profiles.listeners.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 
 // H8R2.1 cache compatibility: ./listeners/profiles.listeners.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./modules/attendance.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./core/studentStatusCommandBoundary.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1 ; ./modules/inventory.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
@@ -348,10 +349,10 @@ import {
     createPaginationCursorState as createQueryCursorState,
     warnUnsafeLimit,
     printQueryScaleMetrics,
-} from './firebase/paginatedQuery.js';
+} from "./firebase/paginatedQuery.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ── Phase 2d–3.2A: Business modules (eager — cần khi login) ────
-import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-exam-usability-r13-20261202";
+import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r15-exam-cancellation-20261205";
 // V5U6G compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // Compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // PHẦN 1 FIX + Phase 4K-2: Unified Search Controller — real cache + SearchBlob + stale guard
@@ -363,13 +364,13 @@ import {
     debugSearchPerformance,
 } from './modules/searchRuntime.js?v=student-given-name-priority-20260811-v5u3';
 // Compatibility marker: ./modules/finance.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
-import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-exam-usability-r13-20261202";
-import { initInventory }                              from "./modules/inventory.js?v=a9r18-inventory-stock-authority-r1-20261108";
+import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r15-exam-cancellation-20261205";
+import { initInventory }                              from "./modules/inventory.js?v=a9r18-r15-exam-cancellation-20261205";
 // Compatibility marker: from './modules/attendance.js'
 import { initAttendance }                             from "./modules/attendance.js?v=att-history-r1-1-20261031";
 // Compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // V5U6G1 compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
-import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-exam-quarter-r4-2e873760f812";
+import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-r15-exam-cancellation-20261205";
 // V5U6C1 compatibility markers retained for lineage-only regression gates:
 // ./ui/render.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
 // ./listeners/profiles.listeners.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
@@ -377,7 +378,7 @@ import { initDashboard }                              from "./modules/dashboard.
 // ── Phase 4K-6U: Heavy Reports module is lazy-loaded by reportExportFacade.js ──
 // ── Phase 4.0B-1: SuperAdmin — eager import trên HTTP/HTTPS ─────
 // Không lazy nữa: phải init trước khi loadSuperAdminData() được gọi.
-import { initSuperAdmin }                             from './modules/superadmin.js?v=a9r18-exam-usability-r13-20261202';
+import { initSuperAdmin }                             from "./modules/superadmin.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ── Phase 3.1: Event layer ──────────────────────────────────────
 import { initStudentsEvents }                         from './events/students.events.js';
@@ -589,7 +590,7 @@ const LAZY_TAB_MODULES = {
     // Giữ entry để ensureTabModule('superadmin') vẫn gọi được initSuperAdmin idempotent.
     superadmin: {
         key:    'module-superadmin',
-        import: () => import('./modules/superadmin.js?v=a9r18-exam-usability-r13-20261202'),
+        import: () => import("./modules/superadmin.js?v=a9r18-r15-exam-cancellation-20261205"),
         init:   'initSuperAdmin',
     },
 };
@@ -1850,7 +1851,7 @@ function _waitForExistingLegacyApp(ms) {
                 // Dynamic import trả lại cached module — không import mạng lần nữa.
                 window.__superAdminModuleLoading = true;
                 try {
-                    const mod = await import('./modules/superadmin.js?v=a9r18-exam-usability-r13-20261202');
+                    const mod = await import("./modules/superadmin.js?v=a9r18-r15-exam-cancellation-20261205");
                     if (typeof mod.initSuperAdmin === 'function') {
                         mod.initSuperAdmin();
                     }
@@ -2519,7 +2520,7 @@ function _loadLegacyApp() {
     if (window.__appLoaded) return Promise.resolve();
     return new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = "app.js?v=a9r18-exam-usability-r13-20261202";
+        script.src = "app.js?v=a9r18-r15-exam-cancellation-20261205";
         script.onload  = () => resolve();
         script.onerror = (err) => reject(new Error('[main.js] Không load được app.js: ' + err));
         document.head.appendChild(script);
@@ -4822,7 +4823,7 @@ window.txMatchesSelectedMonth = function(tx, month) {
     if (!m || !tx) return true;
 
     if (Array.isArray(tx.accountingMonths) && tx.accountingMonths.includes(m)) return true;
-    if (tx.txMonth === m) return true;
+    if (tx.txMonth === m || tx.month === m) return true;
     if (tx.paymentMonth === m) return true;
 
     if (Array.isArray(tx.packageMonths) && tx.packageMonths.includes(m)) return true;
@@ -5178,6 +5179,8 @@ window.getInventoryCategoryNames = function() {
 window.classifyInventoryFinanceTx = function(tx) {
     const type   = String(tx && tx.type || '').trim();
     const amount = Number(tx && tx.amount || 0);
+    // A linked inventory item must not swallow the other charges of a typed receipt.
+    if (hasExamAndOrdinaryCharges(tx)) return { isInventory: false, direction: '', category: '', amount: 0 };
 
     const cats = typeof window.getInventoryCategoryNames === 'function'
         ? window.getInventoryCategoryNames()
