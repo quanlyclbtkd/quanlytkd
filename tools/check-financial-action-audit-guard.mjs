@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
-import { usesTypedQuarterContract, verifyExamCancellationHeld } from './exam-financial-schema-r14/protected-contract.mjs';
 
 function read(path) {
   return fs.readFileSync(path, 'utf8');
@@ -47,36 +46,22 @@ must(tuitionBoundary.includes("_audit('transaction.delete', 'before'") && tuitio
 must((inventory.includes("guardFinancialWriteIntent('inventory.markPaid'") || inventory.includes("_financialIntent('inventory.markPaid'")) && inventory.includes('InventoryService.markPaid(invId)'), 'markInvPaid tại owner Kho có Write Intent Guard');
 must((inventory.includes("recordFinancialActionAudit?.('inventory.markPaid', stage") || inventory.includes("_financialAudit('inventory.markPaid', stage")) && ["audit('before'", "audit('after'", "audit('error'"].every(x => inventory.includes(x)), 'markInvPaid tại owner Kho có audit before/after/error');
 const r4 = usesQuarterReadOnlyContract();
-const currentQuarter = usesTypedQuarterContract();
-const cancellationAdapter = app.match(/window\.cancelExamPayment = async function\(([^)]*)\)/)?.[1];
+const auditOwner = r4 ? restoreR3Runtime(process.cwd()).restored['app.js'] : app;
 if (r4) {
   const owner = app.slice(app.indexOf('window.cancelExamPayment = async'), app.indexOf('// ─── Phase 4K-4H: Debug helpers'));
   must(/exam(?:WriteHold|Cancellation)Message/.test(owner) && owner.includes('return false') &&
     !/(guardFinancialWriteIntent|recordFinancialActionAudit|\.cancelExamPayment\(|deleteDoc\()/.test(owner),
     'R4 Exam cancel holds before audit and writes');
 }
-if (currentQuarter) {
-  await verifyExamCancellationHeld();
-  pass('Giữ Hủy trước audit và mọi thao tác Firestore khi phiên chưa đủ điều kiện');
-} else {
-  const auditOwner = r4 ? restoreR3Runtime(process.cwd()).restored['app.js'] : app;
-  must(auditOwner.includes("guardFinancialWriteIntent('exam.cancelPayment'"), 'cancelExamPayment có Write Intent Guard');
-  must(auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'before'") && auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'after'") && auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'error'"), 'cancelExamPayment có audit before/after/error');
-}
+must(auditOwner.includes("guardFinancialWriteIntent('exam.cancelPayment'"), 'cancelExamPayment có Write Intent Guard');
+must(auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'before'") && auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'after'") && auditOwner.includes("recordFinancialActionAudit('exam.cancelPayment', 'error'"), 'cancelExamPayment có audit before/after/error');
 
 must(app.includes('window.processMultiItem = async (action) =>'), 'processMultiItem vẫn tồn tại');
 must(app.includes("paidUntil: _resultPaidUntil") && app.includes("paidMonths: arrayUnion(...packageMonths)") && /_batch\.update\(doc\(db, 'clubs', (?:currentClubId|_miClubId), 'profiles', name\)/.test(app), 'processMultiItem giữ paidUntil monotonic/paidMonths trong cùng atomic batch và fail-closed nếu profile biến mất');
 must(/window\.quickPay\s*=\s*async\s*\(name, monthsStr, branch, defaultFee, skipPrompt(?:, intentSnapshot = null)?\)/.test(finance), 'quickPay UI adapter vẫn tồn tại');
 must(finance.includes('window.deleteTx = async (id, relatedInvId)'), 'deleteTx UI adapter vẫn tồn tại');
 must(app.includes('window.markInvPaid = async (invId)'), 'markInvPaid vẫn tồn tại');
-if (currentQuarter && cancellationAdapter === 'txId, profileId, button') {
-  const exam = read('js/listeners/exam.listeners.js');
-  must(app.includes('window.ExamCancellationView.confirm(txId, profileId, button)') &&
-    exam.includes('FinanceService.cancelExamPayment({ receiptId: txId, profileId, period: view.period, reason })'),
-    'cancelExamPayment chuyển đúng ID phiếu, ID hồ sơ và quý cho FinanceService');
-} else {
-  must(cancellationAdapter === 'txId, studentName', 'cancelExamPayment vẫn tồn tại');
-}
+must(app.includes('window.cancelExamPayment = async function(txId, studentName)'), 'cancelExamPayment vẫn tồn tại');
 
 must(pkg.scripts['check:financial-action-audit-guard'] === 'node tools/check-financial-action-audit-guard.mjs', 'package.json có check:financial-action-audit-guard');
 must(pkg.scripts['check:all'] && pkg.scripts['check:all'].includes('check:financial-action-audit-guard'), 'check:all include financial-action-audit-guard');

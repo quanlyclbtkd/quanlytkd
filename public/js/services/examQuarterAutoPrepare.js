@@ -1,9 +1,9 @@
-import { AUTOMATIC_EXAM_SCHEMA, automaticExamCoverage } from '../core/examCollectionAuthority.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { isExamPeriod, resolveExamPeriod } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+import { AUTOMATIC_EXAM_SCHEMA, automaticExamCoverage } from '../core/examCollectionAuthority.js?v=a9r18-exam-usability-r13-20261202';
+import { isExamPeriod, resolveExamPeriod } from '../core/examPeriod.js?v=a9r18-exam-usability-r13-20261202';
 import { buildInventoryBody, encodeFirestore, transactionInventoryFields }
-    from '../core/examHistoryInventory.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+    from '../core/examHistoryInventory.js?v=a9r18-exam-usability-r13-20261202';
 import { captureLegacyProfile, hasLegacyExamEvidence, scopedLegacyReview }
-    from '../core/examLegacyScope.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+    from '../core/examLegacyScope.js?v=a9r18-exam-usability-r13-20261202';
 
 const pageSize = 300;
 const batchSize = 4;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
+import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
 
 const read = p => fs.readFileSync(p, 'utf8');
 let failures = 0;
@@ -19,7 +19,7 @@ const v5u5Patch = '4K-6V5U5-canonical-security-truth-20260811';
 const v5u6cPatch = '4K-6V5U6C1-dashboard-mutation-aware-cache-freshness-20260812';
 const searchBuild = 'student-given-name-priority-20260811-v5u3';
 const h8r2Build = 'qr-v11r5-ack-20261021';
-const identity=checkerRuntimeProfile(process.cwd()).identity;
+const identity=verifyRuntimeProfile(process.cwd()).identity;
 // Read the ACTIVE dependency tokens from the authenticated runtime sources.
 // Newer multi-lineage candidates intentionally do not require canonicalModuleURLs
 // in the manifest; source identity already authenticates main/boundary bytes.

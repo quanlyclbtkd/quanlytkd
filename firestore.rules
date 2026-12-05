@@ -264,21 +264,20 @@ service cloud.firestore {
     match /clubs/{clubId} {
       allow get: if isSuperAdmin() || isClubMember(clubId);
       allow list: if isSuperAdmin();
-      allow create: if isSuperAdmin() && clubCreateHasNoAdminPasswordSecret()
-        && !request.resource.data.keys().hasAny(['examHistoryFenceR14']);
+      allow create: if isSuperAdmin() && clubCreateHasNoAdminPasswordSecret();
       // V5U5 compatibility assertion: allow update: if (isSuperAdmin() || isClubAdmin(clubId)) && clubAdminPasswordTransitionSafe()
-      allow update: if (isSuperAdmin() && clubAdminPasswordTransitionSafe() && examFenceTransition())
+      allow update: if (isSuperAdmin() && clubAdminPasswordTransitionSafe())
         || (isClubAdmin(clubId)
             && clubAdminPasswordTransitionSafe()
             && clubAdminRootUpdateFieldsOnly());
-      allow delete: if isSuperAdmin() && !examFencePending(resource.data.get('examHistoryFenceR14', {}));
+      allow delete: if isSuperAdmin();
 
       // Hồ sơ võ sinh thực tế của ứng dụng.
       match /profiles/{profileId} {
         allow get, list: if isSuperAdmin()
           || isAdminOrViewer(clubId)
           || (isCoach(clubId) && resourceBranchMatchesCoach());
-        allow create, update, delete: if examNormalWritesOpen() && (isClubAdmin(clubId) || isSuperAdmin());
+        allow create, update, delete: if isSuperAdmin() || isClubAdmin(clubId);
       }
 
       // Collection legacy; giữ cùng chính sách với profiles.
@@ -427,20 +426,55 @@ service cloud.firestore {
         allow delete: if isSuperAdmin() || isClubAdmin(clubId);
       }
 
+      // Retain compatibility with quarters already opened on R9/R10.
       function validExamPeriod(period) {
         return period is string && period.matches('^[0-9]{4}-Q[1-4]$') && !period.matches('^0000-.*$');
       }
-      function validExamKey(key) {
-        return key is string && key != '.' && key != '..' && key.matches('^[^/]+$');
+      function activeExamQuarter(period, revision) {
+        let club = get(/databases/$(database)/documents/clubs/$(clubId)).data;
+        let authority = club.get('examQuarterSealV1', {});
+        let coverage = authority.get('periods', {}).get(period, {});
+        return club.get('examEnabled', true) != false && validExamPeriod(period) && authority.get('phase', '') == 'active'
+          && authority.get('schema', '') == 'guarded-receipt-v1'
+          && revision is string && revision != '' && authority.get('revision', '') == revision
+          && coverage.get('unresolved', -1) == 0
+          && coverage.get('historyDigest', '').matches('^[a-f0-9]{64}$');
       }
-      function validExamAmount(amount) {
-        return amount is int && amount > 0 && amount <= 9007199254740991;
-      }
-      function quarterPath(period) {
+      function automaticQuarter(period) {
         return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period);
       }
-      function clubPathR14() {
-        return /databases/$(database)/documents/clubs/$(clubId);
+      function examFeatureEnabled() {
+        return get(/databases/$(database)/documents/clubs/$(clubId)).data.get('examEnabled', true) != false;
+      }
+      function acceptsLegacyReview(coverage, profile, confirmation) {
+        let review = coverage.get('legacyReview', {});
+        let linkedReview = profile in coverage.blockedProfiles || review.get('byProfile', {}).get(profile, []).size() > 0;
+        return (!linkedReview && confirmation == null)
+          || ((linkedReview || review.get('unassignedCount', 0) > 0)
+            && confirmation is map && confirmation.keys().hasOnly(['uid', 'digest'])
+            && confirmation.get('uid', '') == request.auth.uid
+            && confirmation.get('digest', '') == coverage.historyDigest);
+      }
+      function validLegacyReview(record) {
+        let review = record.get('legacyReview', {});
+        return review is map && review.keys().hasOnly(['unassigned', 'unassignedCount', 'byProfile', 'orphanCount'])
+          && review.get('unassigned', []) is list && review.get('unassigned', []).size() <= 6
+          && review.get('unassignedCount', 0) is int
+          && review.get('unassignedCount', 0) >= review.get('unassigned', []).size()
+          && review.get('orphanCount', 0) is int && review.get('orphanCount', 0) >= 0
+          && review.get('byProfile', {}) is map;
+      }
+      function canCollectExam(data) {
+        let period = data.get('examPeriod', '');
+        let revision = data.get('examWriteRevision', '');
+        let confirmation = data.get('examHistoryReview', null);
+        return (confirmation == null && activeExamQuarter(period, revision))
+          || (revision == 'automatic-quarter-v1' && examFeatureEnabled() && exists(automaticQuarter(period))
+            && get(automaticQuarter(period)).data.schema == revision
+            && acceptsLegacyReview(get(automaticQuarter(period)).data, data.profileId, confirmation));
+      }
+      function validExamKey(key) {
+        return key is string && key != '.' && key != '..' && key.matches('^[^/]+$');
       }
       function examClaim(period, profile) {
         return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/participants/$(profile);
@@ -448,394 +482,133 @@ service cloud.firestore {
       function examReceipt(id) {
         return /databases/$(database)/documents/clubs/$(clubId)/transactions/$(id);
       }
-      function examFencePending(fence) {
-        return fence.get('state', '') == 'NORMALIZING';
-      }
-      function examFenceLive(fence) {
-        return examFencePending(fence) && request.time < fence.expiresAt;
-      }
-      function examFenceR14() {
-        return get(clubPathR14()).data.get('examHistoryFenceR14', {});
-      }
-      function examNormalWritesOpen() {
-        return !examFencePending(examFenceR14());
-      }
-      function examOperatorOwns(fence) {
-        return examFenceLive(fence) && signedIn() && fence.ownerUid == request.auth.uid && isSuperAdmin();
-      }
-      function boundExamCoverage(record, fence) {
-        return record.get('schema', '') == 'trusted-exam-quarter-v2' && record.get('financialSchema', '') == 'typed-payment-parts-v2'
-          && record.get('revision', '') == fence.revision && record.get('period', '') == fence.period
-          && record.get('operatorUid', '') == fence.ownerUid;
-      }
-      function examFenceTransition() {
-        let old = resource.data.get('examHistoryFenceR14', {});
-        let next = request.resource.data.get('examHistoryFenceR14', {});
-        return old == next || (next is map && next.keys().hasOnly(['state', 'period', 'revision', 'ownerUid', 'expiresAt'])
-          && validExamPeriod(next.period) && validExamKey(next.revision) && next.expiresAt is timestamp
-          && ((next.state == 'NORMALIZING' && startExamFence(old, next))
-            || (next.state == 'RELEASED' && releaseExamFence(old, next))));
-      }
-      function startExamFence(old, next) {
-        let record = getAfter(quarterPath(next.period)).data;
-        return next.ownerUid == request.auth.uid && !examFenceLive(old)
-          && (!examFencePending(old) || old.period == next.period) && next.revision != old.get('revision', '')
-          && next.expiresAt > request.time && next.expiresAt < request.time + duration.value(25, 'm')
-          && boundExamCoverage(record, next) && record.phase == 'PREPARING';
-      }
-      function canPauseExamFence(fence) {
-        return examFencePending(fence) && (!examFenceLive(fence) || fence.ownerUid == request.auth.uid);
-      }
-      function releaseExamFence(old, next) {
-        let record = getAfter(quarterPath(next.period)).data;
-        return next.state == 'RELEASED' && next.diff(old).affectedKeys().hasOnly(['state'])
-          && boundExamCoverage(record, old)
-          && ((record.phase == 'PAUSED' && canPauseExamFence(old))
-            || (examOperatorOwns(old) && record.phase in ['ACTIVE', 'REVIEW_REQUIRED']));
-      }
-      function writeExamCoverage(period, after) {
-        let nextFence = getAfter(clubPathR14()).data.get('examHistoryFenceR14', {});
-        return isSuperAdmin() && validExamPeriod(period) && nextFence.get('period', '') == period
-          && boundExamCoverage(after, nextFence)
-          && ((after.phase == 'PREPARING' && prepareExamCoverage(after, nextFence))
-            || (after.phase in ['PAUSED', 'ACTIVE', 'REVIEW_REQUIRED'] && finishExamCoverage(after, nextFence)));
-      }
-      function prepareExamCoverage(after, nextFence) {
-        return examOperatorOwns(nextFence) && nextFence.revision != examFenceR14().get('revision', '')
-          && after.inventoryVersion == 1
-          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'inventoryVersion']);
-      }
-      function finishExamCoverage(after, nextFence) {
-        let fence = examFenceR14();
-        return nextFence.state == 'RELEASED' && resource.data.get('phase', '') == 'PREPARING'
-          && resource.data.revision == fence.get('revision', '') && boundExamCoverage(after, fence)
-          && ((after.phase == 'PAUSED' && pauseExamCoverage(after, fence))
-            || (after.phase in ['ACTIVE', 'REVIEW_REQUIRED'] && certifyExamCoverage(after, fence)));
-      }
-      function pauseExamCoverage(after, fence) {
-        return canPauseExamFence(fence) && after.pausedBy == request.auth.uid
-          && after.pauseReason in ['OPERATOR_PAUSED', 'INVENTORY_LIMIT']
-          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'pausedBy', 'pauseReason']);
-      }
-      function inventoryHead(period, revision, corpus) {
-        return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/inventoryRuns/$(revision)/sources/$(corpus)/progress/head;
-      }
-      function inventorySegment(period, revision, corpus, index) {
-        return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/inventoryRuns/$(revision)/sources/$(corpus)/segments/$(index);
-      }
-      function inventoryComplete(fence, corpus) {
-        return get(inventoryHead(fence.period, fence.revision, corpus)).data.terminal == true;
-      }
-      function certifyExamCoverage(after, fence) {
-        return examOperatorOwns(fence) && resource.data.inventoryVersion == 1 && after.inventoryVersion == 1
-          && inventoryComplete(fence, 'profiles') && inventoryComplete(fence, 'transactions')
-          && inventoryComplete(fence, 'participants')
-          && after.keys().hasOnly(['phase', 'period', 'revision', 'operatorUid', 'schema', 'financialSchema', 'inventoryVersion', 'historyDigest', 'proof', 'blockedProfiles', 'unresolved'])
-          && after.historyDigest.matches('^[a-f0-9]{64}$') && after.blockedProfiles is map && after.proof is map
-          && after.unresolved is int && after.unresolved >= 0
-          && ((after.phase == 'ACTIVE' && after.unresolved == 0)
-            || (after.phase == 'REVIEW_REQUIRED' && after.unresolved > 0));
-      }
-      function canCollectExam(data) {
-        let club = get(clubPathR14()).data;
-        let record = get(quarterPath(data.examPeriod)).data;
-        return club.get('examEnabled', true) != false && !examFencePending(club.get('examHistoryFenceR14', {}))
-          && record.get('phase', '') == 'ACTIVE' && record.get('schema', '') == 'trusted-exam-quarter-v2'
-          && record.financialSchema == 'typed-payment-parts-v2' && record.period == data.examPeriod
-          && record.revision == data.examWriteRevision && record.unresolved == 0
-          && !(data.profileId in record.blockedProfiles);
-      }
       function examPaymentFields(data) {
         return data.get('type', '') in ['Lệ phí thi', 'Học phí + Lệ phí thi']
           || !(data.get('examAmount', 0) in [0, '0', '', null])
           || !(data.get('examTitle', '') in ['', null])
           || !(data.get('examTargetBelt', '') in ['', null])
-          || !(data.get('currentBeltAtPayment', '') in ['', null])
           || data.get('examPaidCancelled', false) == true
           || data.keys().hasAny(['examWriteRevision', 'examEventId', 'examHistoryReview']);
       }
-      function zeroValueInventoryGift(data, total) {
-        return total is int && total == 0 && data.get('type', '') is string && data.type.matches('^Tặng .+$')
-          && validExamKey(data.get('relatedInvId', ''));
-      }
-      function typedFinancialDocumentR14(data) {
-        let parts = data.get('paymentPartsR14', {});
-        let display = data.get('examDisplayR14', null);
-        let total = data.get('amount', -1);
-        let exam = data.get('examAmount', -1);
-        let ordinary = data.get('ordinaryAmountR14', -1);
-        return data.get('financialSchemaR14', '') == 'typed-payment-parts-v2'
-          && data.get('type', '') is string && data.type != ''
-          && !data.keys().hasAny(['components', 'paymentComponents', 'financialIntegrityR14', 'financialClassificationR14'])
-          && (validExamAmount(total) || zeroValueInventoryGift(data, total)) && exam is int && exam >= 0 && ordinary is int && ordinary >= 0
-          && exam <= total && ordinary == total - exam
-          && parts is map && parts.keys().hasOnly(['tuition', 'inventory', 'inventoryDebt', 'other'])
-          && parts.get('tuition', []) is list && parts.get('inventory', []) is list
-          && parts.get('inventoryDebt', []) is list && parts.get('other', []) is list
-          && (exam == 0 || ordinary == 0 || data.keys().hasAll(['paymentPartsR14']))
-          && (!data.keys().hasAny(['examDisplayR14']) || (exam > 0 && data.keys().hasAll(['paymentPartsR14']) && display is map
-            && display.keys().hasOnly(['index', 'details']) && display.index is int && display.index >= 0 && display.details is map));
-      }
       function ordinaryFinance(data) {
-        return !examPaymentFields(data) && !data.keys().hasAny(['components', 'paymentComponents', 'examDisplayR14', 'financialClassificationR14'])
-          && ((data.get('financialSchemaR14', '') == '' && !data.keys().hasAny(['financialSchemaR14', 'paymentPartsR14', 'ordinaryAmountR14', 'financialIntegrityR14']))
-            || typedFinancialDocumentR14(data))
+        return !examPaymentFields(data)
           && (!data.keys().hasAny(['examPeriod']) || data.get('type', '') == 'Chi phí kỳ thi');
       }
-      function createGuardedExam(data, transactionId) {
+      function validExamAmount(amount) {
+        return amount is int && amount > 0 && amount <= 9007199254740991;
+      }
+      function validGuardedExam(data) {
         let type = data.get('type', '');
-        let obligation = examClaim(data.get('examPeriod', ''), data.get('profileId', ''));
-        return isClubAdmin(clubId) && typedFinancialDocumentR14(data) && type is string && !(type in ['', 'Chi phí', 'Chi phí kỳ thi'])
+        return type is string && !(type in ['', 'Chi phí', 'Chi phí kỳ thi'])
           && validExamKey(data.get('profileId', '')) && validExamPeriod(data.get('examPeriod', ''))
-          && validExamKey(data.get('examWriteRevision', '')) && data.examAmount > 0
-          && (type != 'Lệ phí thi' || data.ordinaryAmountR14 == 0)
-          && !data.keys().hasAny(['examEventId', 'examHistoryReview']) && data.get('examPaidCancelled', false) == false
-          && canCollectExam(data) && exists(/databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileId))
+          && validExamAmount(data.get('examAmount', 0)) && validExamAmount(data.get('amount', 0))
+          && data.examAmount <= data.amount && (data.type != 'Lệ phí thi' || data.examAmount == data.amount)
+          && data.get('examPaidCancelled', false) == false && !data.keys().hasAny(['examEventId']);
+      }
+      function createGuardedExam(data, transactionId) {
+        let obligation = examClaim(data.get('examPeriod', ''), data.get('profileId', ''));
+        return isClubAdmin(clubId) && validGuardedExam(data)
+          && canCollectExam(data)
+          && exists(/databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileId))
           && !exists(obligation) && getAfter(obligation).data.origin == 'payment'
-          && getAfter(obligation).data.receiptId == transactionId && getAfter(obligation).data.amount == data.examAmount
-          && getAfter(obligation).data.authorityRevision == data.examWriteRevision;
+          && getAfter(obligation).data.receiptId == transactionId
+          && getAfter(obligation).data.amount == data.examAmount;
       }
       function newExamClaim(claim, period, profile) {
         let receipt = examReceipt(claim.receiptId);
         let after = getAfter(receipt).data;
-        return claim.origin == 'payment' && isClubAdmin(clubId) && !exists(receipt)
-          && after.get('financialSchemaR14', '') == 'typed-payment-parts-v2'
-          && after.examPeriod == period && after.profileId == profile && after.examAmount == claim.amount
-          && after.examWriteRevision == claim.authorityRevision;
+        return claim.origin == 'payment' && isClubAdmin(clubId)
+          && canCollectExam(after)
+          && !exists(receipt) && validGuardedExam(after)
+          && after.examPeriod == period && after.profileId == profile && after.examAmount == claim.amount;
       }
-      function verifyClassificationStamp(transactionId, fence) {
-        let stamp = request.resource.data.get('financialClassificationR14', {});
-        let prior = resource.data.get('financialClassificationR14', {});
-        return examOperatorOwns(fence) && !resource.data.keys().hasAny(['financialSchemaR14']) && stamp is map
-          && stamp.receiptId == transactionId && stamp.revision == fence.revision && stamp.sourceDigest.matches('^[a-f0-9]{64}$')
-          && (stampNonExam(stamp, prior) || stampHistoricalExam(stamp, prior, fence));
+      function canNormalizeLegacyExam(data) {
+        return !data.keys().hasAny(['examWriteRevision'])
+          && (examPaymentFields(data) || data.get('type', '') in ['Chi phí kỳ thi', 'Thu gộp', 'Thu nhập học']
+            || data.get('paymentKind', '') == 'bundle');
       }
-      function stampNonExam(stamp, prior) {
-        return stamp.status == 'VERIFIED_NON_EXAM' && prior.get('status', '') != 'VERIFIED_EXAM'
-          && stamp.keys().hasOnly(['status', 'receiptId', 'revision', 'sourceDigest'])
-          && !examPaymentFields(resource.data) && !resource.data.keys().hasAny(['examPeriod', 'paymentPartsR14'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['financialClassificationR14']);
+      function legacyAmountEquals(value, amount) {
+        return value == amount || (value is string && value.matches('^[0-9]{1,16}$') && int(value) == amount);
       }
-      function stampHistoricalExam(stamp, prior, fence) {
-        return stamp.status == 'VERIFIED_EXAM' && stamp.period == fence.period && validExamKey(stamp.profileId) && validExamAmount(stamp.amount)
-          && stamp.keys().hasOnly(['status', 'receiptId', 'revision', 'sourceDigest', 'period', 'profileId', 'amount'])
-          && resource.data.get('profileId', '') == stamp.profileId
-          && resource.data.get('examPaidCancelled', false) == false && resource.data.get('type', '') != 'Chi phí kỳ thi'
-          && (prior.get('status', '') == '' || (prior.status == 'VERIFIED_EXAM' && prior.profileId == stamp.profileId
-            && prior.period == stamp.period && prior.amount == stamp.amount))
-          && request.resource.data.examPeriod == stamp.period
-          && (!validExamPeriod(resource.data.get('examPeriod', '')) || resource.data.examPeriod == stamp.period)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['financialClassificationR14', 'examPeriod']);
+      function legacyAmountCovers(value, amount) {
+        return (value is int && value >= amount) || (value is string && value.matches('^[0-9]{1,16}$') && int(value) >= amount);
       }
-      function classifiedOrdinary(data, transactionId) {
-        let stamp = data.get('financialClassificationR14', {});
-        return stamp.get('status', '') == 'VERIFIED_NON_EXAM' && stamp.receiptId == transactionId
-          && !examPaymentFields(data) && !data.keys().hasAny(['financialSchemaR14', 'examPeriod']);
+      function matchesLegacyExamAmount(data, amount) {
+        let type = data.get('type', '');
+        let fee = data.get('examAmount', 0);
+        let total = data.get('amount', 0);
+        return (type == 'Lệ phí thi' && legacyAmountEquals(total, amount))
+          || (type != 'Lệ phí thi' && legacyAmountCovers(total, amount)
+            && (fee in [0, '0', null, ''] || legacyAmountEquals(fee, amount)));
       }
-      function classifiedNoteEdit(transactionId) {
-        return classifiedOrdinary(resource.data, transactionId)
-          && request.resource.data.get('financialClassificationR14', {}) == resource.data.financialClassificationR14
-          && request.resource.data.get('amount', -1) == resource.data.get('amount', -1)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['description']);
+      function examIdentity(data) {
+        return [data.get('profileId', ''), data.get('studentId', ''), data.get('memberId', ''),
+          data.get('memberID', '')].toSet().difference(['', null].toSet());
       }
-      function ordinaryUpdate() {
-        let before = resource.data;
-        let after = request.resource.data;
-        return ordinaryFinance(before) && after.get('financialSchemaR14', '') == before.get('financialSchemaR14', '')
-          && ((before.keys().hasAny(['paymentPartsR14']) && after.amount == before.amount
-            && after.diff(before).affectedKeys().hasOnly(['description']))
-            || (!before.keys().hasAny(['paymentPartsR14']) && ordinaryFinance(after)
-            && !after.diff(before).affectedKeys().hasAny(['examPeriod', 'paymentPartsR14'])));
+      function legacyExamPart(parts, index, aliases, amount) {
+        return index < parts.size() && parts[index] is map
+          && (parts[index].get('kind', '') == 'exam' || parts[index].get('type', '') == 'Lệ phí thi')
+          && legacyAmountEquals(parts[index].get('amount', 0), amount)
+          && examIdentity(parts[index]).hasAny(aliases);
       }
-      function verifiedHistoryTarget(claim, period, profile) {
+      function legacyExamOwner(data, profile, amount) {
+        let student = get(/databases/$(database)/documents/clubs/$(clubId)/profiles/$(profile)).data;
+        let aliases = examIdentity(student).union([profile, student.get('id', ''), student.get('uid', '')].toSet())
+          .difference(['', null].toSet());
+        let parts = data.get('components', []);
+        return examIdentity(data).hasAny(aliases)
+          || (parts is list && (legacyExamPart(parts, 0, aliases, amount) || legacyExamPart(parts, 1, aliases, amount)));
+      }
+      function historicalExamClaim(claim, period, profile) {
         let data = get(examReceipt(claim.receiptId)).data;
-        let stamp = data.get('financialClassificationR14', {});
-        return data.get('examPeriod', '') == period && data.get('examPaidCancelled', false) == false
-          && data.get('type', '') != 'Chi phí kỳ thi'
-          && ((stamp.get('status', '') == 'VERIFIED_EXAM' && stamp.receiptId == claim.receiptId
-            && stamp.period == period && stamp.profileId == profile && stamp.amount == claim.amount)
-            || (data.get('financialSchemaR14', '') in ['typed-payment-parts-v1', 'typed-payment-parts-v2']
-            && data.profileId == profile && data.examAmount == claim.amount));
-      }
-      function historyClaimAttested(claim, period, profile) {
-        let fence = examFenceR14();
-        return examOperatorOwns(fence) && fence.period == period && claim.verifiedR14 == fence.revision
-          && verifiedHistoryTarget(claim, period, profile);
-      }
-      function validClaimBase(claim, period, profile) {
-        return validExamPeriod(period) && validExamKey(profile) && validExamKey(claim.get('receiptId', ''))
-          && validExamAmount(claim.get('amount', 0));
+        return claim.origin == 'history' && data.get('examPeriod', '') == period
+          && data.get('type', '') != 'Chi phí kỳ thi' && data.get('examPaidCancelled', false) == false
+          && isClubAdmin(clubId) && examFeatureEnabled() && !exists(automaticQuarter(period))
+          && canNormalizeLegacyExam(data) && legacyExamOwner(data, profile, claim.amount)
+          && matchesLegacyExamAmount(data, claim.amount);
       }
 
-      function cancellationRecordR15(period, receipt) {
-        return /databases/$(database)/documents/clubs/$(clubId)/examObligations/$(period)/cancellations/$(receipt);
-      }
-      function cancellationOperatorR15() {
-        let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-        return user.get('clubId', '') == clubId && user.get('role', '') in ['admin', 'owner']
-          && !(user.get('status', 'active') in ['disabled', 'locked', 'suspended']);
-      }
-      function cancellationQuarterOpenR15(marker) {
-        let club = get(clubPathR14()).data;
-        let quarter = get(quarterPath(marker.period)).data;
-        return club.get('examCancellationR15', '') == 'test-only' && club.get('examEnabled', true) != false
-          && !examFencePending(club.get('examHistoryFenceR14', {})) && quarter.get('phase', '') == 'ACTIVE'
-          && quarter.schema == 'trusted-exam-quarter-v2' && quarter.financialSchema == 'typed-payment-parts-v2'
-          && quarter.period == marker.period && quarter.revision == marker.revision
-          && quarter.unresolved == 0 && !(marker.profileId in quarter.blockedProfiles);
-      }
-      function cancellationMarkerR15(marker) {
-        return marker is map && marker.keys().hasOnly(['receiptId', 'profileId', 'period', 'revision', 'amount', 'actorUid', 'reason', 'at'])
-          && validExamKey(marker.receiptId) && validExamKey(marker.profileId) && validExamPeriod(marker.period)
-          && validExamKey(marker.revision) && validExamAmount(marker.amount) && marker.actorUid == request.auth.uid
-          && marker.reason is string && marker.reason.size() <= 240 && marker.reason.matches('.*[^\\s].*')
-          && marker.at == request.time;
-      }
-      function cancellationClaimMatchesR15(claim, marker) {
-        return claim.origin == 'payment' && claim.receiptId == marker.receiptId
-          && claim.authorityRevision == marker.revision && claim.amount == marker.amount;
-      }
-      function cancellationCompanionsR15(marker) {
-        let claim = examClaim(marker.period, marker.profileId);
-        let previous = get(claim).data;
-        let record = cancellationRecordR15(marker.period, marker.receiptId);
-        return cancellationClaimMatchesR15(previous, marker) && !previous.keys().hasAny(['examCancellationR15'])
-          && getAfter(claim).data.examCancellationR15 == marker
-          && !exists(record) && getAfter(record).data == marker;
-      }
-      function markCancelledReceiptR15(transactionId) {
-        let before = resource.data;
-        let after = request.resource.data;
-        let marker = after.get('examCancellationR15', {});
-        return signedIn() && !before.keys().hasAny(['examCancellationR15'])
-          && after.diff(before).affectedKeys().hasOnly(['examCancellationR15'])
-          && cancellationMarkerR15(marker) && marker.receiptId == transactionId
-          && typedFinancialDocumentR14(before) && before.get('examPaidCancelled', false) == false
-          && before.get('examPeriod', '') == marker.period && before.get('profileId', '') == marker.profileId
-          && before.get('examWriteRevision', '') == marker.revision && before.examAmount == marker.amount
-          && cancellationOperatorR15() && cancellationQuarterOpenR15(marker) && cancellationCompanionsR15(marker);
-      }
-      function cancellationReceiptTransitionR15(marker) {
-        let path = examReceipt(marker.receiptId);
-        return !get(path).data.keys().hasAny(['examCancellationR15']) && getAfter(path).data.examCancellationR15 == marker;
-      }
-      function retainCancelledClaimR15(period, profileId) {
-        let before = resource.data;
-        let after = request.resource.data;
-        let marker = after.get('examCancellationR15', {});
-        return signedIn() && !before.keys().hasAny(['examCancellationR15'])
-          && after.diff(before).affectedKeys().hasOnly(['examCancellationR15'])
-          && cancellationMarkerR15(marker) && marker.period == period && marker.profileId == profileId
-          && cancellationClaimMatchesR15(before, marker) && cancellationReceiptTransitionR15(marker);
-      }
-
+      // Tenant quarterly collection creates one immutable coverage record after verifying legacy receipts.
       match /examObligations/{period} {
         allow get: if isAdminOrViewer(clubId) || isSuperAdmin();
-        allow create, update: if writeExamCoverage(period, request.resource.data);
-        allow delete: if false;
+        allow create: if validExamPeriod(period) && isClubAdmin(clubId) && examFeatureEnabled()
+          && request.resource.data.keys().hasOnly(['schema', 'historyDigest', 'blockedProfiles', 'incomplete', 'legacyReview'])
+          && request.resource.data.schema == 'automatic-quarter-v1'
+          && request.resource.data.historyDigest.matches('^[a-f0-9]{64}$')
+          && request.resource.data.blockedProfiles is list && request.resource.data.incomplete is bool
+          && validLegacyReview(request.resource.data);
+        allow update, delete: if false;
       }
 
+      // Dữ liệu tài chính / kho / báo cáo — Coach không có quyền đọc.
       match /transactions/{transactionId} {
         allow get, list: if isSuperAdmin() || isAdminOrViewer(clubId);
-        allow create: if !request.resource.data.keys().hasAny(['examCancellationR15']) && (((request.resource.data.get('financialSchemaR14', '') == 'typed-payment-parts-v2'
-            && ordinaryFinance(request.resource.data) && !request.resource.data.keys().hasAny(['examPeriod']) && examNormalWritesOpen() && (isClubAdmin(clubId) || isSuperAdmin()))
-          || (request.resource.data.get('financialSchemaR14', '') == 'typed-payment-parts-v2'
-            && request.resource.data.get('examAmount', 0) > 0
-            && createGuardedExam(request.resource.data, transactionId))));
-        function updateTransactionR14() {
-          let fence = examFenceR14();
-          return examFencePending(fence)
-            ? verifyClassificationStamp(transactionId, fence)
-            : (classifiedNoteEdit(transactionId) || ordinaryUpdate()) && (isClubAdmin(clubId) || isSuperAdmin());
-        }
-        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['examCancellationR15'])
-          ? markCancelledReceiptR15(transactionId)
-          : !resource.data.keys().hasAny(['examCancellationR15']) && updateTransactionR14();
-        allow delete: if !resource.data.keys().hasAny(['examCancellationR15']) && examNormalWritesOpen() && (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data))
-          && (isClubAdmin(clubId) || isSuperAdmin());
-      }
-
-      match /examObligations/{period}/cancellations/{receiptId} {
-        allow get, list: if isAdminOrViewer(clubId) || isSuperAdmin();
-        allow create: if signedIn() && cancellationMarkerR15(request.resource.data)
-          && request.resource.data.period == period && request.resource.data.receiptId == receiptId
-          && cancellationReceiptTransitionR15(request.resource.data);
-        allow update, delete: if false;
-      }
-
-      function validInventoryOwner(period, revision, corpus) {
-        let fence = examFenceR14();
-        return examOperatorOwns(fence) && fence.period == period && fence.revision == revision
-          && corpus in ['profiles', 'transactions', 'participants'];
-      }
-      function validInventoryAdvance(next, old) {
-        return next.keys().hasOnly(['position', 'prior', 'last', 'count', 'total', 'digest', 'terminal'])
-          && !old.get('terminal', false) && next.position is int && next.position == old.get('position', -1) + 1
-          && next.prior == old.get('last', '') && next.last is string
-          && next.count is int && next.count >= 0 && next.count <= 8000
-          && ((next.count == 0 && next.last == next.prior)
-            || (next.count > 0 && validExamKey(next.last) && next.last != next.prior))
-          && next.total is int && next.total == old.get('total', 0) + next.count
-          && next.terminal is bool && (next.terminal || next.count == 8000)
-          && next.digest is string && next.digest.matches('^[a-f0-9]{64}$');
-      }
-      match /examObligations/{period}/inventoryRuns/{revision}/sources/{corpus}/progress/head {
-        allow get: if isSuperAdmin();
-        function appendedInventorySegment(next) {
-          let segment = inventorySegment(period, revision, corpus, string(next.position));
-          return !exists(segment) && getAfter(segment).data == next;
-        }
-        allow create: if validInventoryOwner(period, revision, corpus)
-          && validInventoryAdvance(request.resource.data, {}) && appendedInventorySegment(request.resource.data);
-        allow update: if validInventoryOwner(period, revision, corpus)
-          && validInventoryAdvance(request.resource.data, resource.data) && appendedInventorySegment(request.resource.data);
-      }
-      match /examObligations/{period}/inventoryRuns/{revision}/sources/{corpus}/segments/{index} {
-        allow get: if isSuperAdmin();
-        allow create: if validInventoryOwner(period, revision, corpus)
-          && index == string(request.resource.data.position)
-          && getAfter(inventoryHead(period, revision, corpus)).data == request.resource.data
-          && (!exists(inventoryHead(period, revision, corpus))
-            || get(inventoryHead(period, revision, corpus)).data.position + 1 == request.resource.data.position);
-      }
-
-      match /examObligations/{period}/reviewRuns/{revision}/receipts/{receiptId} {
-        allow get, list: if isSuperAdmin();
-        function validReview(data) {
-          let fence = examFenceR14();
-          return examOperatorOwns(fence) && fence.period == period && fence.revision == revision
-            && data.keys().hasOnly(['receiptId', 'profileId', 'sourcePeriod', 'period', 'revision',
-              'operatorUid', 'decision', 'evidenceRef', 'sourceDigest'])
-            && data.period == period && data.revision == revision && data.receiptId == receiptId
-            && data.operatorUid == request.auth.uid && validExamKey(receiptId) && exists(examReceipt(receiptId))
-            && data.evidenceRef is string && data.evidenceRef.size() > 0 && data.evidenceRef.size() <= 160
-            && data.sourceDigest.matches('^[a-f0-9]{64}$')
-            && (data.decision == 'KEEP_UNRESOLVED'
-              ? data.profileId == '' && data.sourcePeriod in ['', period]
-              : (data.decision in ['CONFIRM_VERIFIED_EXAM','CONFIRM_UNRELATED_PERIOD']
-                && validExamKey(data.profileId) && validExamPeriod(data.sourcePeriod)
-                && (data.sourcePeriod == period) == (data.decision == 'CONFIRM_VERIFIED_EXAM')
-                && exists(/databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileId))));
-        }
-        allow create: if validReview(request.resource.data);
-        allow update, delete: if false;
+        allow create: if ((isSuperAdmin() || isClubAdmin(clubId))
+            && ordinaryFinance(request.resource.data) && !request.resource.data.keys().hasAny(['examPeriod']))
+          || (validGuardedExam(request.resource.data) && createGuardedExam(request.resource.data, transactionId));
+        allow delete: if (isSuperAdmin() || isClubAdmin(clubId)) && ordinaryFinance(resource.data);
+        allow update: if ((isSuperAdmin() || isClubAdmin(clubId))
+            && ordinaryFinance(resource.data) && ordinaryFinance(request.resource.data)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['examPeriod']))
+          || (isClubAdmin(clubId) && examFeatureEnabled() && canNormalizeLegacyExam(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['examPeriod'])
+            && validExamPeriod(request.resource.data.get('examPeriod', ''))
+            && (!validExamPeriod(resource.data.get('examPeriod', null))
+              || resource.data.examPeriod == request.resource.data.examPeriod)
+            && !exists(automaticQuarter(request.resource.data.examPeriod)));
       }
 
       match /examObligations/{period}/participants/{profileId} {
         allow get: if isClubAdmin(clubId) || isSuperAdmin();
         allow list: if isSuperAdmin();
-        allow create: if validClaimBase(request.resource.data, period, profileId)
-          && ((request.resource.data.get('origin', '') == 'payment'
-            && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin', 'authorityRevision'])
-            && newExamClaim(request.resource.data, period, profileId))
-          || (request.resource.data.get('origin', '') == 'history'
-            && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin', 'verifiedR14', 'createdR14'])
-            && request.resource.data.createdR14 == request.resource.data.verifiedR14
-            && historyClaimAttested(request.resource.data, period, profileId)));
-        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['examCancellationR15'])
-          ? retainCancelledClaimR15(period, profileId)
-          : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verifiedR14'])
-            && historyClaimAttested(request.resource.data, period, profileId);
+        allow create: if validExamPeriod(period) && validExamKey(profileId)
+          && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin'])
+          && validExamKey(request.resource.data.get('receiptId', '')) && validExamAmount(request.resource.data.get('amount', 0))
+          && ((request.resource.data.get('origin', '') == 'payment' && newExamClaim(request.resource.data, period, profileId))
+            || (request.resource.data.get('origin', '') == 'history' && historicalExamClaim(request.resource.data, period, profileId)));
+        // Concurrent preparation can converge on the exact same historical link.
+        allow update: if isClubAdmin(clubId) && examFeatureEnabled() && !exists(automaticQuarter(period))
+          && resource.data.origin == 'history' && request.resource.data == resource.data;
         allow delete: if false;
       }
 

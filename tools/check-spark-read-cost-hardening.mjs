@@ -24,15 +24,9 @@ check('Hidden dashboard skips network history fetch', dashboard.includes('dashbo
 check('Dashboard history is explicitly scheduled on dashboard tab open', tabs.includes('scheduleDashboardHistoryFetch') && tabs.includes('dashboard-tab-open'));
 check('Dashboard recompute routes through scheduler', lcr.includes('scheduleDashboardHistoryFetch'));
 check('Legacy direct fetch fallback is visibility-gated', lcr.includes("_active.id === 'tab_dashboard'"));
-const reportPagination = readFileSync('js/firebase/paginatedQuery.js','utf8');
-const fallback = dashboard.slice(dashboard.indexOf('async function _loadSparkHistoricalTransactions'),
-  dashboard.indexOf('export async function fetchHistoricalDashboardFallback'));
-check('6-month fallback uses one report transaction owner', (fallback.match(/loadTransactionsForReportPeriod\(/g) || []).length === 1);
-check('report owner pages a single accountingMonths range', reportPagination.includes("where('accountingMonths','array-contains-any',certified)")
-  && reportPagination.includes("load('certified-accounting-months', CERTIFIED_PAGE_SIZE, maxPages, filters, true)")
-  && reportPagination.includes("load('bounded-legacy', LEGACY_EVIDENCE_CAP + 1, 1, [])"));
-check('legacy coverage evidence stops at a bounded snapshot', reportPagination.includes("finance/report-coverage-unverified")
-  && reportPagination.includes("fetchAllMatchingDocs"));
+check('6-month fallback uses one txMonth range loader', dashboard.includes('loadTransactionsForTxMonthRange'));
+check('6-month fallback uses one date range loader', dashboard.includes('loadTransactionsForDateRange'));
+check('6-month package query uses array-contains-any', dashboard.includes("'array-contains-any'"));
 check('Old per-month dashboard transaction fallback removed', !dashboard.includes("loadTransactionsForMonthsInclusive(\n                        [month]"));
 check('Read metrics are exposed', dashboard.includes('printSparkReadMetrics') && dashboard.includes('__sparkReadMetrics'));
 check('Same-month transaction listener re-subscribe guard exists', app.includes('_activeTxListenerMonth === monthStr') && app.includes('txSameMonthResubscribeSkipped'));

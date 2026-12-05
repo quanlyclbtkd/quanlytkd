@@ -23,7 +23,7 @@ const canonicalEnd = dashboard.indexOf('export function scheduleDashboardHistory
 const canonicalBlock = dashboard.slice(canonicalStart, canonicalEnd);
 const renderDashboardSection = render.slice(render.indexOf('// ── Chart data — 6 tháng gần nhất'), render.indexOf('export function initRender'));
 
-check('cache schema version includes the complete history contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*6\b/.test(dashboard));
+check('cache schema version bumped to v3', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*3\b/.test(dashboard));
 check('single module-local mutation freshness state exists', dashboard.includes('const _dashboardStatsFreshness = {') && dashboard.includes('dirtyMonths: new Map()'));
 check('canonical dirty API is exported once', dashboard.includes('export function markDashboardStatsDirty') && (dashboard.match(/export function markDashboardStatsDirty/g) || []).length === 1);
 check('dirty API performs no Firestore read/render', (() => {
@@ -49,7 +49,7 @@ check('profile snapshot #1 reconciles and only real later docChanges mark dirty'
 check('render.js remains zero Dashboard Firestore reads', !/\bgetDoc(?:s)?\s*\(/.test(renderDashboardSection));
 check('render.js keeps dirty current chart/report on RAM evidence', renderDashboardSection.includes('selectedMonthDirty') && renderDashboardSection.includes('chartIncome[currentIdx] = tInc'));
 check('canonical loader reuses clean per-month cache and targets dirty months', canonicalBlock.includes('monthsToFetch') && canonicalBlock.includes('_isCachedDashboardMonthReusable') && canonicalBlock.includes('Promise.all(monthsToFetch.map'));
-check('canonical loader keeps one stats getDoc owner', (canonicalBlock.match(/readConfirmedServerSnapshot\(sdk.getDocFromServer \|\| sdk.getDoc/g) || []).length === 1);
+check('canonical loader keeps one stats getDoc owner', (canonicalBlock.match(/\bgetDoc\s*\(/g) || []).length === 1);
 check('flight token is immutable and old flight token is never relabeled', canonicalBlock.includes('Object.freeze({ ...requestToken })') && !canonicalBlock.includes('flight.token = requestToken'));
 check('freshness revision participates in request stale guard', dashboard.includes('freshnessRevision') && dashboard.includes('Number(token.freshnessRevision || 0) === Number(_dashboardStatsFreshness.revision || 0)'));
 check('new revision during flight records one bounded follow-up intent', canonicalBlock.includes('pendingRevision') && canonicalBlock.includes('dashboardDirtyFollowupRefresh++') && canonicalBlock.includes("scheduleDashboardHistoryFetch(selMonth, flight.pendingReason || 'freshness-followup'"));
@@ -118,7 +118,7 @@ function makeEnv({ month = '2026-08', clubId = 'club-A', generation = 1, active 
       readByMonth.set(m, (readByMonth.get(m) || 0) + 1);
       if (delayedMonth === m && delayGate) await delayGate.promise;
       const data = statsByMonth.get(m);
-      return data ? { metadata: { fromCache:false, hasPendingWrites:false }, exists: () => true, data: () => ({ ...data }) } : { metadata: { fromCache:false, hasPendingWrites:false }, exists: () => false, data: () => ({}) };
+      return data ? { exists: () => true, data: () => ({ ...data }) } : { exists: () => false, data: () => ({}) };
     },
     collection: (...parts) => ({ parts }),
     query: (ref, ...args) => ({ ref, args }),

@@ -35,7 +35,7 @@ import {
     renderExamBranchFees,
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
-} from "../modules/dashboard.js?v=a9r18-r15-exam-cancellation-20261205";
+} from "../modules/dashboard.js?v=a9r18-exam-quarter-r4-2e873760f812";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';
@@ -56,7 +56,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r15-exam-cancellation-20261205";
+} from "./render/computation/financeRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
@@ -333,9 +333,6 @@ function renderApp() {
         isAdmin: _isAdmin, invCats, bCount,
     });
     const _finSummary    = getFinanceSummary() || {};
-    const txCoverage = window.__store?.transactionCoverage;
-    const financeNeedsReview = _finSummary.financialIntegrityComplete === false
-        || (txCoverage?.month === selMonth && txCoverage.reason === 'financial-integrity-review');
     const inc_tuition    = _finSummary.incTuition    || 0;
     const inc_exam       = _finSummary.incExam       || 0;
     const inc_other      = _finSummary.incOther      || 0;
@@ -377,9 +374,7 @@ function renderApp() {
     const m_actual = m_active_theo - m_skipped;
     const tInc     = inc_tuition + inc_exam + inc_other + inc_uniform;
     const tExp     = exp + exp_exam_total + exp_uniform;
-    const reportHtml = financeNeedsReview
-        ? `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td><td colspan="6">Phiếu tài chính cần đối soát</td></tr>`
-        : `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td><td class="text-slate-800 font-bold text-base">${m_actual}</td><td class="text-emerald-600 font-medium">+${m_new}</td><td class="text-rose-600 font-medium">-${m_quit}</td><td class="text-emerald-600 font-bold">${tInc.toLocaleString()} ₫</td><td class="text-rose-600 font-bold">${tExp.toLocaleString()} ₫</td><td class="${(tInc - tExp) < 0 ? 'text-rose-600' : 'text-emerald-600'} font-black text-base bg-slate-50">${(tInc - tExp).toLocaleString()} ₫</td></tr>`;
+    const reportHtml = `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td><td class="text-slate-800 font-bold text-base">${m_actual}</td><td class="text-emerald-600 font-medium">+${m_new}</td><td class="text-rose-600 font-medium">-${m_quit}</td><td class="text-emerald-600 font-bold">${tInc.toLocaleString()} ₫</td><td class="text-rose-600 font-bold">${tExp.toLocaleString()} ₫</td><td class="${(tInc - tExp) < 0 ? 'text-rose-600' : 'text-emerald-600'} font-black text-base bg-slate-50">${(tInc - tExp).toLocaleString()} ₫</td></tr>`;
 
     // ── Chart data — 6 tháng gần nhất ───────────────────────────────────────
     // Phase 4K-6V5U6C: render.js is RAM-only. It may consume the accepted
@@ -389,8 +384,7 @@ function renderApp() {
         : { ready: false, chartData: null, reportHtml: '' };
 
     const chartLabels = [], chartIncome = [], chartExpense = [], chartActive = [];
-    const hasDashboardHistory = (_canonicalDashboard.ready || _canonicalDashboard.partial) && _canonicalDashboard.chartData;
-    if (hasDashboardHistory) {
+    if (_canonicalDashboard.ready && _canonicalDashboard.chartData) {
         const cd = _canonicalDashboard.chartData;
         chartLabels.push(...(Array.isArray(cd.labels) ? cd.labels : []));
         chartIncome.push(...(Array.isArray(cd.income) ? cd.income : []));
@@ -398,8 +392,7 @@ function renderApp() {
         chartActive.push(...(Array.isArray(cd.active) ? cd.active : []));
         // V5U6C1: a dirty selected month may reuse clean historical cache, but its
         // current finance/member point must stay on fresh RAM until canonical stats catch up.
-        if (_canonicalDashboard.freshness && _canonicalDashboard.freshness.selectedMonthDirty
-            && _canonicalDashboard.monthStats?.[selMonth]?.coverage?.income !== false) {
+        if (_canonicalDashboard.freshness && _canonicalDashboard.freshness.selectedMonthDirty) {
             const currentIdx = Array.isArray(_canonicalDashboard.months)
                 ? _canonicalDashboard.months.indexOf(selMonth) : -1;
             if (currentIdx >= 0) {
@@ -425,21 +418,16 @@ function renderApp() {
     }
 
     let _dashboardReportHtml = (
-        hasDashboardHistory &&
+        _canonicalDashboard.ready &&
         typeof _canonicalDashboard.reportHtml === 'string' &&
         _canonicalDashboard.reportHtml
     ) ? _canonicalDashboard.reportHtml : reportHtml;
-    if (_canonicalDashboard.ready && (_canonicalDashboard.freshness?.selectedMonthDirty || financeNeedsReview)) {
+    if (_canonicalDashboard.ready && _canonicalDashboard.freshness?.selectedMonthDirty) {
         // Keep historical rows, replace only the selected row with the fresh RAM row.
         const selectedRowPattern = /<tr><td class="font-black text-primary">[\s\S]*?<\/tr>/;
         _dashboardReportHtml = selectedRowPattern.test(_dashboardReportHtml)
             ? _dashboardReportHtml.replace(selectedRowPattern, reportHtml)
             : reportHtml;
-    }
-
-    if (financeNeedsReview && chartIncome.length) {
-        chartIncome[chartIncome.length - 1] = null;
-        chartExpense[chartExpense.length - 1] = null;
     }
 
     // ── Summary numbers object (Phase 3.5B: dùng cho dashboard island) ──────
@@ -449,7 +437,7 @@ function renderApp() {
         expTotal: exp,           expExamTotal: exp_exam_total,
         expUniform: exp_uniform, activeCount,
         debtCount: debtCountRender,
-        totalDebtEst, debtSummaryPending, financeNeedsReview, txCount: txCountRender,
+        totalDebtEst, debtSummaryPending, txCount: txCountRender,
         selMonth, unpaidInvCount,
     };
 

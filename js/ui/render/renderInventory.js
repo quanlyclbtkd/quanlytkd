@@ -17,7 +17,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getInventoryCachedHtml } from "./computation/inventoryRenderer.js?v=a9r18-reachable-dom-trust-r1-4b-20261105";
+import { getInventoryCachedHtml } from "./computation/inventoryRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 

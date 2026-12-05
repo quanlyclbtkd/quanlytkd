@@ -40,8 +40,8 @@ window.FinanceService = {
   async getStudentTuitionTxs() { calls.query++; return []; },
   async updateProfileAfterTxDelete(name, paidUntil, months) { calls.updateAfterDelete++; calls.lastDeleteProfile = {name,paidUntil,months}; },
   getRuntimeTransactionRowsForEvidence() { return window.__store.transactions || []; },
-  getCurrentMonthEvidenceForWrite({month}={}) { return { strictCurrentCoverageComplete:true, serverComplete:true, contextStillCurrent:true, verifiedMonths:[month],rows:window.__store.transactions||[], context:{clubId:'club-A',month,readMode:'legacy'} }; },
-  async getCompleteMonthEvidence({month,months=[month]}={}) { calls.query++; if (failReconcile) return {serverComplete:false,contextStillCurrent:true,rows:[],code:'SERVER_EVIDENCE_UNVERIFIED'}; return {serverComplete:true,verifiedMonths:months,contextStillCurrent:true,rows:window.__store.transactions||[],context:{clubId:'club-A',month,readMode:'legacy'}}; },
+  getCurrentMonthEvidenceForWrite({month}={}) { return { strictCurrentCoverageComplete:true, serverComplete:true, contextStillCurrent:true, rows:window.__store.transactions||[], context:{clubId:'club-A',month,readMode:'legacy'} }; },
+  async getCompleteMonthEvidence({month}={}) { calls.query++; if (failReconcile) return {serverComplete:false,contextStillCurrent:true,rows:[],code:'SERVER_EVIDENCE_UNVERIFIED'}; return {serverComplete:true,contextStillCurrent:true,rows:window.__store.transactions||[],context:{clubId:'club-A',month,readMode:'legacy'}}; },
 };
 window.studentProfileStore = { mergeProfile(name, data) { calls.mergedProfile = {name,data}; }, getAllProfilesCompat() { return window.__store.profiles; } };
 window.invalidateLists = (keys, reason) => { calls.invalidate++; calls.lastInvalidation = {keys,reason}; };

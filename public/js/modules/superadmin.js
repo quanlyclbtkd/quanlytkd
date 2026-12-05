@@ -179,7 +179,6 @@ import { escapeHtml } from '../utils/helpers.js';
   // ════════════════════════════════════════════════════════════════
   export function resetSuperAdminModuleState(reason = '') {
       __saInitialized = false;
-      document.getElementById('examReconciliationDialog')?.close();
       window.__superAdminModuleInitialized = false;
       window.__superAdminModuleLoading = false;
       // KHÔNG xóa window.SuperAdminModule: các wrapper vẫn có thể gọi được
@@ -226,14 +225,6 @@ import { escapeHtml } from '../utils/helpers.js';
           updateClubStatus:             window.lockClubAccount,
 
           toggleExamFeature:            window.toggleExamFeature,
-          async openExamReconciliation(clubId) {
-              const _club = _saLoadedClub(clubId);
-              const ctx = _ctx('exam-reconciliation');
-              if (!_club.cid || !ctx.db || !ctx.auth || window.__verifiedAuthContextState?.role !== 'super_admin') return;
-              const { openExamReconciliation } = await import("./examReconciliation.js?v=a9r18-r15-exam-cancellation-20261205");
-              openExamReconciliation({ db: ctx.db, auth: ctx.auth, sdk: window._fb_init,
-                  clubId: _club.cid, clubName: _club.data.clubName });
-          },
           toggleClubStatus:             window.toggleExamFeature,
 
           // ── Modals ──────────────────────────────────────────────
@@ -478,7 +469,7 @@ import { escapeHtml } from '../utils/helpers.js';
             function _readStatsIncomeTotal(stats) {
                 if (!stats || typeof stats !== 'object') return null;
                 const statsCoverage = stats.cacheCoverage;
-                if (statsCoverage && (statsCoverage.financeComplete !== true || statsCoverage.integrityReview)) return null;
+                if (statsCoverage && statsCoverage.financeComplete !== true) return null;
                 return _firstFiniteNumber(
                     stats['income.total'],
                     stats.income && stats.income.total,
@@ -518,7 +509,7 @@ import { escapeHtml } from '../utils/helpers.js';
             function _isFinanceCoverageRejected(source, monthKey) {
                 const coverage = source && source.cacheCoverage;
                 if (!coverage || typeof coverage !== 'object') return false;
-                return _normalizeStatsMonth(coverage.month) === monthKey && (coverage.financeComplete !== true || !!coverage.integrityReview);
+                return _normalizeStatsMonth(coverage.month) === monthKey && coverage.financeComplete !== true;
             }
 
             // V5U6A: revenue is a root-cache hit only when its current-month provenance
@@ -783,9 +774,7 @@ import { escapeHtml } from '../utils/helpers.js';
                 activeCount = _firstFiniteNumber(activeCount, statsStudentCount, _rootMonthCache.student, _readStudentCountFromClub(data));
                 profileCount = _firstFiniteNumber(profileCount, data.cachedProfileCount, data.profileCount, data.totalStudents, activeCount);
                 const studentCountForSummary = _firstFiniteNumber(activeCount, profileCount);
-                const financeReviewRequired = [data.cacheCoverage, monthStats?.cacheCoverage].some(coverage =>
-                    _normalizeStatsMonth(coverage?.month) === _curMonth4K && !!coverage.integrityReview);
-                const revenueTotal = _rootMonthCache.financeRejected || _isFinanceCoverageRejected(monthStats, _curMonth4K)
+                const revenueTotal = _rootMonthCache.financeRejected
                     ? null
                     : _rootMonthCache.complete
                     ? _rootMonthCache.revenue
@@ -801,7 +790,6 @@ import { escapeHtml } from '../utils/helpers.js';
                     monthStats,
                     revenueTotal,
                     hasRevenueSource,
-                    financeReviewRequired,
                     curMonth: _curMonth4K
                 };
             }));
@@ -1094,7 +1082,7 @@ window.debugSuperAdminAggregationHardStop = function() {
 
         const maxSizeKB = Math.max(...clubDataList.map(c => c.estimatedKB), 1);
 
-        listEl.innerHTML = clubDataList.map(({ cid, data, activeCount, profileCount, txCount, invCount, estimatedKB, monthStats, revenueTotal, hasRevenueSource, financeReviewRequired, curMonth }) => {
+        listEl.innerHTML = clubDataList.map(({ cid, data, activeCount, profileCount, txCount, invCount, estimatedKB, monthStats, revenueTotal, hasRevenueSource, curMonth }) => {
             // [HOTFIX] monthStats và curMonth được destructure đúng từ clubDataList item
             const cname = data.clubName || 'Chưa đặt tên';
             const email = data.adminEmail || 'Không rõ';
@@ -1137,9 +1125,8 @@ window.debugSuperAdminAggregationHardStop = function() {
 
             const activeDisplay = _saFmtOptionalCount(activeCount);
             const profileDisplay = _saFmtOptionalCount(profileCount);
-            const revenueShortDisplay = financeReviewRequired ? 'Cần đối soát' : _saFmtRevenueShort(revenueTotal);
+            const revenueShortDisplay = _saFmtRevenueShort(revenueTotal);
             const revenueFullDisplay = _saFmtRevenueFull(revenueTotal);
-            const revenueText = hasRevenueSource ? revenueFullDisplay : financeReviewRequired ? 'Cần đối soát' : '--';
 
             // ── Desktop row ──
             const desktopRow = `<div class="hidden md:grid items-center gap-2 px-4 py-3 border-b border-slate-100 hover:bg-slate-50/80 transition-colors" style="grid-template-columns:148px 1fr 185px 80px 115px 115px 1fr;${rowBg}">
@@ -1150,7 +1137,7 @@ window.debugSuperAdminAggregationHardStop = function() {
                 <div>
                     <div style="font-size:0.9rem;font-weight:800;color:#0f172a;">${_safeCname}</div>
                     <div style="font-size:0.62rem;color:#94a3b8;margin-top:2px;">${activeDisplay}/${profileDisplay} võ sinh · ${sizeDisplay}</div>
-                    <div style="font-size:0.6rem;color:${hasRevenueSource ? '#059669' : '#64748b'};margin-top:2px;font-weight:700;">💰 T${(curMonth || '').split('-')[1] || '?'}: ${revenueText}</div>
+                    ${hasRevenueSource ? '<div style="font-size:0.6rem;color:#059669;margin-top:2px;font-weight:700;">💰 T' + (curMonth||'').split('-')[1] + ': ' + revenueFullDisplay + '</div>' : '<div style="font-size:0.6rem;color:#94a3b8;margin-top:2px;font-weight:700;">💰 T' + ((curMonth||'').split('-')[1]||'?') + ': --</div>'}
                 </div>
                 <div style="overflow:hidden;">
                     <div style="font-size:0.72rem;font-weight:600;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${_safeEmail}">${_safeEmail}</div>
@@ -1174,7 +1161,6 @@ window.debugSuperAdminAggregationHardStop = function() {
                         <button onclick="_toggleSAConfig('${_cidUi}');editClubName('${_cidToken}')" style="${_cfgItemStyle}color:#1d4ed8;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">✏️ Sửa Tên CLB</button>
                         <button onclick="_toggleSAConfig('${_cidUi}');openBranchUpgradeModal('${_cidToken}')" style="${_cfgItemStyle}color:#166534;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">🏢 Cấu hình Cơ Sở</button>
                         <button onclick="_toggleSAConfig('${_cidUi}');toggleExamFeature('${_cidToken}')" style="${_cfgItemStyle}color:${examEnabled ? '#854d0e' : '#166534'};" onmouseover="this.style.background='${examEnabled ? '#fef9c3' : '#f0fdf4'}'" onmouseout="this.style.background='transparent'">${examEnabled ? '🏆 Tắt Tính Năng Thi' : '🏆 Bật Tính Năng Thi'}</button>
-                        <button type="button" onclick="_toggleSAConfig('${_cidUi}');window.SuperAdminModule?.openExamReconciliation('${_cidToken}')" style="${_cfgItemStyle}color:#0369a1;">Đối soát lệ phí quý</button>
                         ${_cfgSep}
                         <div style="padding:6px 12px 4px;font-size:0.6rem;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;">Tài khoản đăng nhập</div>
                         <button onclick="_toggleSAConfig('${_cidUi}');forceReplaceAdmin('${_cidToken}')" style="${_cfgItemStyle}color:#6d28d9;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">🔄 Cấp Lại Tài Khoản</button>
@@ -1225,7 +1211,6 @@ window.debugSuperAdminAggregationHardStop = function() {
                         <button onclick="_toggleSAConfig('${_cidUi}_m');editClubName('${_cidToken}')" style="${_cfgItemStyle}color:#1d4ed8;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">✏️ Sửa Tên CLB</button>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');openBranchUpgradeModal('${_cidToken}')" style="${_cfgItemStyle}color:#166534;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">🏢 Cấu hình Cơ Sở</button>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');toggleExamFeature('${_cidToken}')" style="${_cfgItemStyle}color:${examEnabled ? '#854d0e' : '#166534'};font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='${examEnabled ? '#fef9c3' : '#f0fdf4'}'" onmouseout="this.style.background='transparent'">${examEnabled ? '🏆 Tắt Tính Năng Thi' : '🏆 Bật Tính Năng Thi'}</button>
-                        <button type="button" onclick="_toggleSAConfig('${_cidUi}_m');window.SuperAdminModule?.openExamReconciliation('${_cidToken}')" style="${_cfgItemStyle}color:#0369a1;">Đối soát lệ phí quý</button>
                         ${_cfgSep}
                         <div style="padding:6px 8px 4px;font-size:0.62rem;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;">Tài khoản đăng nhập</div>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');forceReplaceAdmin('${_cidToken}')" style="${_cfgItemStyle}color:#6d28d9;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">🔄 Cấp Lại Tài Khoản</button>

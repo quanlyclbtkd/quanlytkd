@@ -73,11 +73,7 @@ if (block) {
 
 check('upgrade button has stable id', indexHtml.includes('id="btnBatchUpgrade"'));
 check('upgrade button calls only processBatchUpgrade', /id="btnBatchUpgrade"[^>]*onclick="processBatchUpgrade\(\)"/.test(indexHtml));
-const examPaymentAction = /window\.(?:ExamCancellationView\?\.renderAction|ExamRoster\?\.render)\(/.test(appJs)
-    ? readFileSync('js/listeners/exam.listeners.js', 'utf8')
-    : appJs;
-check('standalone Thu phí action remains available',
-    indexHtml.includes('💰 Thu phí') || (examPaymentAction.includes('💰 Thu phí') && examPaymentAction.includes('window.quickCollectExam(')));
+check('standalone Thu phí action remains available', indexHtml.includes('💰 Thu phí') || appJs.includes('💰 Thu phí'));
 
 const quickStart = appJs.indexOf('window.quickCollectExam');
 const quickEnd = appJs.indexOf('window.processCombo', quickStart);

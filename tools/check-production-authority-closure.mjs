@@ -64,10 +64,7 @@ check('coverage resets before month/read-mode listener attach', app.includes("re
 check('legacy root recovery explicitly resets finance coverage', app.includes("_resetTransactionCoverage('explicit-legacy-root-recovery'"));
 
 check('stats writer requires same club and month', writer.includes('sameClub && sameMonth'));
-const financeOwner = fs.readFileSync(path.join(root,'js/services/finance.service.js'),'utf8');
-check('stats writer requires ready and complete server coverage through FinanceService',
-  writer.includes('getCurrentMonthEvidenceForWrite') && financeOwner.includes('coverage.ready !== true')
-  && financeOwner.includes('coverage.complete !== true') && financeOwner.includes('financialMonthStamp'));
+check('stats writer requires ready and complete true', writer.includes('coverage.ready === true && coverage.complete === true'));
 check('stats writer fails closed without selected production policy', writer.includes('production-policy-stats-writer-disabled'));
 check('incomplete finance is represented by metadata, not zero', writer.includes('financeComplete,') && writer.includes('financeWriteSkipped: !financeComplete'));
 check('financial root payload is conditional', writer.includes('if (financeComplete)') && writer.includes('cachedCurrentMonthRevenue'));
@@ -153,7 +150,7 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
         ready: true,
         complete: coverageComplete,
         pageServerComplete: coverageComplete && !hitLimit,
-        pageEvidence: { epoch, meta: serverMeta, rows:{canonical:transactions} },
+        pageEvidence: { epoch, meta: serverMeta },
         hitLimit,
         mergedCount: count,
         sourceCounts: { canonical: count },
@@ -164,15 +161,6 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
     _fb_init: {
       doc: (_db, ...segments) => ({ path: segments.join('/') }),
       setDoc: async (ref, payload, options) => { writes.push({ path: ref.path, payload, options }); },
-      runTransaction: async (_db, execute) => {
-        const atomic = [];
-        const result = await execute({
-          get: async () => ({ data: () => undefined }),
-          set: (ref, payload, options) => atomic.push({ path: ref.path, payload, options }),
-        });
-        writes.push(...atomic);
-        return result;
-      },
       writeBatch: () => {
         const atomic = [];
         return { set: (ref, payload, options) => atomic.push({ path: ref.path, payload, options }),
@@ -181,16 +169,6 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
     },
   };
   try {
-    window.FinanceService=(await import(moduleUrl('js/services/finance.service.js'))).FinanceService;
-    const actor=window.__verifiedAuthContextState;
-    const marker={schema:'r14-financial-month-coverage-v1',clubId:'club_A',revision:'test-stats-coverage',
-      months:{[month]:{receipts:count,unresolved:0,idDigest:'a'.repeat(64),totalsDigest:'b'.repeat(64)}}};
-    window.__receiptSettingsAuthority={
-      ready:true,clubId:'club_A',principal:JSON.stringify([actor.uid,actor.clubId,actor.generation,actor.role,actor.coachBranch,actor.ready]),
-      config:{canonicalTransactionReadVersion:1,canonicalTransactionReadMonths:[month],financialMonthCoverage:marker},
-    };
-    window.getCanonicalTransactionReadMode=()=> 'canonical';
-    serverMeta.canonical.financialMonthStamp=window.FinanceService.getVerifiedFinancialMonthStamp(month);
     const mod = await import(moduleUrl('js/core/clubStatsAutoCache.js'));
     const result = await mod.syncClubStatsCache('v5u6e-dynamic');
     return { result, writes, month };

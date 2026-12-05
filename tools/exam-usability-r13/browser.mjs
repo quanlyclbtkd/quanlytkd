@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { decodeFinancialDocument } from '../../js/core/examFinancialDocument.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -291,9 +290,7 @@ try {
     assert.doesNotMatch(await row(desktop.page,'only').innerText(),/Chưa xác minh trạng thái/u);
     await configureBundle(mobile,'only');
     const only=await submitBundle(mobile,'only');
-    assert.equal(only.financialSchemaR14, 'typed-payment-parts-v1');
-    assert.equal(Object.hasOwn(only, 'components'), false);
-    assert.deepEqual(decodeFinancialDocument(only).components.map(c=>[c.kind,c.amount]),[['exam',300000]]);
+    assert.deepEqual(only.components.map(c=>[c.kind,c.amount]),[['exam',300000]]);
     assert.deepEqual((await sdk.getDocFromServer(profileRef('only'))).data().paidMonths,['2026-11']);
     const printed=await mobile.page.evaluate(()=>window.__r9ReceiptCalls.at(-1));
     assert.equal(printed[1],300000);
@@ -316,8 +313,7 @@ try {
 
     await configureBundle(mobile,'mixed',{tuition:true,other:true});
     const mixed=await submitBundle(mobile,'mixed');
-    assert.equal(mixed.financialSchemaR14, 'typed-payment-parts-v1');
-    assert.deepEqual(decodeFinancialDocument(mixed).components.map(c=>[c.kind,c.amount]),[['tuition',500000],['exam',300000],['other',50000]]);
+    assert.deepEqual(mixed.components.map(c=>[c.kind,c.amount]),[['tuition',500000],['exam',300000],['other',50000]]);
     assert.equal(mixed.amount,850000);
     assert.equal(mixed.examAmount,300000);
     assert.equal((await sdk.getDocFromServer(profileRef('mixed'))).data().paidUntil,'2026-12');

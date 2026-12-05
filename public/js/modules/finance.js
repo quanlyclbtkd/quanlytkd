@@ -7,9 +7,9 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-usability-r13-20261202";
 import { StudentService } from "../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
-import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-exam-cancellation-20261205";
+import { attachTransactionPageProjection } from './finance/finance.pagination.js?v=a9r18-qr-memo-r1-2d-20261103';
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 
 function _classifyInvTxForFinance(tx, cats) {
@@ -409,10 +409,7 @@ export function initFinance() {
             window.renderExamList?.();
             return true;
         } catch (error) {
-            if (error?.code === 'exam/review-required') {
-                window.showToast?.(error.message);
-                return false;
-            }
+            if (error?.code === 'exam/review-required') return false;
             console.error('[finance.js] quickCollectExam failed:', error);
             window.showToast(error?.code?.startsWith('exam/') || error?.code === 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION'
                 ? error.message : '❌ Chưa lưu được lệ phí thi.');
@@ -636,10 +633,7 @@ export function initFinance() {
             window.showToast('✅ Đã lưu khoản thu!');
             return true;
         } catch (error) {
-            if (error?.code === 'exam/review-required') {
-                window.showToast?.(error.message);
-                return false;
-            }
+            if (error?.code === 'exam/review-required') return false;
             console.error('[finance.js] transactionForm atomic save failed:', error);
             if (error?.code === 'finance/write-context-stale') {
                 _staleTuitionToast();
@@ -794,7 +788,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r15-1-exam-quarter-proof-20261205").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-exam-usability-r13-20261202").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -863,10 +857,8 @@ export function initTransactionPagination() {
 
                 // Phase 4K-5H: replace "Tiếp →" label thành rõ ràng hơn
                 html = html.replace(/Tiếp\s*→/g, '⬇ Tải thêm giao dịch');
-                if (pgState._monthServerConfirmed === false) {
-                    html += '<div role="status" class="text-xs text-amber-700">Đang xem dữ liệu đã lưu hoặc chờ xác nhận từ máy chủ.</div>';
-                } else if (pgState._monthComplete === false) {
-                    html += '<div role="status" class="text-xs text-amber-700">Đang xem trước dữ liệu đã tải. Thứ tự giao dịch chỉ đầy đủ sau khi đọc hết ba nguồn.</div>';
+                if (pgState._monthComplete === false) {
+                    html += '<div role="status" class="text-xs text-amber-700">Đang xem trước dữ liệu đã tải; thứ tự và tổng tháng chỉ chính thức khi đọc hết ba nguồn.</div>';
                 }
                 if (pgState._loadError) {
                     html += '<div role="alert" class="text-xs text-red-700">Chưa đọc đủ giao dịch. Hãy thử tải lại; không dùng danh sách này để đối soát.</div>';
@@ -928,7 +920,6 @@ export function initTransactionPagination() {
                         pgState._mergedAllItems  = rawItems;
                         pgState._monthQueryState = snap._monthState;
                         pgState._monthComplete = snap._complete;
-                        pgState._monthServerConfirmed = snap._serverConfirmed;
                         pgState._loadError = false;
                         pgState._mergedPageSize  = PAGE_SIZE;
 
@@ -977,7 +968,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1036,7 +1027,6 @@ export function initTransactionPagination() {
                 pgState._mergedAllItems = null;
                 pgState._monthQueryState = null;
                 pgState._monthComplete = null;
-                pgState._monthServerConfirmed = null;
                 pgState._loadError = false;
                 pgState.currentPage = 1;
                 const result = await _doLoad(null, 'first');
@@ -1092,7 +1082,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

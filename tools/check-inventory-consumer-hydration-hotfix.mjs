@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildImportGraph } from './v11r2/import-graph.mjs';
 
 const root = process.cwd();
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -24,12 +23,6 @@ function check(name, condition) {
 }
 
 console.log('\n=== Phase 4K-6V2A — Inventory Consumer Hydration Hotfix ===\n');
-
-const rendererImports = buildImportGraph(root).edges
-  .filter(edge => edge.to === 'js/ui/render/computation/inventoryRenderer.js');
-const rendererUrls = new Set(rendererImports.map(edge =>
-  new URL(edge.url, 'https://source.invalid/' + edge.from).href));
-check('Inventory computation, invalidation and DOM consumers share one renderer URL', rendererUrls.size === 1);
 
 check('Runtime exposes Phase 4K-6V2A patch version', main.includes("window.APP_PATCH_VERSION = '4K-6V2B-dynamic-inventory-size-catalog-20260616'") || main.includes("window.APP_PATCH_VERSION = '4K-6V2C-inventory-ledger-reconciliation-20260616'"));
 check('Cache bust deploys the V2A hotfix', read('index.html').includes('inventory-dynamic-size-catalog-20260616-v2b') || read('index.html').includes('inventory-ledger-reconciliation-20260616-v2c'));

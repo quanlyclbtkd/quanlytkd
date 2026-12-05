@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
-import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
+import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -167,7 +167,7 @@ try {
   // is gone and cursor pagination returns every document.
   const {HISTORY_AUTHORITY}=await import(pathToFileURL(path.join(root,'js/core/attendanceContract.js')).href);
   const serviceModule=await import(pathToFileURL(path.join(root,'js/services/attendance.service.js')).href);
-  globalThis.APP_BUILD_VERSION=checkerRuntimeProfile(root).identity.buildTag;
+  globalThis.APP_BUILD_VERSION=verifyRuntimeProfile(root).identity.buildTag;
   globalThis.AttendanceModule={getHistoryReadOwner:()=>serviceModule.AttendanceHistoryReadOwner};
   const testDb={},attendanceTotal=10500,pageQueries=[];
   globalThis.__store={db:testDb,clubId:'club-test',currentClubId:'club-test',userRole:'admin',currentUser:{uid:'test-admin'}};

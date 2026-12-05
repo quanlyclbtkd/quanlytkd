@@ -6,8 +6,6 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { loadPlaywright, browserExecutable } from '../test-runtime.mjs';
-import { examParticipantIdentityPin } from '../exam-participant-identity-r14/pin.mjs';
-import { runtimeHash } from '../v11r2/cutover.mjs';
 
 const [sdkRoot = process.cwd(), output] = process.argv.slice(2);
 assert(output, 'Pass the SDK installation directory and a JSON output path.');
@@ -16,7 +14,6 @@ const require = createRequire(path.join(sdkRoot, 'package.json'));
 const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
 const sdk = require('firebase/firestore');
 const root = process.cwd();
-const canonicalIdentity = runtimeHash(root) === examParticipantIdentityPin.runtimeSHA256;
 const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || '').split(':');
 const projectId = process.env.GCLOUD_PROJECT;
 assert.equal(host, '127.0.0.1');
@@ -86,7 +83,6 @@ try {
             batch.set(sdk.doc(db,'clubs',club,'transactions',id),row);
         }
         batch.set(sdk.doc(db,'clubs',other,'transactions','other-positive'), {...baseReceipt,profileId:'other-only',studentName:'CLB B'});
-        if (canonicalIdentity) batch.set(sdk.doc(db,'clubs',other,'profiles','other-only'), { displayName:'Thành viên CLB B', belt:yellow, status:'active' });
         batch.set(sdk.doc(db,'clubs',other,'transactions','ambiguous'),partial);
         await batch.commit();
         for (let start=0; start<2401; start+=300) {
@@ -145,24 +141,9 @@ try {
     nativeContext(other,'2026-12',2,'admin-b');
     const incomplete = await FinanceService.loadExamQuarterEvidence();
     assert.equal(incomplete.state,'PARTIAL');
-    if (canonicalIdentity) {
-        assert.equal(incomplete.ledger.count,0);
-        assert.equal(incomplete.ledger.revenue,250000);
-        assert.equal(incomplete.ledger.issues.length,2);
-        const verifiedProfile = await sdk.getDocFromServer(doc('admin-b','clubs',other,'profiles','other-only'));
-        assert(verifiedProfile.exists());
-        window.__store.profiles = { [verifiedProfile.id]: verifiedProfile.data() };
-        FinanceService.refreshExamQuarterProfileProjection();
-        const restored = FinanceService.getExamQuarterView();
-        assert.equal(restored.state,'PARTIAL');
-        assert.equal(restored.ledger.count,1);
-        assert.equal(restored.ledger.byProfile['other-only'].id,'other-positive');
-        assert.equal(restored.ledger.issues.length,1);
-    } else {
-        assert.equal(incomplete.ledger.count,1);
-        assert.equal(incomplete.ledger.byProfile['other-only'].id,'other-positive');
-        assert.equal(incomplete.ledger.issues.length,1);
-    }
+    assert.equal(incomplete.ledger.count,1);
+    assert.equal(incomplete.ledger.byProfile['other-only'].id,'other-positive');
+    assert.equal(incomplete.ledger.issues.length,1);
     assert(!incomplete.ledger.byProfile['profile-red']);
     fixture.native.push({ label:'partial relevance and tenant isolation', positives:incomplete.ledger.count,status:'PASS' });
     nativeContext(large,'2026-12',3,'operator');

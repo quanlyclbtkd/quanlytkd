@@ -51,25 +51,14 @@
 
     function deriveAccountingMonths(data) {
         const tx = data && typeof data === 'object' ? data : {};
-        const helpers = global._fb_init || {};
-        const evidenced = helpers.getFinancialReceiptMonths?.(tx);
-        if (evidenced) return evidenced;
-
-        // Keep lookup hints for incomplete historical rows and legacy startup callers.
-        // These hints never constitute reconciliation evidence.
         const months = new Set();
+
         if (Array.isArray(tx.accountingMonths)) tx.accountingMonths.forEach(function(m) { pushMonth(months, m); });
         if (Array.isArray(tx.packageMonths)) tx.packageMonths.forEach(function(m) { pushMonth(months, m); });
         pushMonth(months, tx.paymentMonth);
         pushMonth(months, tx.txMonth);
         pushMonth(months, tx.primaryAccountingMonth);
-        const bookingMonth = global._fb_init?.getFinancialBookingMonth;
-        if (bookingMonth) {
-            pushMonth(months, bookingMonth(tx));
-        } else {
-            pushMonth(months, tx.month);
-            pushMonth(months, tx.date);
-        }
+        pushMonth(months, tx.date);
 
         if (Array.isArray(tx.components)) tx.components.forEach(function(c) { collectMonthsFromComponent(months, c); });
         if (Array.isArray(tx.paymentComponents)) tx.paymentComponents.forEach(function(c) { collectMonthsFromComponent(months, c); });
@@ -82,14 +71,13 @@
         const preferred = [
             tx.primaryAccountingMonth,
             tx.paymentMonth,
-            global._fb_init?.getFinancialBookingMonth?.(tx),
             tx.txMonth,
             Array.isArray(tx.packageMonths) && tx.packageMonths.length ? tx.packageMonths[0] : '',
             tx.date,
         ];
         for (let i = 0; i < preferred.length; i++) {
             const normalized = normalizeMonth(preferred[i]);
-            if (normalized && months.includes(normalized)) return normalized;
+            if (normalized) return normalized;
         }
         return months[0] || '';
     }
@@ -110,8 +98,8 @@
         const base = existing && typeof existing === 'object' ? existing : {};
         const merged = Object.assign({}, base, delta);
         const hasMonthMutation = [
-            'date', 'txMonth', 'month', 'paymentMonth', 'packageMonths', 'accountingMonths',
-            'primaryAccountingMonth', 'components', 'paymentComponents', 'paymentPartsR14', 'examDisplayR14'
+            'date', 'txMonth', 'paymentMonth', 'packageMonths', 'accountingMonths',
+            'primaryAccountingMonth', 'components', 'paymentComponents'
         ].some(function(key) { return Object.prototype.hasOwnProperty.call(delta, key); });
         if (!hasMonthMutation && !Object.keys(base).length) return Object.assign({}, delta);
         const canonical = canonicalizeCreate(merged, reason || 'transaction-patch');
@@ -552,9 +540,8 @@
         const candidates = [];
         const invalid = [];
         unique.forEach(function(tx, id) {
-            const semanticMonths = global._fb_init?.getFinancialReceiptMonths;
             const canonical = canonicalizeCreate(tx, 'v3bc-month-backfill');
-            if ((semanticMonths && !semanticMonths(tx)?.includes(month)) || canonical.accountingMonths.indexOf(month) < 0) {
+            if (canonical.accountingMonths.indexOf(month) < 0) {
                 invalid.push(id);
                 return;
             }

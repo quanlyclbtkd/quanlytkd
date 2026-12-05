@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-import {trialRequested,verifyExperimentalAuthority,reconstructG1File,rerunHistoricalGate} from './r15-cancellation/test-authority.mjs';
-import { restoreR13Runtime } from './exam-participant-identity-r14/scope.mjs';
-import { examParticipantIdentityPin } from './exam-participant-identity-r14/pin.mjs';
 import { restoreR12Runtime } from './exam-usability-r13/scope.mjs';
 import { examUsability } from './exam-usability-r13/pin.mjs';
 import { restoreR11Runtime } from './exam-legacy-scope-r12/scope.mjs';
@@ -38,7 +35,7 @@ const tcb=read('js/core/tuitionCommandBoundary.js'), svc=read('js/services/finan
 ok('P1 R1.2 month authority remains selected/canonical months',/const paidMonths = monthsList\.slice\(\)/.test(tcb)&&!/Math\.(floor|round|ceil)\s*\([^)]*numericAmount\s*\//.test(tcb));
 ok('P2 delete captures financial operation context before deferred _run',tcb.indexOf('captureFinancialWriteContext?.()')<tcb.indexOf("_run('tuition.deleteTransaction'"));
 ok('P3 delete single-flight identity includes financial context token',tcb.includes('financialWriteContextToken?.(operationContext)')&&tcb.includes('const deleteIdentity = `${operationToken}|${id}`'));
-ok('P4 delete evidence derives multi-month proof from the original operation context',tcb.includes('captureWriteEvidenceContext?.(month, operationContext)')&&tcb.includes('expectedContext:evidenceContext') && tcb.includes('months:deletedMonths'));
+ok('P4 delete evidence derives per-month context from original operation context',tcb.includes('captureWriteEvidenceContext?.(month, operationContext)')&&tcb.includes('expectedContext: evidenceContext'));
 ok('P5 delete/profile service APIs remain backward compatible with optional expectedContext',svc.includes('async deleteTransaction(txId, { expectedContext = null } = {})')&&svc.includes('async updateProfileAfterTxDelete(studentName, newPaidUntil, deletedMonths, { expectedContext = null } = {})'));
 ok('P6 context-bound delete/profile refs use original club',svc.includes("const clubId = expectedContext?.clubId || _clubId()")&&svc.includes("doc(_db(), 'clubs', clubId, 'transactions', id)")&&svc.includes("doc(_db(), 'clubs', clubId, 'profiles', studentName)"));
 ok('P7 QuickPay/Form/Combo final tail recheck original context',fin.includes('!_finCtxCurrent(intent.financialContext)')&&fin.includes('!_finCtxCurrent(expectedContext)'));
@@ -52,20 +49,14 @@ const r4Rules = usesQuarterReadOnlyContract(root);
 const rulesBeforeQuarterSeal = r4Rules
     ? crypto.createHash('sha256').update(restoreR3Runtime(root).restored['firestore.rules']).digest('hex')
     : sha('firestore.rules');
-const r13 = runtimeHash(root) === examParticipantIdentityPin.runtimeSHA256 ? restoreR13Runtime(root) : {};
-const r12 = runtimeHash(root, r13) === examUsability.runtimeSHA256 ? restoreR12Runtime(root, r13) : r13;
+const r12 = runtimeHash(root) === examUsability.runtimeSHA256 ? restoreR12Runtime(root) : {};
 const r11 = runtimeHash(root, r12) === examLegacyScope.runtimeSHA256 ? restoreR11Runtime(root, r12) : {};
 const r10 = runtimeHash(root, r11) === examAutoCollection.runtimeSHA256 ? restoreR10Runtime(root, r11) : {};
 const r9 = runtimeHash(root, r10) === examActivation.runtimeSHA256 ? restoreR9Runtime(root, r10) : {};
 const readOnlyRulesHash = runtimeHash(root, r9) === examGuardedCollection.runtimeSHA256
     ? crypto.createHash('sha256').update(restoreR8Runtime(root, r9)['firestore.rules']).digest('hex') : sha('firestore.rules');
-const exactTrialRules = trialRequested() && (() => {
-    const profile = verifyExperimentalAuthority(root);
-    reconstructG1File(root, 'firestore.rules', profile);
-    return rerunHistoricalGate(profile, 'tools/check-finance-delete-context-tail-r1-2a1.mjs');
-})();
-ok('P13 Rules reconstruct protected R1.2A hash', exactTrialRules || (rulesBeforeQuarterSeal === protectedRulesSHA
-    && (!r4Rules || readOnlyRulesHash === examQuarterR4.rulesSHA256)));
+ok('P13 Rules reconstruct protected R1.2A hash', rulesBeforeQuarterSeal === protectedRulesSHA
+    && (!r4Rules || readOnlyRulesHash === examQuarterR4.rulesSHA256));
 ok('P14 Indexes unchanged from protected R1.2A hash',sha('firestore.indexes.json')==='72ac0a7baf139b2ad52934be5efaf62c81dab8345be3d91ddf35700c949914f2');
 ok('P15 new phase gate is included in default check',String(pkg.scripts?.check||'').includes('check:finance-delete-context-tail-r1-2a1'));
 ok('P16 new phase gate is included in check:all',String(pkg.scripts?.['check:all']||'').includes('check:finance-delete-context-tail-r1-2a1'));

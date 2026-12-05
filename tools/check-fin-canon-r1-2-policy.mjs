@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { buildImportGraph } from './v11r2/import-graph.mjs';
 
 const root = process.cwd();
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const boundary = read('js/core/transactionCanonicalBoundary.js');
 const app = read('app.js');
+const index = read('index.html');
 let pass=0, fail=0;
 function check(name, cond, detail=''){ if(cond){pass++; console.log('✅',name);} else {fail++; console.error('❌',name+(detail?' — '+detail:''));} }
 function makeRuntime({canonicalMonths=[]}={}) {
@@ -51,10 +51,7 @@ async function drain(r){ for(let round=0;round<8 && r.timers.size;round++){const
 function safeOverlap(r){ return r.api.recordTransactionOverlap(r.month,{byDate:r.legacy,byTxMonth:r.legacy,byPackageMonth:[],sourceSeen:{byDate:true,byTxMonth:true,byPackageMonth:true},queryLimit:1200}); }
 
 console.log('\n=== FIN-CANON-R1.2 — Production no-migration policy ===\n');
-const scripts = buildImportGraph(root).edges.filter(edge => edge.from === 'index.html' && edge.kind === 'html-script');
-const boundaryEntries = scripts.filter(edge => edge.to === 'js/core/transactionCanonicalBoundary.js');
-const appEntries = scripts.filter(edge => edge.to === 'app.js');
-check('Production bundle still loads canonical boundary before app.js', boundaryEntries.length === 1 && appEntries.length === 1 && boundaryEntries[0].start < appEntries[0].start);
+check('Production bundle still loads canonical boundary before app.js', index.includes('./js/core/transactionCanonicalBoundary.js?v=fin-canon-r1-2-20261031') && index.indexOf('transactionCanonicalBoundary.js') < index.indexOf('<script defer src="app.js'));
 check('Production app still reports overlap from legacy snapshot owner', app.includes('window.recordTransactionQueryOverlap(monthStr'));
 check('Overlap measurement no longer invokes automatic cutover scheduling', !boundary.includes("scheduleAutomaticCutover(month, 'legacy-snapshots-ready')"));
 check('Non-dry-run production cutover is policy-blocked before cutover-in-flight state', boundary.indexOf("if (opts.dryRun === false)") < boundary.indexOf('global.__canonicalTxCutoverInFlight = true'));

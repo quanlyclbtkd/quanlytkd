@@ -55,8 +55,7 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-usability-r13-20261202";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -168,10 +167,6 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
  * @returns {{accepted:boolean,coalesced?:boolean,deduped?:boolean,reason?:string}}
  */
 export function requestExamPresentationRefresh(reason = 'profiles-server-fresh', profileAuthority = null) {
-    const token = _profileAuthorityToken(profileAuthority);
-    if (_isExamActive() && token && token === _lastRenderedProfileAuthorityToken && !_examRenderScheduled) {
-        return { accepted: true, deduped: true };
-    }
     if (_isExamActive()) {
         if (!FinanceService.getExamQuarterView()?.ledger) requestExamQuarterRefresh('exam-profile-ready');
         else FinanceService.refreshExamQuarterProfileProjection();
@@ -237,105 +232,11 @@ export function requestExamQuarterRefresh(reason = 'exam-quarter-refresh', optio
     const pending = FinanceService.loadExamQuarterEvidence(options);
     _triggerExamRender(reason);
     void pending.then(evidence => {
-        if (evidence?.contextKey && evidence.contextKey === FinanceService.getExamQuarterView()?.contextKey) {
-            _triggerExamRender('exam-quarter-evidence');
-        }
+        if (evidence && evidence === FinanceService.getExamQuarterView()) _triggerExamRender('exam-quarter-evidence');
     });
 }
 
-function renderExamCancellationHistory(view, profiles, cell, branchName, money, setText) {
-    const ledger = view?.ledger;
-    setText('examRecordedAmount', view?.verifiedComplete ? money(ledger.recordedRevenue) : '—');
-    setText('examCancelledAmount', view?.verifiedComplete ? money(ledger.cancelledAmount) : '—');
-    const history = document.getElementById('examCancellationHistory');
-    const historyBody = document.getElementById('examCancellationRows');
-    if (history && historyBody) {
-        const cancellations = ledger?.cancellations || [];
-        history.hidden = cancellations.length === 0;
-        if (historyBody.__examLedger !== ledger) {
-            const list = document.createDocumentFragment();
-            for (const item of cancellations) {
-                const row = document.createElement('tr');
-                row.dataset.examCancellationReceipt = item.id;
-                const profile = profiles[item.profileId];
-                cell(row, window.ProfileCanonicalStore?.resolveDisplayName?.(item.profileId, profile) || item.displayName);
-                cell(row, branchName(item.branch));
-                cell(row, item.id);
-                cell(row, money(item.amount));
-                cell(row, item.cancellation.reason);
-                list.append(row);
-            }
-            historyBody.replaceChildren(list);
-            historyBody.__examLedger = ledger;
-        }
-    }
-}
-
-function renderExamCancelAction(cell, profileId, receiptId, view) {
-    const candidate = FinanceService.examCancellationCandidate(profileId, view);
-    if (!candidate || candidate.id !== receiptId) return false;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn-sm bg-rose-50 text-rose-800';
-    button.textContent = 'Hủy ghi nhận';
-    button.disabled = FinanceService.isExamCancellationPending(receiptId);
-    button.addEventListener('click', () => window.cancelExamPayment(receiptId, profileId, button));
-    cell.append(button);
-    return true;
-}
-
-function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, view) {
-    if (payment) {
-        renderExamCancelAction(cell,profileId,payment.id,view);
-        return;
-    }
-    if (window.userRole !== 'admin' || cancelled) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn-sm bg-blue-50 text-blue-700';
-    button.textContent = '💰 Thu phí';
-    button.disabled = !FinanceService.examCollectionAvailableForProfile(profileId, view);
-    button.addEventListener('click', () => window.quickCollectExam(profileId, profile.branch));
-    cell.append(button);
-}
-
-export async function confirmExamCancellation(txId, profileId, button) {
-    const view = FinanceService.getExamQuarterView();
-    const record = FinanceService.examCancellationCandidate(profileId, view);
-    if (!record || record.id !== txId) {
-        if (['admin', 'owner'].includes(window.userRole)) window.showToast(FinanceService.examCancellationMessage());
-        return false;
-    }
-    if (FinanceService.isExamCancellationPending(txId)) return false;
-    const profile = window.__store?.profiles?.[profileId];
-    const name = window.ProfileCanonicalStore?.resolveDisplayName?.(profileId, profile) || record.displayName;
-    const branch = window.getBranchNameDisplay?.(record.branch) || record.branch;
-    const reason = window.prompt(`${name} · ${branch} · ${view.label}\nPhiếu ${txId} · ${record.amount.toLocaleString('vi-VN')} ₫\nHủy ghi nhận lệ phí và đăng ký của quý. Tiền đã thu và các khoản khác trên phiếu giữ nguyên.\n\nNhập lý do để xác nhận Hủy.`, '');
-    if (reason === null) return false;
-    const isCurrent = () => FinanceService.getExamQuarterView()?.contextKey === view.contextKey;
-    if (button) button.disabled = true;
-    try {
-        const result = await FinanceService.cancelExamPayment({ receiptId: txId, profileId, period: view.period, reason });
-        if (isCurrent()) window.showToast(result.status === 'CANCELLED' ? '✅ Đã hủy ghi nhận lệ phí.' : 'Phiếu này đã hủy ghi nhận.');
-        return true;
-    } catch (error) {
-        if (isCurrent() && error?.code !== 'finance/write-context-stale') {
-            window.showToast(String(error?.code || '').startsWith('exam/') ? error.message : 'Chưa hủy được lệ phí. Kiểm tra quyền hoặc kết nối mạng.');
-        }
-        return false;
-    } finally {
-        if (button?.isConnected && isCurrent()) button.disabled = FinanceService.examCancellationCandidate(profileId)?.id !== txId;
-    }
-}
-
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.ExamCancellationView = {
-        renderHistory: renderExamCancellationHistory,
-        renderAction: renderExamPaymentAction,
-        renderCancelAction: renderExamCancelAction,
-        confirm: confirmExamCancellation,
-    };
-    window.ExamRoster = ExamRoster;
     window.requestExamQuarterRefresh = requestExamQuarterRefresh;
     window.examQuarterForMonth = month => FinanceService.examQuarterForMonth(month);
     window.addEventListener('app:context-ready', () => requestExamQuarterRefresh('exam-context-ready'));

@@ -1,10 +1,5 @@
 // The migration resolver reads calendar strings directly. Host timezone is irrelevant.
 const romanQuarter = Object.freeze({ i: 1, ii: 2, iii: 3, iv: 4 });
-export const EXAM_FINANCIAL_DOCUMENT_SCHEMA = 'typed-payment-parts-v2';
-
-export function isTypedFinancialDocument(row) {
-    return [EXAM_FINANCIAL_DOCUMENT_SCHEMA, 'typed-payment-parts-v1'].includes(row?.financialSchemaR14);
-}
 const endDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const pad = n => String(n).padStart(2, '0');
 const unknown = reason => ({ status: 'UNKNOWN', periodKey: null, reason });
@@ -67,10 +62,6 @@ function writerMonth(row, kind) {
     return null;
 }
 export function resolveExamPeriod(row, kind, independentlySealedPeriod = '') {
-    if (kind === 'PAYMENT' && isTypedFinancialDocument(row)) {
-        return isExamPeriod(row.examPeriod) && row.examWriteRevision
-            ? metadataPeriod(row.examPeriod) : unknown('CURRENT_EXAM_PERIOD_REQUIRED');
-    }
     const components = Array.isArray(row.components) ? row.components.filter(isExamComponent) : [];
     const titles = [row.examTitle, ...components.flatMap(c => [c.examTitle, c.label])];
     if (kind === 'EXPENSE') titles.push(row.description);

@@ -41,9 +41,6 @@
 
 // ── Query Scale Metrics (singleton) ─────────────────────────────────────────
 
-import { quarterFromMonth, validDateMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { accountingComponents, getFinancialBookingMonth, getFinancialReceiptMonths } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-
 if (typeof window !== 'undefined') {
     window.__queryScaleMetrics = window.__queryScaleMetrics || {
         // Phase 3.8C fields
@@ -179,36 +176,8 @@ export function warnUnsafeLimit(queryName, reason, options) {
  * @param {string}   [options.metricsKey]      — key trong paginatedFetches
  * @param {function} [options.onPage]          — callback(pageItems, pageNum) sau mỗi trang
  * @param {function} [options.stopWhen]        — stopWhen(accumulatedItems) → boolean
- * @param {function} [options.endQueryBuilder] — Optional limit(1) witness after a full budget.
  * @returns {Promise<Array<{id: string, [key: string]: any}>>}
  */
-export function isServerConfirmedSnapshot(snapshot) {
-    return snapshot?.metadata?.fromCache === false && snapshot.metadata.hasPendingWrites === false;
-}
-
-async function readWithDeadline(read, ref, assertCurrent) {
-    assertCurrent();
-    let timer;
-    try {
-        const timeout = new Promise((_, reject) => {
-            timer = setTimeout(() => reject(Object.assign(new Error('Quá thời gian xác minh dữ liệu máy chủ.'),
-                { code: 'finance/read-timeout' })), 20000);
-        });
-        const snap = await Promise.race([read(ref), timeout]);
-        assertCurrent();
-        return snap;
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
-export async function readConfirmedServerSnapshot(read, ref, assertCurrent = () => {}) {
-    const snapshot = await readWithDeadline(read,ref,assertCurrent);
-    if (isServerConfirmedSnapshot(snapshot)) return snapshot;
-    throw Object.assign(new Error('Dữ liệu chưa được máy chủ xác nhận hoặc còn giao dịch đang đồng bộ.'),
-        {code:'finance/snapshot-unverified'});
-}
-
 export async function fetchAllMatchingDocs({
     baseQueryBuilder,
     pageSize   = 500,
@@ -217,10 +186,7 @@ export async function fetchAllMatchingDocs({
     metricsKey = '',
     onPage,
     stopWhen,
-    endQueryBuilder,
     requireComplete = typeof stopWhen !== 'function',
-    requireServer = requireComplete,
-    assertCurrent = () => {},
 } = {}) {
     const qs      = _qs();
     const t0      = Date.now();
@@ -229,11 +195,9 @@ export async function fetchAllMatchingDocs({
     let pages     = 0;
 
     let complete = false;
-    let allPagesServerConfirmed = true;
-    let failure = null;
     try {
         const sdk       = _getSDK();
-        const _getDocs  = requireServer ? (sdk.getDocsFromServer || sdk.getDocs) : sdk.getDocs;
+        const _getDocs  = sdk.getDocs;
 
         if (!_getDocs || !baseQueryBuilder) {
             if (requireComplete) throw new Error('Không thể đọc đủ dữ liệu: thiếu getDocs hoặc query builder.');
@@ -241,21 +205,16 @@ export async function fetchAllMatchingDocs({
         }
 
         while (pages < maxPages) {
-            assertCurrent();
-            const pageQuery = baseQueryBuilder(cursor);
+            const q    = baseQueryBuilder(cursor);
+            // [Phase 3.8D Fix] Bỏ dòng vô nghĩa: getDocs(_limit ? q : q) → getDocs(q)
+            // baseQueryBuilder đã tự include limit(pageSize) và startAfter(cursor)
+            const snap = await _getDocs(q);
             pages++;
-            const snap = requireServer ? await readConfirmedServerSnapshot(_getDocs, pageQuery, assertCurrent) : await _getDocs(pageQuery);
-            assertCurrent();
-            allPagesServerConfirmed &&= isServerConfirmedSnapshot(snap);
 
-            if (!snap || snap.empty) {
-                if (typeof onPage === 'function') { try { onPage([], pages); } catch (_) {} }
-                complete = true;
-                break;
-            }
+            if (!snap || snap.empty) { complete = true; break; }
 
             const rawDocs  = snap.docs;
-            const pageDocs = rawDocs.slice(0, pageSize).map(d => ({ ...d.data(), id: d.id }));
+            const pageDocs = rawDocs.slice(0, pageSize).map(d => ({ id: d.id, ...d.data() }));
             results.push(...pageDocs);
 
             if (typeof onPage === 'function') {
@@ -270,21 +229,10 @@ export async function fetchAllMatchingDocs({
             cursor = rawDocs[rawDocs.length - 1];
         }
 
-        if (!complete && requireComplete && requireServer && !stopWhen && cursor && endQueryBuilder) {
-            pages++;
-            const final = await readConfirmedServerSnapshot(_getDocs, endQueryBuilder(cursor), assertCurrent);
-            if (!Array.isArray(final.docs) || final.docs.length > 1) {
-                throw Object.assign(new Error('Không xác minh được điểm kết thúc nguồn giao dịch.'), {code:'finance/page-invalid'});
-            }
-            if (typeof onPage === 'function') { try { onPage(final.docs, pages); } catch (_) {} }
-            complete = final.docs.length === 0;
-        }
         if (!complete && requireComplete) {
-            throw Object.assign(new Error(`Chưa chứng minh đã đọc hết dữ liệu (maxPages=${maxPages}; ${metricsKey || reason}).`),
-                { code: 'finance/page-limit' });
+            throw new Error(`Chưa chứng minh đã đọc hết dữ liệu (maxPages=${maxPages}; ${metricsKey || reason}).`);
         }
     } catch (err) {
-        failure = err;
         const msg = (err && err.message) || String(err);
         if (msg.includes('index') || msg.includes('FAILED_PRECONDITION') || msg.includes('requires an index')) {
             console.warn(
@@ -295,6 +243,7 @@ export async function fetchAllMatchingDocs({
         } else {
             console.warn('[paginatedQuery] fetchAllMatchingDocs error:', msg);
         }
+        if (requireComplete) throw err;
     }
 
     const durationMs = Date.now() - t0;
@@ -306,8 +255,6 @@ export async function fetchAllMatchingDocs({
                 pages,
                 docs:      results.length,
                 complete,
-                allPagesServerConfirmed: allPagesServerConfirmed && !failure && pages > 0,
-                failure: failure?.code || (failure ? 'read-failed' : null),
                 durationMs,
                 reason,
                 lastAt:    Date.now(),
@@ -315,160 +262,8 @@ export async function fetchAllMatchingDocs({
         }
     }
 
-    if (failure && (requireComplete || requireServer)) throw failure;
     if (!complete) Object.defineProperty(results, 'complete', { value: false });
-    Object.defineProperty(results, 'serverConfirmed', { value: allPagesServerConfirmed && !failure && pages > 0 });
     return results;
-}
-
-export { getFinancialBookingMonth as getTransactionBookingMonth };
-
-export const FINANCIAL_MONTH_COVERAGE_SCHEMA = 'r14-financial-month-coverage-v1';
-const LEGACY_EVIDENCE_CAP = 200;
-const CERTIFIED_PAGE_SIZE = 500;
-const MAX_REPORT_PAGES = 36;
-const coverageError = (message, code) => Object.assign(new Error(message), { code });
-const validMonth = month => !!quarterFromMonth(month).periodKey;
-const digest = value => typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value);
-
-/** The existing canonical listener switch is separate from the reconciliation marker. */
-export function getVerifiedFinancialMonthStamp(config, clubId, month) {
-    const proof = config?.financialMonthCoverage;
-    const record = proof?.months?.[month];
-    if (!validMonth(month) || config?.canonicalTransactionReadVersion !== 1
-        || !Array.isArray(config.canonicalTransactionReadMonths) || !config.canonicalTransactionReadMonths.includes(month)
-        || proof?.schema !== FINANCIAL_MONTH_COVERAGE_SCHEMA || proof.clubId !== clubId || !clubId
-        || typeof proof.revision !== 'string' || !proof.revision.trim()
-        || !Number.isSafeInteger(record?.receipts) || record.receipts < 0 || record.unresolved !== 0
-        || !digest(record.idDigest) || !digest(record.totalsDigest)) return '';
-    return JSON.stringify([proof.revision, record.receipts, record.idDigest, record.totalsDigest]);
-}
-
-export { getFinancialReceiptMonths };
-
-function projectMonthEvidence(rows, months, indexed) {
-    const scoped = new Set(months);
-    const badMonths = new Set(), transactions = [], cashTransactions = [];
-    for (const tx of rows) {
-        const parts = accountingComponents(tx);
-        const cashMonth = getFinancialBookingMonth(tx);
-        const recorded = validDateMonth(tx.date);
-        const hints = [tx.paymentMonth, tx.month, recorded,
-            ...(Array.isArray(tx.packageMonths) ? tx.packageMonths : []),
-            ...(Array.isArray(tx.accountingMonths) ? tx.accountingMonths : [])];
-        const obligations = getFinancialReceiptMonths(tx, parts);
-        const impacted = months.filter(month => month === cashMonth || obligations?.includes(month) || hints.includes(month));
-        if (!obligations) {
-            for (const month of !cashMonth ? months : impacted) badMonths.add(month);
-            continue;
-        }
-        if (indexed) {
-            for (const month of months) {
-                if (obligations.includes(month) && !tx.accountingMonths?.includes(month)) badMonths.add(month);
-            }
-        }
-        if (months.some(month => obligations.includes(month))) transactions.push(tx);
-        if (scoped.has(cashMonth)) cashTransactions.push(tx);
-    }
-    return { transactions, cashTransactions, badMonths };
-}
-
-/** Complete source proof with bounded legacy verification and independent canonical months. */
-export async function readFinancialMonthEvidence({ colRef, months, assertCurrent = () => {}, maxPages = 10, reason }) {
-    const period = [...new Set(months)].sort();
-    if (!colRef?.parent?.id || !period.length || period.length > 12 || period.some(m => !validMonth(m))) {
-        throw new Error('Thiếu nguồn giao dịch hoặc kỳ báo cáo hợp lệ.');
-    }
-    if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > MAX_REPORT_PAGES) {
-        throw coverageError('Ngân sách đọc báo cáo không hợp lệ.', 'finance/page-budget-invalid');
-    }
-    const sdk = _getSDK();
-    const clubId = colRef.parent.id;
-    const settingsRef = sdk.doc(colRef.parent, 'settings', 'main_config');
-    let pointReadCount = 0, countQueryCount = 0;
-    const configFromServer = async () => {
-        pointReadCount++;
-        return (await readConfirmedServerSnapshot(sdk.getDocFromServer || sdk.getDoc, settingsRef, assertCurrent)).data();
-    };
-    const config = await configFromServer();
-    const stamps = new Map(period.map(m => [m, getVerifiedFinancialMonthStamp(config, clubId, m)]));
-    const certified = period.filter(m => stamps.get(m));
-    const unverified = period.filter(m => !stamps.get(m));
-    const sources = [], blocked = {};
-    let rows = [], proven = [];
-    const load = async (source, pageSize, pageLimit, filters, verifyEnd = false) => {
-        const events = {source, pageCount:0, documentCount:0, pageSizes:[], paginationComplete:false, allPagesServerConfirmed:false};
-        sources.push(events);
-        const after = (cursor, size) => sdk.query(colRef, ...filters,
-            ...(cursor ? [sdk.startAfter(cursor)] : []), sdk.limit(size));
-        const result = await fetchAllMatchingDocs({
-            baseQueryBuilder: cursor => after(cursor, pageSize),
-            endQueryBuilder: verifyEnd ? cursor => after(cursor, 1) : undefined,
-            assertCurrent, pageSize, maxPages: pageLimit, metricsKey: 'report-transactions:' + source, reason,
-            onPage(items, pageNumber) {
-                events.pageCount = pageNumber;
-                events.documentCount += items.length;
-                events.pageSizes.push(items.length);
-            },
-        });
-        Object.assign(events,{paginationComplete:true,allPagesServerConfirmed:true});
-        return result;
-    };
-    if (unverified.length) {
-        let eligible = true;
-        if (typeof sdk.getCountFromServer === 'function') {
-            countQueryCount++;
-            const snap = await readWithDeadline(sdk.getCountFromServer,sdk.query(colRef,sdk.limit(LEGACY_EVIDENCE_CAP + 1)),assertCurrent);
-            const count = snap.data()?.count;
-            eligible = Number.isSafeInteger(count) && count >= 0 && count <= LEGACY_EVIDENCE_CAP;
-        }
-        if (eligible) {
-            try {
-                rows = await load('bounded-legacy', LEGACY_EVIDENCE_CAP + 1, 1, []);
-                proven = period;
-            } catch (error) {
-                if (error.code !== 'finance/page-limit') throw error;
-            }
-        }
-        if (!proven.length) for (const month of unverified) blocked[month] = 'finance/report-coverage-unverified';
-    }
-    if (!proven.length && certified.length) {
-        const filters = [certified.length === 1
-            ? sdk.where('accountingMonths','array-contains',certified[0])
-            : sdk.where('accountingMonths','array-contains-any',certified)];
-        rows = await load('certified-accounting-months', CERTIFIED_PAGE_SIZE, maxPages, filters, true);
-        const latest = await configFromServer();
-        if (certified.some(month => getVerifiedFinancialMonthStamp(latest, clubId, month) !== stamps.get(month))) {
-            throw coverageError('Độ phủ tài chính đã thay đổi trong lúc đọc.', 'finance/coverage-changed');
-        }
-        proven = certified;
-    }
-    assertCurrent();
-    const source = sources.at(-1)?.source || 'coverage-unverified';
-    const byId = new Map(rows.map(row => [row.id,row]));
-    if (byId.size !== rows.length) throw coverageError('Trang dữ liệu tài chính bị trùng mã phiếu.', 'finance/coverage-changed');
-    const projected = projectMonthEvidence([...byId.values()], proven, source === 'certified-accounting-months');
-    for (const month of projected.badMonths) blocked[month] = 'finance/report-reconciliation-required';
-    const verifiedMonths = proven.filter(month => !blocked[month]);
-    const final = projected.badMonths.size ? projectMonthEvidence(rows, verifiedMonths, false) : projected;
-    return { transactions:final.transactions, cashTransactions:final.cashTransactions, verifiedMonths, blocked,
-        source, sources, rawDocsRead:sources.reduce((sum, item)=>sum+item.documentCount,0), distinctDocs:byId.size,
-        pageCount:sources.reduce((sum,item)=>sum+item.pageCount,0), pointReadCount, countQueryCount,
-        serverComplete:verifiedMonths.length === period.length };
-}
-
-export async function loadTransactionsForReportPeriod(options) {
-    // One indexed union returns a physical receipt once across overlapping months.
-    // A year allows 1,500 receipts per month without raising the pre-payment read budget.
-    const monthCount = new Set(options.months || []).size;
-    const maxPages = options.maxPages ?? Math.min(MAX_REPORT_PAGES, Math.max(12, monthCount * 3));
-    const evidence = await readFinancialMonthEvidence({...options, maxPages});
-    if (evidence.serverComplete || options.allowPartial === true) return evidence;
-    const code = Object.values(evidence.blocked).includes('finance/report-reconciliation-required')
-        ? 'finance/report-reconciliation-required' : 'finance/report-coverage-unverified';
-    throw coverageError(code === 'finance/report-reconciliation-required'
-        ? 'Chưa thể xuất báo cáo vì có phiếu tài chính cần đối soát trong kỳ đã chọn.'
-        : 'Chưa đối soát độ phủ tháng học phí. Dữ liệu lịch sử vượt giới hạn xác minh 200 phiếu.', code);
 }
 
 // ── loadTransactionsForPeriod ────────────────────────────────────────────────
@@ -605,7 +400,6 @@ export async function loadTransactionsForDateRange({
     reason   = '',
     pageSize = 500,
     maxPages = 50,
-    assertCurrent,
 } = {}) {
     const qs = _qs();
     const t0 = Date.now();
@@ -640,7 +434,6 @@ export async function loadTransactionsForDateRange({
         const metricsKey = `export-tx-date:${startDate}~${endDate}`;
         const docs = await fetchAllMatchingDocs({
             baseQueryBuilder: _builder,
-            assertCurrent,
             pageSize,
             maxPages,
             reason:     reason || `loadTransactionsForDateRange:${startDate}~${endDate}`,
@@ -703,20 +496,15 @@ export async function loadTransactionsForTxMonthRange({
     colRef,
     startMonth,
     endMonth,
-    monthField = 'txMonth',
     reason   = '',
     pageSize = 500,
     maxPages = 50,
-    assertCurrent,
 } = {}) {
     const qs = _qs();
     const t0 = Date.now();
 
     if (!colRef || !startMonth || !endMonth) {
         throw new Error('loadTransactionsForTxMonthRange: thiếu colRef / startMonth / endMonth.');
-    }
-    if (!['txMonth', 'paymentMonth'].includes(monthField)) {
-        throw new Error('loadTransactionsForTxMonthRange: trường tháng không hợp lệ.');
     }
 
     try {
@@ -733,19 +521,18 @@ export async function loadTransactionsForTxMonthRange({
 
         const _builder = (cursor) => {
             const constraints = [
-                _where(monthField, '>=', startMonth),
-                _where(monthField, '<=', endMonth),
-                _orderBy(monthField, 'asc'),
+                _where('txMonth', '>=', startMonth),
+                _where('txMonth', '<=', endMonth),
+                _orderBy('txMonth', 'asc'),
                 _limit(pageSize),
             ];
             if (cursor && _startAfter) constraints.push(_startAfter(cursor));
             return _query(colRef, ...constraints);
         };
 
-        const metricsKey = `${monthField === 'txMonth' ? 'export-tx-month' : 'export-payment-month'}:${startMonth}~${endMonth}`;
+        const metricsKey = `export-tx-month:${startMonth}~${endMonth}`;
         const docs = await fetchAllMatchingDocs({
             baseQueryBuilder: _builder,
-            assertCurrent,
             pageSize,
             maxPages,
             reason:     reason || `loadTransactionsForTxMonthRange:${startMonth}~${endMonth}`,
@@ -754,7 +541,7 @@ export async function loadTransactionsForTxMonthRange({
 
         const durationMs = Date.now() - t0;
         const fetch      = qs && qs.paginatedFetches[metricsKey];
-        if (qs && monthField === 'txMonth') {
+        if (qs) {
             qs.exportTxMonthRangeDocs  = docs.length;
             qs.exportTxMonthRangePages = fetch ? fetch.pages : 1;
             qs.lastExportReason        = reason || metricsKey;
@@ -768,7 +555,7 @@ export async function loadTransactionsForTxMonthRange({
         if (msg.includes('index') || msg.includes('FAILED_PRECONDITION') || msg.includes('requires an index')) {
             console.warn(
                 '[FirestoreIndexRequired] loadTransactionsForTxMonthRange cần composite index.\n' +
-                `  Fields: ${monthField} (range), ${monthField} (orderBy asc)\n` +
+                `  Fields: txMonth (range), txMonth (orderBy asc)\n` +
                 `  Reason: ${reason}\n` +
                 '  Tạo index trong Firebase Console → Firestore → Indexes.'
             );
@@ -807,7 +594,6 @@ export async function loadInventoryForDateRange({
     reason   = '',
     pageSize = 500,
     maxPages = 50,
-    assertCurrent,
 } = {}) {
     const qs = _qs();
     const t0 = Date.now();
@@ -842,7 +628,6 @@ export async function loadInventoryForDateRange({
         const metricsKey = `export-inv-date:${startDate}~${endDate}`;
         const docs = await fetchAllMatchingDocs({
             baseQueryBuilder: _builder,
-            assertCurrent,
             pageSize,
             maxPages,
             reason:     reason || `loadInventoryForDateRange:${startDate}~${endDate}`,

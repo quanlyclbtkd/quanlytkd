@@ -8,7 +8,6 @@
  * Expose toàn bộ lên window.* để app.js legacy và module runtime cùng dùng.
  * ─────────────────────────────────────────────────────────────────
  */
-import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ── 1. getRecentMonths ───────────────────────────────────────────────────────
 
@@ -63,25 +62,64 @@ function _normFinanceType(txOrType) {
     return raw === 'Thu nhập học' ? 'Học phí' : raw;
 }
 
-function _hasAccountingParts(tx) {
-    return tx.type === 'Học phí + Lệ phí thi' || (Array.isArray(tx.components) && tx.components.length > 0)
-        || (Array.isArray(tx.paymentComponents) && tx.paymentComponents.length > 0)
-        || Object.hasOwn(tx, 'paymentPartsR14') || Object.hasOwn(tx, 'examDisplayR14');
+function _monthMatchesTx(tx, month) {
+    if (!tx || !month) return false;
+    if (tx.txMonth === month || tx.paymentMonth === month || tx.month === month) return true;
+    if (tx.date && String(tx.date).startsWith(month)) return true;
+    return false;
+}
+
+function _componentAllocatedAmountForMonth(component, tx, month) {
+    const c = component || {};
+    const amount = Number(c.amount || 0);
+    if (amount <= 0) return 0;
+    if (c.kind === 'tuition' && Array.isArray(c.packageMonths) && c.packageMonths.length) {
+        return c.packageMonths.includes(month) ? amount / c.packageMonths.length : 0;
+    }
+    const cMonth = c.month || c.txMonth || (tx && (tx.txMonth || tx.paymentMonth)) || '';
+    if (cMonth && cMonth === month) return amount;
+    if (!cMonth && _monthMatchesTx(tx, month)) return amount;
+    return 0;
 }
 
 // ── 3. getTxAllocatedAmountForMonth ─────────────────────────────────────────
 
 /**
  * Tính số tiền phân bổ của transaction cho tháng month.
- * Dùng cùng khoản và tháng phân bổ với báo cáo cơ sở. Phạm vi truy vấn có thể
- * bao gồm cả tháng thu tiền và tháng hưởng học phí.
+ * - Học phí gói nhiều tháng (packageMonths) → chia đều
+ * - Các loại khác → dùng txMatchesSelectedMonth hoặc fallback so sánh txMonth/date
  * @param {Object} tx    - Transaction object
  * @param {string} month - Tháng cần kiểm tra dạng YYYY-MM
  * @returns {number}     - Số tiền phân bổ (>= 0)
  */
 export function getTxAllocatedAmountForMonth(tx, month) {
-    const selectedMonth = String(month || '').trim();
-    return accountingComponents(tx).reduce((sum, part) => sum + getFinancialComponentAmountForMonth(part, selectedMonth), 0);
+    const amount = Number(tx && tx.amount || 0);
+    const m = String(month || '').trim();
+
+    if (!tx || !m || amount <= 0) return 0;
+
+    const type = _normFinanceType(tx);
+
+    // Học phí gói nhiều tháng: phân bổ đều theo packageMonths
+    if (
+        type === 'Học phí' &&
+        Array.isArray(tx.packageMonths) &&
+        tx.packageMonths.length > 0
+    ) {
+        if (!tx.packageMonths.includes(m)) return 0;
+        return amount / tx.packageMonths.length;
+    }
+
+    // Dùng shared helper nếu có (Phase 4K-4F)
+    if (typeof window !== 'undefined' && typeof window.txMatchesSelectedMonth === 'function') {
+        return window.txMatchesSelectedMonth(tx, m) ? amount : 0;
+    }
+
+    // Fallback đơn giản: kiểm tra txMonth, paymentMonth, date
+    if (tx.txMonth === m || tx.paymentMonth === m) return amount;
+    if (tx.date && String(tx.date).startsWith(m)) return amount;
+
+    return 0;
 }
 
 // ── 4. loadTransactionsForMonthsInclusive ───────────────────────────────────
@@ -164,18 +202,17 @@ export function computeMonthlyFinanceHistory(transactions, months) {
     });
 
     (transactions || []).forEach(tx => {
-        if (!tx || tx.financialIntegrityR14) return;
-        const parts = accountingComponents(tx);
-        if (!parts.length) return;
-        const split = _hasAccountingParts(tx);
         months.forEach(month => {
             const row  = result[month];
 
             // Phase 4K-6K-G: components là nguồn kế toán chính cho Thu nhập học / Thu gộp.
-            if (split) {
+            const comps = typeof window !== 'undefined' && typeof window.getAccountingComponents === 'function'
+                ? window.getAccountingComponents(tx)
+                : (Array.isArray(tx.components) ? tx.components : []);
+            if (Array.isArray(comps) && comps.length && Array.isArray(tx.components) && tx.components.length) {
                 let used = false;
-                parts.forEach(c => {
-                    const ca = getFinancialComponentAmountForMonth(c, month);
+                comps.forEach(c => {
+                    const ca = _componentAllocatedAmountForMonth(c, tx, month);
                     if (!ca || ca <= 0) return;
                     used = true;
                     const kind = c.kind || '';
@@ -184,11 +221,13 @@ export function computeMonthlyFinanceHistory(transactions, months) {
                     else if (kind === 'inventory' || kind === 'inventoryDebt') { row.inventoryIncome += ca; row.income += ca; }
                     else { row.otherIncome += ca; row.income += ca; }
                 });
-                if (used) row.txCount++;
-                return;
+                if (used) { row.txCount++; return; }
             }
 
-            const allocated = getFinancialComponentAmountForMonth(parts[0], month);
+            // Dùng window version nếu có (để tương thích txMatchesSelectedMonth)
+            const allocated = typeof window !== 'undefined' && typeof window.getTxAllocatedAmountForMonth === 'function'
+                ? window.getTxAllocatedAmountForMonth(tx, month)
+                : getTxAllocatedAmountForMonth(tx, month);
 
             if (!allocated || allocated <= 0) return;
 

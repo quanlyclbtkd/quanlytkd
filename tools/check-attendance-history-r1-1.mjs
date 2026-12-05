@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import {pathToFileURL} from 'node:url';
-import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
+import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
 import {buildImportGraph} from './v11r2/import-graph.mjs';
 const root=process.cwd();
 const att=fs.readFileSync(path.join(root,'js/modules/attendance.js'),'utf8');
@@ -11,7 +11,7 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const reportFacade=fs.readFileSync(path.join(root,'js/modules/reports/reportExportFacade.js'),'utf8');
 const failures=[]; const passes=[]; const check=(n,ok,d='')=>{(ok?passes:failures).push(n);console.log(`${ok?'✅':'❌'} ${n}${d?' — '+d:''}`)};
 const NEW='att-history-r1-1-20261031';
-const _profile=checkerRuntimeProfile(root);
+const _profile=verifyRuntimeProfile(root);
 const _graph=buildImportGraph(root);
 const _mainEdge=_graph.edges.find(e=>e.from==='index.html'&&e.to==='js/main.js');
 const ACCEPTED_PARENT_LINEAGE=(_profile.identity.cacheLineageScopes||[]).find(scope=>(scope.edges||[]).some(edge=>Array.isArray(edge)&&edge[0]==='index.html'&&edge[1]==='js/main.js'))?.token||'';
@@ -75,13 +75,11 @@ if(process.env.ATT_R1_1_SKIP_CACHE!=='1'){
  check('ATTENDANCE_R1_1_INDEX_MAIN_USES_ACCEPTED_PARENT_TOKEN',!!ACCEPTED_PARENT_LINEAGE&&!!_mainEdge&&html.includes(_mainEdge.url)&&new URL(_mainEdge.url,'https://qa/').searchParams.get('v')===ACCEPTED_PARENT_LINEAGE);
  check('ATTENDANCE_R1_1_MAIN_ATTENDANCE_USES_NEW_TOKEN',main.includes(`./modules/attendance.js?v=${NEW}`));
  const reportEdge = './modules/reports/reportExportFacade.js?v=';
- const historicalRoot = _profile.g1 ?? root;
- const quarterRead = usesQuarterReadOnlyContract(historicalRoot);
- const reportParent = _profile.g1 || quarterRead
+ const reportParent = usesQuarterReadOnlyContract(root)
     ? _profile.identity.cacheLineageScopes.find(({edges}) => edges.some(([from,to]) =>
         from === 'js/main.js' && to === 'js/modules/reports/reportExportFacade.js'))?.token
     : NEW;
- const originalReportParent = quarterRead ? restoreR3Runtime(historicalRoot).restored['js/main.js'] : main;
+ const originalReportParent = usesQuarterReadOnlyContract(root) ? restoreR3Runtime(root).restored['js/main.js'] : main;
  check('ATTENDANCE_R1_1_MAIN_REPORT_PARENT_USES_NEW_TOKEN', !!reportParent && main.includes(reportEdge+reportParent)
     && originalReportParent.includes(reportEdge+NEW));
  check('ATTENDANCE_R1_1_ATTENDANCE_SERVICE_USES_NEW_TOKEN',att.includes(`../services/attendance.service.js?v=${NEW}`));

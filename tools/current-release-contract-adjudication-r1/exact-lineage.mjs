@@ -1,4 +1,3 @@
-import { examParticipantIdentityPin } from '../exam-participant-identity-r14/pin.mjs';
 import { examUsability } from '../exam-usability-r13/pin.mjs';
 import { examLegacyScope } from '../exam-legacy-scope-r12/pin.mjs';
 import { examAutoCollection } from '../exam-auto-collection-r11/pin.mjs';
@@ -26,7 +25,6 @@ const known=new Map([
   [examAutoCollection.runtimeSHA256,examAutoCollection.id],
   [examLegacyScope.runtimeSHA256,examLegacyScope.id],
   [examUsability.runtimeSHA256,examUsability.id],
-  [examParticipantIdentityPin.runtimeSHA256,examParticipantIdentityPin.id],
   [examFeeCheckpoint.runtimeSHA256,examFeeCheckpoint.id],
   [debtRenderCheckpoint.runtimeSHA256,debtRenderCheckpoint.id],
   [debtFilterPin.runtimeSHA256,debtFilterPin.id],

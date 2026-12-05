@@ -6,11 +6,11 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {parse} from './v11r2/vendor/acorn.mjs';
-import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
+import { resolveCheckerAuthority } from './current-lineage-governance-r1-1/checker-authority.mjs';
 
 // Same executable assertions run against the untouched parent and candidate.
 const root = path.resolve(process.env.FINANCE_LATENCY_SOURCE_ROOT || process.cwd());
-const { identity, currentManifest } = checkerFinancialAuthority(root);
+const { identity, currentManifest } = resolveCheckerAuthority(root);
 console.log(`FINANCE_LATENCY_SOURCE_IDENTITY=${identity.id}`);
 if (currentManifest) console.log(`FINANCE_LATENCY_CURRENT_MANIFEST_SHA256=${identity.manifestSHA256}`);
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
@@ -137,11 +137,9 @@ globalThis.window=globalThis;window.userRole='admin';
 window.__verifiedAuthContextState={ready:true,uid:'u',generation:1,sessionEpoch:1,authGeneration:1};
 window.__store={clubId:'A',db:{},profiles:{S:{profileId:'pS',branch:'CS1',tuitionFee:100}},transactions:[],allTransactions:[],currentUser:{uid:'u'}};
 window.getCanonicalTransactionReadMode=()=> 'legacy';window.allTransactions=[];
-let calls=[], provider, config={};
-window._fb_init={collection:(...args)=>({args,parent:{id:args[2]}}),doc:(...args)=>({args}),
-  async getDocFromServer(ref){calls.push({source:'settings'});const ack=await provider({source:'settings',ref});return {...ack,data:()=>config};},
-  async getCountFromServer(q){calls.push({source:'count'});await provider({source:'count',q});return {data:()=>({count:0})};},where:(field,op,value)=>({field,op,value}),or:(...filters)=>({filters}),limit:n=>({limit:n}),startAfter:cursor=>({cursor}),query:(ref,...constraints)=>({ref,constraints}),getDocs:q=>{
-  const w=q.constraints.flatMap(c=>c.filters || [c]).filter(c=>c.field), source=w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':w.some(x=>x.field==='accountingMonths')?'canonical':'byDate';
+let calls=[], provider;
+window._fb_init={collection:(...args)=>({args}),where:(field,op,value)=>({field,op,value}),limit:n=>({limit:n}),startAfter:cursor=>({cursor}),query:(ref,...constraints)=>({ref,constraints}),getDocs:q=>{
+  const w=q.constraints.filter(c=>c.field), source=w.some(x=>x.field==='accountingMonths')?'canonical':w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':'byDate';
   calls.push({source,month:w[0]?.value,cursor:q.constraints.some(c=>c.cursor)});return provider({source,q});
 }};
 const trusted={fromCache:false,hasPendingWrites:false};
@@ -149,13 +147,10 @@ const snap=(metadata=trusted,rows=[])=>({metadata,docs:rows.map((x,i)=>({id:x.id
 const {FinanceService:F}=await import(pathToFileURL(path.join(root,'js/services/finance.service.js')).href);
 window.FinanceService=F;
 provider=async()=>snap();calls=[];let e=await F.getCompleteMonthEvidence({month:'2026-01'});
-check('legacy negative evidence requires settings, bounded count and full server snapshot',()=>{
-  assert.equal(e.serverComplete,true);
-  assert.deepEqual(calls.map(x=>x.source),['settings','count','byDate']);
-});
+check('legacy negative evidence still requires all three server sources',()=>{assert.equal(e.serverComplete,true);assert.deepEqual(calls.map(x=>x.source),['byTxMonth','byDate','byPackageMonth']);});
 provider=async()=>{throw Object.assign(new Error('denied'),{code:'permission-denied'});};calls=[];e=await F.getCompleteMonthEvidence({month:'2026-02'});
 check('first-source rejection keeps baseline one-READ stop',()=>{assert.equal(e.serverComplete,false);assert.equal(calls.length,1);});
-provider=async({source})=>{if(source==='count')throw new Error('offline');return snap();};calls=[];e=await F.getCompleteMonthEvidence({month:'2026-03'});
+provider=async({source})=>{if(source==='byDate')throw new Error('offline');return snap();};calls=[];e=await F.getCompleteMonthEvidence({month:'2026-03'});
 check('second-source rejection keeps baseline two-READ stop',()=>{assert.equal(e.serverComplete,false);assert.equal(calls.length,2);});
 provider=async()=>snap({fromCache:true,hasPendingWrites:false});calls=[];e=await F.getCompleteMonthEvidence({month:'2026-04'});
 check('cache evidence cannot authorize unpaid',()=>assert.equal(e.serverComplete,false));
@@ -168,16 +163,8 @@ provider=async()=>snap();calls=[];await F.getCompleteMonthEvidence({month:'2026-
 check('completed negative evidence is not cached across operations',()=>assert.equal(calls.length,6));
 calls=[];const pending=deferred();provider=async()=>{await pending.promise;return snap();};const pa=F.getCompleteMonthEvidence({month:'2026-08'}),pb=F.getCompleteMonthEvidence({month:'2026-08'});pending.resolve();await Promise.all([pa,pb]);
 check('same-context active evidence retains existing single-flight',()=>assert.equal(calls.length,3));
-window.getCanonicalTransactionReadMode=()=> 'canonical';
-config={canonicalTransactionReadVersion:1,canonicalTransactionReadMonths:['2026-09'],
-    financialMonthCoverage:{schema:'r14-financial-month-coverage-v1',clubId:'A',revision:'fixture',
-          months:{'2026-09':{receipts:0,unresolved:0,idDigest:'a'.repeat(64),totalsDigest:'b'.repeat(64)}}}};
-provider=async()=>snap();calls=[];e=await F.getCompleteMonthEvidence({month:'2026-09'});
-check('canonical evidence uses one accountingMonths query between two settings checks',()=>{
-  assert.equal(e.serverComplete,true);
-  assert.deepEqual(calls.map(x=>x.source),['settings','canonical','settings']);
-});
-config={};
+window.getCanonicalTransactionReadMode=()=> 'canonical';provider=async()=>snap();calls=[];e=await F.getCompleteMonthEvidence({month:'2026-09'});
+check('canonical evidence remains one accountingMonths query',()=>{assert.equal(e.serverComplete,true);assert.equal(calls.length,1);assert.equal(calls[0].source,'canonical');});
 window.getCanonicalTransactionReadMode=()=> 'legacy';
 const {TuitionCommandBoundary:B}=await import(pathToFileURL(path.join(root,'js/core/tuitionCommandBoundary.js')).href);
 await import(pathToFileURL(path.join(root,'js/core/tuitionDebtCanonical.js')).href);
@@ -187,7 +174,7 @@ for(const size of [1,3,6,9,12]) {
   let d=await B.resolveTuitionSettlementForWrite({profile:p,studentName:'S',targetMonths:months});
   check(`${size} profile-paid months preserve zero READ`,()=>{assert.equal(d.status,'PAID');assert.equal(calls.length,0);});
   calls=[];d=await B.resolveTuitionSettlementForWrite({studentName:'S',targetMonths:months,expectedContext:F.captureFinancialWriteContext()});
-  check(`${size} unpaid months preserve exact successful READ count`,()=>{assert.equal(d.status,'VERIFIED_UNPAID');assert.equal(calls.length,3);});
+  check(`${size} unpaid months preserve exact successful READ count`,()=>{assert.equal(d.status,'VERIFIED_UNPAID');assert.equal(calls.length,3*size);});
   calls=[];provider=async()=>{throw new Error('offline');};d=await B.resolveTuitionSettlementForWrite({studentName:'S',targetMonths:months,expectedContext:F.captureFinancialWriteContext()});
   check(`${size} months preserve first-month failure stop`,()=>{assert.equal(d.status,'UNKNOWN');assert.equal(calls.length,1);});
 }

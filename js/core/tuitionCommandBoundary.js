@@ -11,8 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
-import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-usability-r13-20261202";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 const BUILD = 'tuition-command-cutover-20260730-v5u2';
@@ -158,43 +157,6 @@ function _tuitionWriteDecisionError(decision) {
   error.writeDecision = d;
   return error;
 }
-function _tuitionMonthsInReceipt(tx) {
-  if (!tx || tx.deleted === true || tx.isDeleted === true || ['deleted','reversed','void'].includes(String(tx.status || tx.state || '').toLowerCase())) return [];
-  return accountingComponents(tx).filter(part=>part.kind === 'tuition' && part.amount > 0)
-    .flatMap(part=>part.packageMonths?.length ? part.packageMonths : [part.month]);
-}
-
-function _settlementReceiptProjection(profile, name, months, rows) {
-  const stableId = _profileIdentity(profile,name);
-  const stableKeys = new Set([stableId,profile?.profileId,profile?.id,profile?.memberId,profile?.memberID,profile?.studentId]
-    .filter(Boolean).map(value=>String(value).trim()));
-  const normalize = value => String(value || '').normalize('NFC').trim().toLocaleLowerCase('vi');
-  const label = normalize(profile?.displayName || profile?.name || profile?.fullName || name);
-  let nameRoster;
-  let ambiguous = false;
-  const projected = [];
-  for (const row of rows) {
-    const receiptMonths = _tuitionMonthsInReceipt(row).filter(month=>months.includes(month));
-    if (!receiptMonths.length) continue;
-    const receiptId = String(row.profileId || row.studentId || row.memberId || row.memberID || '').trim();
-    if (receiptId) {
-      if (!stableKeys.has(receiptId)) continue;
-    } else {
-      const payer = normalize(row.studentName || row.profileName || row.name || row.memberName || row.description);
-      if (payer && payer !== label) continue;
-      if (!nameRoster) nameRoster = Object.entries(_profiles()).filter(([key,item]) =>
-        normalize(item?.displayName || item?.name || item?.fullName || key) === label);
-      const profileAuthority = window.getProfilesListenerMetrics?.();
-      const unique = payer === label && nameRoster.length === 1
-        && _profileIdentity(nameRoster[0][1],nameRoster[0][0]) === stableId
-        && profileAuthority?.fullAuthorityComplete === true && profileAuthority.authorityServerConfirmed === true;
-      if (!unique) { ambiguous = true; continue; }
-    }
-    projected.push({id:row.id,type:'Học phí',profileId:stableId,tuitionMonths:receiptMonths});
-  }
-  return {ambiguous,rows:projected};
-}
-
 async function _resolveTuitionSettlementForWrite({ profile, studentName, targetMonths, reason = 'tuition-write', expectedContext = null } = {}) {
   const name = String(studentName || '').trim(), months = _normalizeMonths(targetMonths), service = _service();
   const contextCurrent = () => !expectedContext || service.isFinancialWriteContextCurrent?.(expectedContext) === true;
@@ -207,32 +169,39 @@ async function _resolveTuitionSettlementForWrite({ profile, studentName, targetM
   const profileDecision = _classifyTuitionWriteSettlement(startProfile, profileOnly, { source: 'profile-only', evidenceReadCount: 0 });
   if (profileDecision.status !== 'UNRESOLVED') return profileDecision;
 
-  const month = months[0];
-  const evidenceContext = service.captureWriteEvidenceContext?.(month, expectedContext) || null;
-  if (expectedContext && (!evidenceContext || service.isWriteEvidenceContextCurrent?.(evidenceContext) !== true)) return stale();
-  const current = months.length === 1 && service.getCurrentMonthEvidenceForWrite?.({month,expectedContext:evidenceContext});
-  const evidenceReadCount = current?.strictCurrentCoverageComplete ? 0 : 1;
-  const evidence = evidenceReadCount
-    ? await service.getCompleteMonthEvidence?.({month,months,reason,expectedContext:evidenceContext})
-    : current;
-  if (!contextCurrent() || (evidenceContext && !service.isWriteEvidenceContextCurrent?.(evidenceContext))) return stale(evidenceReadCount);
-  if (!evidence?.serverComplete || evidence.contextStillCurrent !== true ||
-      !months.every(value=>evidence.verifiedMonths?.includes(value))) {
-    return { status:'UNKNOWN',code:evidence?.code || 'TUITION_SETTLEMENT_UNVERIFIED',evidence,evidenceReadCount };
+  const currentRows = typeof service.getRuntimeTransactionRowsForEvidence === 'function' ? service.getRuntimeTransactionRowsForEvidence() : [];
+  const currentSettlement = _canonicalSettlementWithEvidence(startProfile, name, months, currentRows, true);
+  const currentDecision = _classifyTuitionWriteSettlement(startProfile, currentSettlement, { source: 'current-evidence', evidenceReadCount: 0 });
+  if (currentDecision.status !== 'UNRESOLVED') return currentDecision;
+
+  const rowsById = new Map(); currentRows.forEach((tx, i) => rowsById.set(String(tx?.id || tx?.txId || 'ram:' + i), tx));
+  let evidenceReadCount = 0;
+  for (const month of months) {
+    if (!contextCurrent()) return stale(evidenceReadCount);
+    const evidenceContext = service.captureWriteEvidenceContext?.(month, expectedContext) || null;
+    if (expectedContext && (!evidenceContext || service.isWriteEvidenceContextCurrent?.(evidenceContext) !== true)) return stale(evidenceReadCount);
+    const current = service.getCurrentMonthEvidenceForWrite?.({ month, expectedContext: evidenceContext });
+    let evidence = current;
+    if (!current?.strictCurrentCoverageComplete) {
+      if (!contextCurrent()) return stale(evidenceReadCount);
+      evidence = await service.getCompleteMonthEvidence?.({ month, reason: reason + ':' + month, expectedContext: evidenceContext });
+      evidenceReadCount++;
+      if (!contextCurrent()) return stale(evidenceReadCount);
+    }
+    if (!evidence?.serverComplete || evidence?.contextStillCurrent !== true) {
+      return { status: 'UNKNOWN', code: evidence?.code || 'TUITION_SETTLEMENT_UNVERIFIED', evidence, evidenceReadCount };
+    }
+    (evidence.rows || []).forEach((tx, i) => rowsById.set(String(tx?.id || tx?.txId || month + ':' + i), tx));
   }
 
+  if (!contextCurrent()) return stale(evidenceReadCount);
   const latestProfile = _profiles()[name] || startProfile;
   if (_profileIdentity(latestProfile, name) !== startProfileId) return stale(evidenceReadCount);
-  const settlementProfile = {...latestProfile, profileId:startProfileId};
-  const projection = _settlementReceiptProjection(settlementProfile,name,months,evidence.rows || []);
-  const settlement = _canonicalSettlementWithEvidence(settlementProfile,name,months,projection.rows,true);
-  if (projection.ambiguous && !settlement.allSettled) {
-    return {status:'UNKNOWN',code:'TUITION_PARTICIPANT_UNVERIFIED',evidenceReadCount};
-  }
-  return _classifyTuitionWriteSettlement(latestProfile,settlement,{
-    source:evidenceReadCount ? 'server-complete-evidence' : 'strict-current-coverage',
-    rows:evidence.rows,evidenceReadCount,verifiedUnpaid:true,
-  });
+  const latestProfileOnly = _canonicalSettlementWithEvidence(latestProfile, name, months, [], false);
+  const latestProfileDecision = _classifyTuitionWriteSettlement(latestProfile, latestProfileOnly, { source: 'profile-only-after-await', evidenceReadCount });
+  if (latestProfileDecision.status !== 'UNRESOLVED') return latestProfileDecision;
+  const completeRows = Array.from(rowsById.values()), finalSettlement = _canonicalSettlementWithEvidence(latestProfile, name, months, completeRows, true);
+  return _classifyTuitionWriteSettlement(latestProfile, finalSettlement, { source: evidenceReadCount ? 'server-complete-evidence' : 'strict-current-coverage', rows: completeRows, evidenceReadCount, verifiedUnpaid: true });
 }
 function _canonicalPaidUntilAfterPayment(profile, paidMonths) {
   const owner = typeof window !== 'undefined' ? window.TuitionDebtCanonical : null;
@@ -665,19 +634,24 @@ export const TuitionCommandBoundary = Object.freeze({
         _removeLocalTransaction(id);
         completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id);
         const studentName = deleteStudentName;
-        const deletedMonths = _normalizeMonths(_tuitionMonthsInReceipt(tx));
-        let profileReconcileVerified = !analyzed?.requiresProfileReconcile || !!(studentName && deletedMonths.length);
+        const deletedMonths = _normalizeMonths(Array.isArray(tx.packageMonths) ? tx.packageMonths : (tx.txMonth ? [tx.txMonth] : []));
+        let profileReconcileVerified = true;
         let monthsToRemove = [];
         if (analyzed?.requiresProfileReconcile && studentName && deletedMonths.length) {
-          const month = deletedMonths[0];
-          const evidenceContext = service.captureWriteEvidenceContext?.(month, operationContext) || null;
-          if (!evidenceContext || service.isWriteEvidenceContextCurrent?.(evidenceContext) !== true) return contextStaleSuccess();
-          const evidence = await service.getCompleteMonthEvidence({
-            month, months:deletedMonths, reason:'tuition-delete-remaining-payment', expectedContext:evidenceContext,
-          });
-          if (!contextCurrent()) return contextStaleSuccess();
-          profileReconcileVerified = evidence?.serverComplete === true && evidence.contextStillCurrent === true
-            && deletedMonths.every(value=>evidence.verifiedMonths?.includes(value));
+          const rowsById = new Map();
+          for (const month of deletedMonths) {
+            if (!contextCurrent()) return contextStaleSuccess();
+            const evidenceContext = service.captureWriteEvidenceContext?.(month, operationContext) || null;
+            if (!evidenceContext || service.isWriteEvidenceContextCurrent?.(evidenceContext) !== true) return contextStaleSuccess();
+            const evidence = await service.getCompleteMonthEvidence({
+              month,
+              reason: 'tuition-delete-remaining-payment:' + month,
+              expectedContext: evidenceContext,
+            });
+            if (!contextCurrent()) return contextStaleSuccess();
+            if (!evidence?.serverComplete || evidence?.contextStillCurrent !== true) { profileReconcileVerified = false; break; }
+            (evidence.rows || []).forEach((row, i) => { if (String(row?.id || '') !== id) rowsById.set(String(row?.id || row?.txId || month + ':' + i), row); });
+          }
           if (profileReconcileVerified) {
             const canonical = window.TuitionDebtCanonical;
             if (!canonical?.extractTuitionTransactionMonths || !canonical?.reconcilePaidUntilFromMonthEvidence) throw new Error('[TuitionCommandBoundary] Canonical delete reconciliation helper chưa sẵn sàng.');
@@ -685,12 +659,8 @@ export const TuitionCommandBoundary = Object.freeze({
             const latestProfile = _profiles()[studentName] || deleteProfile;
             if (_profileIdentity(latestProfile, studentName) !== deleteProfileId) profileReconcileVerified = false;
             else {
-              const profileWithId = {...latestProfile,profileId:deleteProfileId};
-              const projection = _settlementReceiptProjection(profileWithId,studentName,deletedMonths,
-                (evidence.rows || []).filter(row=>String(row.id || '') !== id));
-              profileReconcileVerified = !projection.ambiguous;
-              const remainingTxMonths = canonical.extractTuitionTransactionMonths(profileWithId,studentName,{transactions:projection.rows});
-              if (profileReconcileVerified) monthsToRemove = deletedMonths.filter(month=>!remainingTxMonths.includes(month));
+              const remainingTxMonths = canonical.extractTuitionTransactionMonths(latestProfile, studentName, { transactions: Array.from(rowsById.values()) });
+              monthsToRemove = deletedMonths.filter(month => !remainingTxMonths.includes(month));
               if (monthsToRemove.length) {
                 const currentPaidMonths = _normalizeMonths(latestProfile.paidMonths || []);
                 const remainingProfilePaidMonths = currentPaidMonths.filter(month => !monthsToRemove.includes(month));
