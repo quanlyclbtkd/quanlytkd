@@ -243,6 +243,16 @@ try {
         await mobile.page.bringToFront();
         await openExam(mobile);
         await verified(mobile.page);
+        let oldUi;
+        if (process.env.R15_PREDECESSOR) {
+            const predecessorOrigin=await serve(process.env.R15_PREDECESSOR);
+            oldUi=await enter(predecessorOrigin,first,1280);
+            devices.push(oldUi);
+            await oldUi.page.bringToFront();
+            await openExam(oldUi);
+            await verified(oldUi.page);
+            assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'PAID');
+        }
         await desktop.page.bringToFront();
         const openCancel = (device,id)=>row(device.page,id).getByRole('button',{name:'Hủy ghi nhận',exact:true});
         assert.equal(await openCancel(desktop,'legacy').count(),0);
@@ -265,20 +275,23 @@ try {
         });
         assert.equal(blocked,'exam/cancelled-claim');
 
-        if (process.env.R15_PREDECESSOR) {
-            const predecessorOrigin=await serve(process.env.R15_PREDECESSOR);
-            const oldUi=await enter(predecessorOrigin,first,1280);
-            devices.push(oldUi);
+        if (oldUi) {
             await oldUi.page.bringToFront();
-            await openExam(oldUi);
-            await verified(oldUi.page);
             assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'PAID');
             const status=await oldUi.page.evaluate(()=>window.FinanceService.requireExamUnpaidForWrite({studentName:'quick',examTitle:'Thi Quý 4/2026',amount:250000}));
             assert.equal(status.status,'PAID');
             const [download]=await Promise.all([oldUi.page.waitForEvent('download'),oldUi.page.evaluate(()=>window.exportExamPaidList())]);
             const oldList=await openWorkbook(download,'r14-live-after-r15-cancel.xlsx');
             assert.equal(oldList.DS_ToanBo.filter(r=>r.includes('Demo Tên Trùng')).length,2);
-            report('R14 still blocks collection but its XLSX reads original receipt as paid',{collectionState:status.status,rowsWithDuplicateName:2,releaseHold:true});
+            await oldUi.context.setOffline(true);
+            let offlineDownloads=0;
+            oldUi.page.on('download',()=>offlineDownloads++);
+            await oldUi.page.evaluate(()=>window.exportExamPaidList());
+            assert.equal(offlineDownloads,0);
+            assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'PAID');
+            report('R14 opened before cancellation still exports the original receipt as paid when online',{
+                openedBeforeCancel:true,collectionState:status.status,rowsWithDuplicateName:2,
+                cacheShowsOldPaid:true,offlineDownloads,releaseHold:true});
             await oldUi.context.close();
         }
 
@@ -341,7 +354,7 @@ try {
         report('Quarter change while cancelling discards the old context without a write',{january});
         await mobile.context.setOffline(true);
         const offline=await runCancel(mobile,'crossInventory').catch(error=>String(error.message));
-        assert.match(offline,/Chưa xác nhận được thao tác Hủy|unavailable/u);
+        assert.match(offline,/Chưa xác nhận được thao tác Hủy|ngoại tuyến|unavailable/u);
         await mobile.context.setOffline(false);
         assert.equal((await logs()).size,3);
         assert.deepEqual((await sdk.getDocFromServer(txRef(receiptIds.crossInventory))).data(),preserved['receipt:crossInventory']);

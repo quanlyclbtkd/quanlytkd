@@ -14,7 +14,9 @@ function sdk({switchAfterAdd='',switchAfterUpdate='',switchOnRead=false,readReje
         collection:(db,...p)=>({kind:'col',path:p.join('/'),club:p[1]}),
         where:(...a)=>({kind:'where',a}),
         limit:n=>({kind:'limit',n}),
-        query:(col,...rest)=>({kind:'query',col,rest}),
+        query:(ref,...rest)=>({kind:'query',col:ref.col||ref,path:ref.path,rest:[...ref.rest||[],...rest]}),
+        documentId:()=> '__name__',
+        orderBy:field=>({kind:'order',field}),
         startAfter:x=>({kind:'after',x}),
         async getDocs(q){
             const club=q?.col?.club||'A';
@@ -27,6 +29,7 @@ function sdk({switchAfterAdd='',switchAfterUpdate='',switchOnRead=false,readReje
         async getDocsFromServer(){
             return {docs:[],size:0,metadata:{fromCache:false,hasPendingWrites:false}};
         },
+        async getCountFromServer(){return {data:()=>({count:0})};},
         async getDocFromServer(ref){
             if(ref.path.endsWith('/examObligations/2026-Q4')) return typedQuarterSnapshot('2026-Q4');
             if(ref.path.endsWith('/participants/S')) {

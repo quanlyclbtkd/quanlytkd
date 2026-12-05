@@ -46,7 +46,7 @@ import {
     classifyProfileStatus,
 } from '../data/profileStatusConfig.js';
 import { getListenerMetrics } from '../utils/listeners.js';
-import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r15-exam-cancellation-20261205";
+import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
 
 // ── Backward compat aliases (Phase 3.7B callers dùng tên cũ) ──────────────
 export { getActiveQueryValues as getActiveStatusValues };

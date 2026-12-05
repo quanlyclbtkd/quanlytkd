@@ -55,7 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-exam-cancellation-20261205";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -167,6 +168,10 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
  * @returns {{accepted:boolean,coalesced?:boolean,deduped?:boolean,reason?:string}}
  */
 export function requestExamPresentationRefresh(reason = 'profiles-server-fresh', profileAuthority = null) {
+    const token = _profileAuthorityToken(profileAuthority);
+    if (_isExamActive() && token && token === _lastRenderedProfileAuthorityToken && !_examRenderScheduled) {
+        return { accepted: true, deduped: true };
+    }
     if (_isExamActive()) {
         if (!FinanceService.getExamQuarterView()?.ledger) requestExamQuarterRefresh('exam-profile-ready');
         else FinanceService.refreshExamQuarterProfileProjection();
@@ -266,25 +271,31 @@ function renderExamCancellationHistory(view, profiles, cell, branchName, money, 
     }
 }
 
-function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, view) {
-    const role = window.userRole;
-    const canCancel = payment && (role === 'admin' || role === 'owner');
-    const candidate = canCancel && FinanceService.examCancellationCandidate(profileId, view);
-    if (!candidate && (role !== 'admin' || payment || cancelled)) return;
-
+function renderExamCancelAction(cell, profileId, receiptId, view) {
+    const candidate = FinanceService.examCancellationCandidate(profileId, view);
+    if (!candidate || candidate.id !== receiptId) return false;
     const button = document.createElement('button');
     button.type = 'button';
-    if (candidate) {
-        button.className = 'btn-sm bg-rose-50 text-rose-800';
-        button.textContent = 'Hủy ghi nhận';
-        button.disabled = FinanceService.isExamCancellationPending(candidate.id);
-        button.addEventListener('click', () => window.cancelExamPayment(candidate.id, profileId, button));
-    } else {
-        button.className = 'btn-sm bg-blue-50 text-blue-700';
-        button.textContent = '💰 Thu phí';
-        button.disabled = !FinanceService.examCollectionAvailableForProfile(profileId, view);
-        button.addEventListener('click', () => window.quickCollectExam(profileId, profile.branch));
+    button.className = 'btn-sm bg-rose-50 text-rose-800';
+    button.textContent = 'Hủy ghi nhận';
+    button.disabled = FinanceService.isExamCancellationPending(receiptId);
+    button.addEventListener('click', () => window.cancelExamPayment(receiptId, profileId, button));
+    cell.append(button);
+    return true;
+}
+
+function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, view) {
+    if (payment) {
+        renderExamCancelAction(cell,profileId,payment.id,view);
+        return;
     }
+    if (window.userRole !== 'admin' || cancelled) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-sm bg-blue-50 text-blue-700';
+    button.textContent = '💰 Thu phí';
+    button.disabled = !FinanceService.examCollectionAvailableForProfile(profileId, view);
+    button.addEventListener('click', () => window.quickCollectExam(profileId, profile.branch));
     cell.append(button);
 }
 
@@ -321,8 +332,10 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     window.ExamCancellationView = {
         renderHistory: renderExamCancellationHistory,
         renderAction: renderExamPaymentAction,
+        renderCancelAction: renderExamCancelAction,
         confirm: confirmExamCancellation,
     };
+    window.ExamRoster = ExamRoster;
     window.requestExamQuarterRefresh = requestExamQuarterRefresh;
     window.examQuarterForMonth = month => FinanceService.examQuarterForMonth(month);
     window.addEventListener('app:context-ready', () => requestExamQuarterRefresh('exam-context-ready'));

@@ -33,7 +33,8 @@ const legacyProfile = sliceBetween(app, "window.openProfile =", "window.addAchie
 const branchCfg = sliceBetween(app, "window.applyClubConfigUI =", "window.handleLogin =");
 const appCat = sliceBetween(app, "window.getCategoryOptionHtml =", "window.loadInvCategories =");
 const renderApp = sliceBetween(app, "function renderApp(reason)", "window.renderExamList =");
-const examRender = sliceBetween(app, "window.renderExamList = () =>", "window.cancelExamPayment =");
+const examRender = app.includes('window.ExamRoster?.render(')
+    ? read('js/ui/examRoster.js') : sliceBetween(app, "window.renderExamList = () =>", "window.cancelExamPayment =");
 const miRefresh = sliceBetween(app, "window._refreshMiHistoryBadges = async", "window.recalcMiInvDebt =");
 const miHistory = sliceBetween(app, "window.loadMiPaymentHistory =", "window.updateMultiItemTotal =");
 const invCat = sliceBetween(inv, "window.getCategoryOptionHtml =", "window.loadInvCategories =");

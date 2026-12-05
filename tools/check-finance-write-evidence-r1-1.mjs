@@ -14,7 +14,7 @@ window.guardFinancialWriteIntent=()=>true;window.isFinancialWriteAllowed=()=>tru
 let sourcePages={}; let getDocsCalls=0; let delayMs=0; let config={};
 function where(field,op,value){return{t:'where',field,op,value}} function limit(n){return{t:'limit',n}} function startAfter(cursor){return{t:'cursor',cursor}}
 function or(...filters){return{t:'or',filters}}
-function query(ref,...constraints){return{ref,constraints}} function collection(...args){return{args,parent:{id:args[2]}}} function doc(...args){return{args}}
+function query(ref,...constraints){return{ref,path:ref.path,constraints:[...ref.constraints||[],...constraints]}} function collection(...args){return{args,path:args.slice(1).join('/'),parent:{id:args[2]}}} function doc(...args){return{args}}
 function sourceOf(query) {
     const filters = query.constraints
         .flatMap(filter => filter.t === 'or' ? filter.filters : [filter])
@@ -25,8 +25,8 @@ function sourceOf(query) {
     return 'byDate';
 }
 function pageIndex(q){return q.constraints.some(x=>x.t==='cursor')?1:0}
-function snap(spec={}){const docs=(spec.rows||[]).map((data,i)=>({id:data.id||`d${i}`,data:()=>({...data})}));return{docs,size:docs.length,metadata:spec.metadata,forEach(cb){docs.forEach(cb)}}}
-window._fb_init={query,where,or,limit,startAfter,collection,doc,async getDocs(q){getDocsCalls++; if(delayMs)await sleep(delayMs);const src=sourceOf(q),idx=pageIndex(q),spec=(sourcePages[src]||[])[idx]||{rows:[],metadata:{fromCache:false,hasPendingWrites:false}};return snap(spec)},arrayUnion:(...x)=>({arrayUnion:x}),arrayRemove:(...x)=>({arrayRemove:x})};
+function snap(spec={}){const docs=(spec.rows||[]).map((data,i)=>{const id=data.id||`d${i}`;return{id,ref:{path:`${spec.path}/${id}`},data:()=>({...data})}});return{docs,size:docs.length,metadata:spec.metadata,forEach(cb){docs.forEach(cb)}}}
+window._fb_init={query,where,or,limit,startAfter,collection,doc,documentId:()=> '__name__',orderBy:field=>({t:'order',field}),async getDocs(q){getDocsCalls++; if(delayMs)await sleep(delayMs);const src=sourceOf(q),idx=pageIndex(q),spec=(sourcePages[src]||[])[idx]||{rows:[],metadata:{fromCache:false,hasPendingWrites:false}};return snap(spec)},arrayUnion:(...x)=>({arrayUnion:x}),arrayRemove:(...x)=>({arrayRemove:x})};
 window.__store.db={}; window.__store.colRef={};
 window._fb_init.getDocFromServer=async()=>({metadata:{fromCache:false,hasPendingWrites:false},data:()=>config});
 await import(`../js/core/tuitionDebtCanonical.js?fw=${Date.now()}`);
@@ -142,7 +142,9 @@ resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',
     window.__store.profiles={'nguyen-a':{displayName:'Nguyen A',status:'active',branch:'CS1'}};
     window._fb_init.getDocFromServer=async ref => ref.args.includes('examObligations')
         ? typedQuarterSnapshot('2026-Q3') : serverSnapshot({});
-    window._fb_init.getDocsFromServer=async query=>snap({metadata:trusted,rows:query.constraints.some(c=>c.field==='examPeriod') ? [
+    const isExamSource=q=>q.constraints.some(c=>c.field==='examPeriod');
+    window._fb_init.getCountFromServer=async q=>({data:()=>({count:isExamSource(q)?1:0})});
+    window._fb_init.getDocsFromServer=async query=>snap({metadata:trusted,path:query.path,rows:isExamSource(query) ? [
         {id:'exam1',type:'Lệ phí thi',profileId:'nguyen-a',studentName:'Nguyen A',txMonth:'2026-09',
             date:'2026-09-10',examPeriod:'2026-Q3',examWriteRevision:'fixture-r14',financialSchemaR14:'typed-payment-parts-v2',
             amount:250000,examAmount:250000,ordinaryAmountR14:0},
@@ -150,9 +152,10 @@ resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',
     const verified=await FinanceService.loadExamQuarterEvidence();
     d=await FinanceService.resolveExamPaymentForWrite({studentName:'nguyen-a',amount:250000});
     ok('QUICKCOLLECT_VERIFIED_QUARTER_POSITIVE_ZERO_WRITE_DECISION',
-        verified?.ledger?.count===1 && d.status==='PAID' && d.period==='2026-Q3' && d.source==='verified-quarter-positive');
+        verified?.verifiedComplete===true && verified.ledger.count===1 && d.status==='PAID' && d.period==='2026-Q3' && d.source==='verified-quarter-positive');
     delete window.__store.currentUser;
     delete window._fb_init.getDocsFromServer;
+    delete window._fb_init.getCountFromServer;
     delete window._fb_init.getDocFromServer;
 } else if (usesQuarterReadOnlyContract()) {
     ok('QUICKCOLLECT_MONTHLY_READ_IS_NOT_QUARTER_AUTHORITY',d.status==='UNKNOWN');

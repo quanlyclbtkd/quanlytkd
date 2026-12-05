@@ -24,10 +24,14 @@ const scopePath = (from, to) => {
     return url.pathname + url.search;
 };
 const facade = scopePath('js/main.js', 'js/modules/reports/reportExportFacade.js');
+let strictQuarterExport = false;
 if (process.env.A9R18_R15_LOCAL_TRIAL === 'exact-loopback') {
     const {verifyR15Authority}=await import('../r15-cancellation/test-authority.mjs');
-    verifyR15Authority(process.cwd());
-    assert.match(facade, /\?v=a9r18-r15-exam-cancellation-20261205$/u);
+    const {manifest}=verifyR15Authority(process.cwd());
+    if (manifest.id==='A9R18_R15_1_QUARTER_COMPLETENESS_TEST_ONLY') {
+        assert.match(facade, /\?v=a9r18-r15-1-exam-quarter-proof-20261205$/u);
+        strictQuarterExport = true;
+    } else assert.match(facade, /\?v=a9r18-r15-(?:exam-cancellation|1-exam-mobile)-20261205$/u);
 } else {
     assert.match(facade, /\?v=a9r18-r14-r8-2-report-closure-20261204$/u);
 }
@@ -236,6 +240,26 @@ if (mode==='business') {
     if (process.env.R824_PROFILE_ACCEPTANCE === '1') proof.profileIdentity=await verifyProfileIdentityInUI(desktop);
     proof.runtimeSHA256=process.env.R824_RUNTIME_SHA256;
     proof.serverEvidence = await desktop.page.evaluate`);
+    if (strictQuarterExport) {
+        replace('R3 partial Excel shows the verified subset with explicit incomplete coverage',
+            'Historical quarter keeps verified rows visible and blocks an incomplete registration workbook');
+        replace(String.raw`        const [download]=await Promise.all([desktop.page.waitForEvent('download'),exportPaid(desktop.page).click()]);
+        const book=readXlsx.read(fs.readFileSync(await download.path()),{type:'buffer'});
+        assert.equal(download.suggestedFilename(),'DS_DangKyThi_2026-Q3.xlsx');
+        const rows=readXlsx.utils.sheet_to_json(book.Sheets.DS_ToanBo,{header:1,defval:''});
+        assert.match(rows[2][0],/Phần đã xác minh/u);
+        const paid=rows.filter(r=>Number.isInteger(r[0]));
+        assert.deepEqual(paid.map(r=>r[1]),[named.history]);
+        assert.match(rows[2][0],/250\.000 ₫/u);`, `        assert(await exportPaid(desktop.page).isDisabled());
+        assert.equal(await desktop.page.evaluate(()=>window.FinanceService.getExamQuarterView().ledger.byProfile.history.amount),250000);
+        let downloads=0;
+        const observe=()=>downloads++;
+        desktop.page.on('download',observe);
+        await desktop.page.evaluate(()=>window.exportExamPaidList());
+        desktop.page.off('download',observe);
+        assert.equal(downloads,0);
+        assert.match(await desktop.page.locator('#toastMessage').innerText(),/Chưa tải đủ chứng từ quý/u);`);
+    }
 }
 const runner = path.join(path.dirname(original), `.r823-browser-${randomUUID()}.mjs`);
 try {

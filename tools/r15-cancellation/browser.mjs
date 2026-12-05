@@ -58,7 +58,76 @@ replace("    await page.locator('#mainApp').waitFor({ state:'visible' });", `   
             alerts:[...document.querySelectorAll('#loginOverlay [role=alert]')].map(el=>el.textContent)}));
         throw Error('Local sign-in failed: '+JSON.stringify({state,logs:logs.slice(-8),errors}),{cause:error});
     });`);
-harness += '\n' + fs.readFileSync(path.join(import.meta.dirname, 'browser-cases.mjs'), 'utf8');
+const mobileMode = process.env.R151_BROWSER;
+if (mobileMode) {
+    assert(['late','scale','transport','coverage'].includes(mobileMode));
+    if (process.env.R151_REAL_CLOCK==='1') {
+        replace("    if (!operator) await page.clock.setFixedTime(new Date('2026-12-02T05:00:00Z'));", '');
+    }
+    if (process.env.R151_NARROW_ROUTE==='1') {
+        replace("    if (!unproxied) await context.route('**/*', route=>{", `    if (!unproxied) await context.route(url=>url.href.startsWith(cdn) || url.href===xlsxUrl, route=>{`);
+    }
+    if (process.env.R151_LONG_POLL==='1') {
+        replace("        const refs = new WeakSet(); export function getFirestore(app) { const db=sdk.getFirestore(app);\n"
+            +"        if (!refs.has(db)) sdk.connectFirestoreEmulator(db,'127.0.0.1',${+firestoreAddress.split(':')[1]});\n"
+            +"        refs.add(db); return db; }", `        const refs = new WeakMap();
+        export function getFirestore(app) {
+            if (refs.has(app)) return refs.get(app);
+            const db=sdk.initializeFirestore(app,{experimentalForceLongPolling:true});
+            sdk.connectFirestoreEmulator(db,'127.0.0.1',8180);
+            refs.set(app,db);
+            return db;
+        }`);
+    }
+    replace('    const page = await context.newPage();', '    const page = await context.newPage();\n    await page.bringToFront();');
+    replace('    await page.waitForFunction(()=>window.__store?.profiles?.quick && window.__verifiedAuthContextState?.ready);', `
+    await page.waitForFunction(()=>window.__store?.profiles?.quick && window.__verifiedAuthContextState?.ready).catch(async error=>{
+        const state=await page.evaluate(()=>({actor:window.__verifiedAuthContextState?.uid,ready:window.__verifiedAuthContextState?.ready,
+            size:Object.keys(window.__store?.profiles||{}).length,profileAuthority:window.getProfilesListenerMetrics?.().authorityFreshness}));
+        throw Error('Profiles boot did not settle: '+JSON.stringify({state,errors,logs:logs.slice(-10)}),{cause:error});
+    });`);
+    replace('            metrics.snapshots++;', `            metrics.snapshots++;
+            (window.__r151ListenerPaths ||= []).push({at:performance.now(),
+                path:args[0]?.path || args[0]?._query?.path?.canonicalString?.() || 'unknown'});`);
+    replace('        export function getDoc(...args) {', `        export async function getCountFromServer(ref) {
+            const filters=ref._query?.filters || [];
+            const period=filters.find(item=>item.field?.canonicalString?.()==='examPeriod')?.value?.stringValue;
+            const expense=filters.some(item=>item.field?.canonicalString?.()==='type' && item.value?.stringValue==='Chi phí kỳ thi');
+            const entry=period || expense ? {kind:'count',source:period?'exam-period':'exam-expense-month',period,started:performance.now()} : null;
+            if (entry) (window.__r151Reads ||= []).push(entry);
+            if (entry && window.__r151Delay) await new Promise(resolve=>setTimeout(resolve,window.__r151Delay));
+            const result=await sdk.getCountFromServer(ref);
+            if (entry) Object.assign(entry,{count:result.data().count,finished:performance.now()});
+            return result;
+        }
+        export function getDoc(...args) {`);
+    replace('            const snap = await sdk.getDocsFromServer(ref);', `
+            const filters=ref._query?.filters || [];
+            const period=filters.find(item=>item.field?.canonicalString?.()==='examPeriod')?.value?.stringValue;
+            const expense=filters.some(item=>item.field?.canonicalString?.()==='type' && item.value?.stringValue==='Chi phí kỳ thi');
+            const entry=period || expense ? {kind:'query',source:period?'exam-period':'exam-expense-month',
+                period,started:performance.now()} : null;
+            if (entry) (window.__r151Reads ||= []).push(entry);
+            if (period) await window.__r151PauseQuarter?.(period);
+            if (entry && window.__r151Delay) await new Promise(resolve=>setTimeout(resolve,window.__r151Delay));
+            const raw = await sdk.getDocsFromServer(ref);
+            const snap = entry && window.__r151ShapeSnapshot ? window.__r151ShapeSnapshot(entry,raw) : raw;
+            if (entry) Object.assign(entry,{documents:snap.size,finished:performance.now(),
+                serverDocuments:raw.size,
+                confirmed:!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites,
+                firstId:snap.docs[0]?.id,lastId:snap.docs.at(-1)?.id});`);
+    replace('            metrics.pointCalls++;', `
+            metrics.pointCalls++;
+            const parts=ref.path.split('/');
+            const entry=parts[0]==='clubs' && (parts.length===2 || parts.length===4 && parts[2]==='examObligations')
+                ? {kind:'point',path:ref.path,started:performance.now()} : null;
+            if (entry) (window.__r151Reads ||= []).push(entry);
+            if (entry && window.__r151Delay) await new Promise(resolve=>setTimeout(resolve,window.__r151Delay));`);
+    replace('            if (trace) (window.__examServerReads ||= []).push({path:ref.path, exists:snap.exists(),',
+        '            if (entry) entry.finished=performance.now();\n            if (trace) (window.__examServerReads ||= []).push({path:ref.path, exists:snap.exists(),');
+}
+const cases = mobileMode ? '../r151-exam/mobile-cases.mjs' : 'browser-cases.mjs';
+harness += '\n' + fs.readFileSync(path.join(import.meta.dirname, cases), 'utf8');
 const runner = path.join(path.dirname(source), '.r15-browser-' + randomUUID() + '.mjs');
 try {
     fs.writeFileSync(runner, harness, { flag:'wx' });

@@ -136,54 +136,160 @@ function _recordEvidenceAudit(row) {
     metrics.requests.push({ ...row, at: Date.now() });
     if (metrics.requests.length > 100) metrics.requests.shift();
 }
-async function _readCompleteQuerySource({ ctx, source, buildQuery, pageSize = 500, maxPages = 100, quarterRead = null }) {
-    const { getDocs, startAfter } = _sdk();
-    let cursor = null, pageCount = 0, paginationComplete = false, allPagesServerConfirmed = true;
-    let failure = null;
-    const rows = [];
-    for (let i = 0; i < maxPages; i++) {
-        if (quarterRead && !quarterRead.current()) break;
-        let snap;
-        try {
-            snap = await (quarterRead?.getPage || getDocs)(buildQuery(cursor, pageSize, startAfter));
-        } catch (error) {
-            if (!quarterRead) throw error;
-            allPagesServerConfirmed = false;
-            failure = String(error?.code || 'read-failed').split('/').at(-1);
-            pageCount++;
-            break;
-        }
-        pageCount++;
-        const confirmed = isServerConfirmedSnapshot(snap);
-        if (!confirmed) allPagesServerConfirmed = false;
-        if (quarterRead && !confirmed) {
-            failure = 'snapshot-not-confirmed';
-            break;
-        }
-        if (quarterRead && !quarterRead.current()) break;
-        for (const d of (snap?.docs || [])) {
-            rows.push({ ...d.data(), id: d.id });
-        }
-        if ((snap?.docs?.length || 0) < pageSize) { paginationComplete = true; break; }
-        cursor = snap.docs[snap.docs.length - 1];
-        if (!cursor) break;
+const EXAM_PAGE_SIZE = 200;
+const EXAM_MAX_PAGES = 12;
+const EXAM_READ_TIMEOUT_MS = 20_000;
+const examIdEncoder = new TextEncoder();
+
+function _examIdAdvances(previous, next) {
+    if (!previous) return true;
+    const a = examIdEncoder.encode(previous), b = examIdEncoder.encode(next);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+        if (a[i] !== b[i]) return a[i] < b[i];
     }
-    if (quarterRead && !paginationComplete && !failure && pageCount === maxPages) failure = 'page-limit';
-    return { source, rows, pageCount, documentCount: rows.length, paginationComplete, allPagesServerConfirmed,
-        financialIntegrityComplete: rows.every(row => !row.financialIntegrityR14), failure };
+    return a.length < b.length;
+}
+
+function _examReadError(code, step) {
+    return Object.assign(new Error(code), { code, step });
+}
+
+async function _readCompleteQuerySource({ col, source, constraints, matches, read, current, sealedCount = null }) {
+    const sdk = _sdk();
+    const baseQuery = sdk.query(col, ...constraints, sdk.orderBy(sdk.documentId()));
+    const rows = new Map();
+    const counts = [];
+    let cursor = null, pageCount = 0, countCalls = 0, tailChecks = 0, documentCount = 0;
+    let expected = sealedCount, recovering = false, complete = false, failure = null, failureStep = null;
+
+    for (let i = 0; i < EXAM_MAX_PAGES && current(); i++) {
+        try {
+            const snap = await read(`${source}/page`, () => {
+                pageCount++;
+                if (recovering) tailChecks++;
+                const after = cursor ? [sdk.startAfter(cursor)] : [];
+                return sdk.getDocsFromServer(sdk.query(baseQuery, ...after, sdk.limit(EXAM_PAGE_SIZE)));
+            });
+            if (!isServerConfirmedSnapshot(snap)) throw _examReadError('snapshot-not-confirmed', `${source}/page`);
+            if (!current()) break;
+            const docs = snap.docs;
+            if (!Array.isArray(docs) || docs.length > EXAM_PAGE_SIZE || docs.length !== snap.size) {
+                throw _examReadError('invalid-page', `${source}/page`);
+            }
+            documentCount += docs.length;
+            const page = new Map();
+            let lastId = cursor?.id;
+            for (const doc of docs) {
+                const data = doc.data();
+                if (!doc.id || doc.ref?.path !== `${col.path}/${doc.id}` || !matches(data)) {
+                    throw _examReadError('out-of-scope-row', `${source}/page`);
+                }
+                if (rows.has(doc.id) || page.has(doc.id)) throw _examReadError('duplicate-page-row', `${source}/page`);
+                if (!_examIdAdvances(lastId, doc.id)) throw _examReadError('cursor-not-advancing', `${source}/page`);
+                page.set(doc.id, { ...data, id: doc.id });
+                lastId = doc.id;
+            }
+            for (const [id, data] of page) rows.set(id, data);
+            if (docs.length) cursor = docs.at(-1);
+            if (docs.length === EXAM_PAGE_SIZE) continue;
+
+            // Count the same unbounded source when a short page suggests the end.
+            // After recovery, confirm again without restarting the page scan.
+            if (sealedCount === null && (expected === null || !docs.length || rows.size >= expected)) {
+                const aggregate = await read(`${source}/count`, () => {
+                    countCalls++;
+                    return sdk.getCountFromServer(baseQuery);
+                });
+                if (!current()) break;
+                const count = aggregate?.data()?.count;
+                if (!Number.isSafeInteger(count) || count < 0) throw _examReadError('invalid-source-count', `${source}/count`);
+                if (expected !== null && expected !== count) {
+                    counts.push(count);
+                    throw _examReadError('source-count-changed', `${source}/count`);
+                }
+                counts.push(count);
+                expected = count;
+            }
+            if (rows.size === expected) {
+                complete = true;
+                break;
+            }
+            if (!docs.length || rows.size > expected) throw _examReadError('source-count-mismatch', `${source}/end`);
+            recovering = true;
+        } catch (error) {
+            failure = _examReadFailure(error);
+            failureStep = error?.step || `${source}/read`;
+            break;
+        }
+    }
+    if (!complete && !failure && pageCount === EXAM_MAX_PAGES) {
+        failure = 'page-limit';
+        failureStep = `${source}/page`;
+    }
+    return { source, rows: Array.from(rows.values()), pageCount, documentCount, countCalls, counts, sealedCount, tailChecks,
+        complete, failure, failureStep };
 }
 const EXAM_READ_ONLY_MESSAGE = 'Chưa xác minh được quyền thu lệ phí của quý này từ máy chủ.';
 const EXAM_STATUS_UNVERIFIED = Object.freeze({ code: 'exam/authority-unverified', message: EXAM_READ_ONLY_MESSAGE });
 const EXAM_CANCEL_MESSAGE = 'Hủy lệ phí thi đang khóa. Phiếu thu được giữ để đối soát.';
 const EXAM_ALREADY_PAID = 'Võ sinh đã có phiếu lệ phí thi trong quý này. Vui lòng kiểm tra phiếu đã lưu.';
 const EXAM_CACHE_AGE_MS = 60_000;
-const EXAM_TRANSIENT_READ_ERRORS = new Set(['aborted', 'unavailable', 'deadline-exceeded', 'snapshot-not-confirmed']);
+const EXAM_TRANSIENT_READ_ERRORS = new Set(['aborted', 'unavailable', 'deadline-exceeded', 'snapshot-not-confirmed', 'observed-receipt-change']);
 const EXAM_ROLES = new Set(['admin', 'owner', 'viewer', 'super_admin']);
 const LEGACY_EXAM_TYPES = ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Thu gộp', 'Thu nhập học', 'Chi phí kỳ thi'];
 let examQuarterSlot = null;
 let examQuarterRead = null;
 const examCancellationFlights = new Map();
 let examCancellationObservation = { owner: '', version: 0, receipts: new Set() };
+let examReceiptObservation = { owner: '', periods: new Map() };
+
+function _examObservation(context) {
+    const receipts = examReceiptObservation.owner === context.scopeKey ? examReceiptObservation.periods.get(context.period.periodKey) : 0;
+    const cancellations = examCancellationObservation.owner === context.scopeKey ? examCancellationObservation.version : 0;
+    return `${receipts || 0}:${cancellations}`;
+}
+
+async function _awaitExamRead(promise, code, step) {
+    let timer;
+    try {
+        const expires = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(_examReadError(code, step)), EXAM_READ_TIMEOUT_MS);
+        });
+        return await Promise.race([promise, expires]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function _startExamQuarterRead(current, load) {
+    if (examQuarterRead?.expired) return Promise.reject(_examReadError('previous-read-pending', 'quarter/queue'));
+    const previous = examQuarterRead?.settled;
+    const owner = { expired: null, pending: null };
+    const guardedRead = async (step, operation) => {
+        if (!current()) throw _examReadError('context-stale', step);
+        if (owner.expired) throw owner.expired;
+        if (globalThis.navigator?.onLine === false) throw _examReadError('offline', step);
+        const request = Promise.resolve().then(operation);
+        owner.pending = request.then(() => {}, () => {});
+        try {
+            return await _awaitExamRead(request, 'read-timeout', step);
+        } catch (error) {
+            if (error?.code === 'read-timeout') owner.expired = error;
+            if (!error?.step) throw _examReadError(_examReadFailure(error), step);
+            throw error;
+        }
+    };
+    const flight = Promise.resolve().then(async () => {
+        if (previous) await _awaitExamRead(previous, 'previous-read-pending', 'quarter/queue');
+        return current() ? load(guardedRead) : null;
+    });
+    // A UI deadline cannot cancel an SDK request. Hold the single reader until it settles.
+    owner.settled = flight.then(() => {}, () => {}).then(() => owner.pending).then(() => previous).finally(() => {
+        if (examQuarterRead === owner) examQuarterRead = null;
+    });
+    examQuarterRead = owner;
+    return flight;
+}
 
 function _examContext(requestedPeriod) {
     const st = window.__store || {};
@@ -196,11 +302,12 @@ function _examContext(requestedPeriod) {
         || auth.branchSelectionPending === true || auth.clubId !== context.clubId || !EXAM_ROLES.has(auth.role) || auth.role !== window.userRole
         || !period.periodKey || !st.db) return null;
     const scopeKey = JSON.stringify([context, auth.role]);
-    return { ...context, role: auth.role, period, scopeKey, key: JSON.stringify([scopeKey, period.periodKey]) };
+    return { ...context, role: auth.role, period, db: st.db, scopeKey, key: JSON.stringify([scopeKey, period.periodKey]) };
 }
 
 function _quarterSlotCurrent(slot) {
-    return examQuarterSlot === slot && _examContext()?.key === slot.context.key;
+    const context = _examContext();
+    return examQuarterSlot === slot && context?.key === slot.context.key && context.db === slot.context.db;
 }
 
 function _verifiedSnapshot(snapshot) {
@@ -238,14 +345,13 @@ function _sealedQuarterCoverage(snapshot, periodKey) {
     return { phase: authority.phase, revision: authority.revision, documents: coverage.documents };
 }
 
-async function _serverExamAuthority(context, period, snap) {
-    const sdk = _sdk();
-    if (!snap) snap = await sdk.getDocFromServer(sdk.doc(_db(), 'clubs', context.clubId));
+async function _serverExamAuthority(context, period, read = (_step, operation) => operation()) {
+    const sdk = _sdk(), db = context.db || _db();
+    const rootRef = sdk.doc(db, 'clubs', context.clubId);
+    let snap = await read('quarter/club', () => (sdk.getDocFromServer || sdk.getDoc)(rootRef));
     if (snap?.metadata?.fromCache === false && snap.metadata.hasPendingWrites && _financialWriteContextCurrent(context)) {
         // The local club stats publication can overlay the server root. Read the committed root before deciding exam authority.
-        const db = _db();
-        const rootRef = sdk.doc(db, 'clubs', context.clubId);
-        snap = await sdk.runTransaction(db, tx => tx.get(rootRef), { maxAttempts: 2 });
+        snap = await read('quarter/committed-club', () => sdk.runTransaction(db, tx => tx.get(rootRef), { maxAttempts: 2 }));
     }
     if (!_verifiedSnapshot(snap)) return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED, readFailure: 'snapshot-not-confirmed' };
     if (!snap.exists()) return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED };
@@ -254,7 +360,8 @@ async function _serverExamAuthority(context, period, snap) {
     const status = examCollectionStatus(root, period);
     if (['exam/feature-disabled', 'exam/history-preparing'].includes(status.code)) return { coverage: compatible, writeStatus: status };
     try {
-        const point = await sdk.getDocFromServer(sdk.doc(_db(), 'clubs', context.clubId, 'examObligations', period));
+        const ref = sdk.doc(db, 'clubs', context.clubId, 'examObligations', period);
+        const point = await read('quarter/certificate', () => sdk.getDocFromServer(ref));
         if (!_verifiedSnapshot(point)) return { coverage: compatible, writeStatus: EXAM_STATUS_UNVERIFIED, readFailure: 'snapshot-not-confirmed' };
         const writeStatus = examCollectionStatus(root, period, point.data());
         return { coverage: writeStatus.coverage || compatible, writeStatus,
@@ -263,72 +370,73 @@ async function _serverExamAuthority(context, period, snap) {
         const writeStatus = error?.code === 'permission-denied'
             ? { code: 'exam/rules-required', message: 'Chưa có quyền xác minh chứng nhận quý trên máy chủ.' }
             : EXAM_STATUS_UNVERIFIED;
-        return { coverage: compatible, writeStatus, readFailure: _examReadFailure(error) };
+        return { coverage: compatible, writeStatus, readFailure: _examReadFailure(error), readFailureStep: error?.step };
     }
 }
 
-async function _loadExamQuarterSlot(slot, current = () => _quarterSlotCurrent(slot)) {
-    const sdk = _sdk(), db = _db(), { clubId, period } = slot.context;
+async function _loadExamQuarterSlot(slot, current, read) {
+    const sdk = _sdk(), { clubId, period, db } = slot.context;
+    const observation = _examObservation(slot.context);
     const col = sdk.collection(db, 'clubs', clubId, 'transactions');
-    const root = sdk.doc(db, 'clubs', clubId);
-    const getDoc = sdk.getDocFromServer || sdk.getDoc;
     const readAuthority = async () => {
         try {
-            return await _serverExamAuthority(slot.context, period.periodKey, await getDoc(root));
+            return await _serverExamAuthority(slot.context, period.periodKey, read);
         } catch (error) {
             // Positive receipt evidence can still be loaded independently.
-            return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED, readFailure: _examReadFailure(error) };
+            return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED, readFailure: _examReadFailure(error), readFailureStep: error?.step };
         }
     };
     const initial = await readAuthority();
     const coverage = initial.coverage;
     if (!current()) return null;
-    const exact = (source, constraints) => _readCompleteQuerySource({
-        ctx: slot.context,
-        source,
-        quarterRead: { current, getPage: sdk.getDocsFromServer },
-        pageSize: 200,
-        maxPages: 12,
-        buildQuery: (cursor, size, startAfter) => sdk.query(col, ...constraints,
-            ...(cursor ? [startAfter(cursor)] : []), sdk.limit(size)),
-    });
-    const canonical = await exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)]);
+    const exact = (source, constraints, matches, sealedCount) =>
+        _readCompleteQuerySource({ col, source, constraints, matches, read, current, sealedCount });
+    const sealedCount = coverage?.phase === 'sealed-read-only' ? coverage.documents : null;
+    const canonical = await exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)],
+        row => row.examPeriod === period.periodKey, sealedCount);
     if (!current()) return null;
-    const checked = coverage ? await readAuthority() : initial;
-    const checkedCoverage = checked.coverage;
-    if (!current()) return null;
-    const canonicalComplete = canonical.paginationComplete && canonical.allPagesServerConfirmed;
-    const exactCount = new Set(canonical.rows.map(row => row.id)).size;
-    const active = coverage?.phase === 'active' || checkedCoverage?.phase === 'active';
-    const stableCoverage = !!checkedCoverage && JSON.stringify(checkedCoverage) === JSON.stringify(coverage);
-    slot.verifiedSeal = stableCoverage && canonicalComplete && (active || coverage.documents === exactCount);
+    const active = coverage?.phase === 'active';
     const sources = [canonical];
     const middleMonth = `${period.year.toString().padStart(4, '0')}-${String(period.quarter * 3 - 1).padStart(2, '0')}`;
     const months = [period.startMonth, middleMonth, period.endMonth];
-    if (active && canonical.failure !== 'permission-denied') {
+    const canContinue = !['permission-denied', 'read-timeout', 'offline'].includes(canonical.failure);
+    if (active && canContinue) {
         // Exam expenses still use their existing month writer after activation.
         sources.push(await exact('exam-expense-month', [sdk.where('txMonth', 'in', months),
-            sdk.where('type', '==', 'Chi phí kỳ thi')]));
+            sdk.where('type', '==', 'Chi phí kỳ thi')], row => months.includes(row.txMonth) && row.type === 'Chi phí kỳ thi'));
         if (!current()) return null;
     }
     // A failed or mismatched canonical read cannot certify coverage.
-    if (!active && !slot.verifiedSeal && canonical.failure !== 'permission-denied' && !(coverage && canonical.failure === 'page-limit')) {
-        sources.push(await exact('legacy-title', [sdk.where('examTitle', 'in', examPeriodSearchTerms(period.periodKey))]));
+    if (!active && !(sealedCount !== null && canonical.complete) && canContinue && !(coverage && canonical.failure === 'page-limit')) {
+        const titles = examPeriodSearchTerms(period.periodKey);
+        const legacy = await exact('legacy-title', [sdk.where('examTitle', 'in', titles)], row => titles.includes(row.examTitle));
+        sources.push(legacy);
         if (!current()) return null;
         // Equality filters keep historical documents that lack timestamp.
         // Multi-item tuition receipts carry paymentKind=bundle even when type is Học phí.
-        sources.push(await exact('legacy-month', [sdk.and(
-            sdk.where('txMonth', 'in', months),
-            sdk.or(sdk.where('type', 'in', LEGACY_EXAM_TYPES), sdk.where('paymentKind', '==', 'bundle')),
-        )]));
-        if (!current()) return null;
+        if (!['permission-denied', 'read-timeout', 'offline'].includes(legacy.failure)) {
+            sources.push(await exact('legacy-month', [sdk.and(
+                sdk.where('txMonth', 'in', months),
+                sdk.or(sdk.where('type', 'in', LEGACY_EXAM_TYPES), sdk.where('paymentKind', '==', 'bundle')),
+            )], row => months.includes(row.txMonth) && (LEGACY_EXAM_TYPES.includes(row.type) || row.paymentKind === 'bundle')));
+            if (!current()) return null;
+        }
     }
-    const sourceComplete = source => source.paginationComplete && source.allPagesServerConfirmed;
-    const queryComplete = sources.every(sourceComplete);
+    const checked = coverage ? await readAuthority() : initial;
+    if (!current()) return null;
+    const checkedCoverage = checked.coverage;
+    const stableCoverage = !!checkedCoverage && JSON.stringify(checkedCoverage) === JSON.stringify(coverage);
+    const changed = observation !== _examObservation(slot.context);
+    slot.verifiedSeal = !changed && stableCoverage && canonical.complete && (active || sealedCount !== null);
+    const queryComplete = !changed && sources.every(source => source.complete);
     const accessDenied = sources.some(source => source.failure === 'permission-denied');
-    const failures = [initial.readFailure, checked.readFailure, ...sources.map(source => source.failure)].filter(Boolean);
-    const readFailure = failures.includes('permission-denied') ? 'permission-denied'
-        : failures.find(code => EXAM_TRANSIENT_READ_ERRORS.has(code)) || failures[0] || null;
+    const failures = [initial, checked, ...sources.map(source => ({ readFailure: source.failure, readFailureStep: source.failureStep }))];
+    const firstFailure = failures.find(item => item.readFailure === 'permission-denied')
+        || failures.find(item => item.readFailure === 'read-timeout')
+        || failures.find(item => EXAM_TRANSIENT_READ_ERRORS.has(item.readFailure))
+        || failures.find(item => item.readFailure);
+    const readFailure = firstFailure?.readFailure || (changed ? 'observed-receipt-change'
+        : coverage && !stableCoverage ? 'coverage-changed' : null);
     const rows = new Map();
     if (!accessDenied) {
         for (const source of sources) for (const row of source.rows) rows.set(row.id, row);
@@ -336,22 +444,25 @@ async function _loadExamQuarterSlot(slot, current = () => _quarterSlotCurrent(sl
     // Keep a prior view for a total read failure only. Merging it into a partial
     // server response can resurrect receipts removed since the previous read.
     const lastVerified = slot.lastVerifiedEvidence;
-    const retainedEvidence = !accessDenied && !rows.size && !sources.some(sourceComplete) && !!lastVerified?.ledger;
+    const retainedEvidence = !accessDenied && !rows.size && !sources.some(source => source.complete) && !!lastVerified?.ledger;
     slot.rows = retainedEvidence ? lastVerified.rows : Array.from(rows.values());
     const ledger = retainedEvidence ? lastVerified.ledger : buildExamQuarterLedger(period.periodKey, slot.rows, {
         profiles: window.__store?.profiles, verifiedSeal: slot.verifiedSeal,
         sealedHistorical: checkedCoverage?.phase === 'sealed-read-only',
     });
     const verifiedComplete = !readFailure && slot.verifiedSeal && checkedCoverage?.incomplete !== true && queryComplete && !ledger.issues.length && !ledger.duplicates.length;
+    slot.cancellationOptInVerified = queryComplete && !readFailure && slot.verifiedSeal && checkedCoverage?.phase === 'active'
+        && initial.cancellationTrial === true && checked.cancellationTrial === true;
     const writeStatus = checked.writeStatus.coverage && (!stableCoverage || accessDenied)
         ? EXAM_STATUS_UNVERIFIED : checked.writeStatus;
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
         verifiedComplete, canCollect: !readFailure && !accessDenied && _examCollector(slot.context) && writeStatus.code === 'exam/open', ledger, writeStatus,
-        cancellationTrial: verifiedComplete && initial.cancellationTrial === true && checked.cancellationTrial === true,
+        cancellationTrial: verifiedComplete && slot.cancellationOptInVerified,
         coveragePhase: stableCoverage ? checkedCoverage.phase : '', coverageRevision: stableCoverage ? checkedCoverage.revision : null,
-        queryComplete, retainedEvidence, accessDenied, readFailure,
-        queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount, failure: s.failure,
-            complete: sourceComplete(s) })), coverageReads: checked === initial ? 1 : 2,
+        queryComplete, retainedEvidence, accessDenied, readFailure, readFailureStep: firstFailure?.readFailureStep || null,
+        queries: sources.map(s => ({ source: s.source, pages: s.pageCount, documents: s.documentCount, unique: s.rows.length,
+            counts: s.counts, countCalls: s.countCalls, sealedCount: s.sealedCount, tailChecks: s.tailChecks,
+            failure: s.failure, failureStep: s.failureStep, complete: s.complete })), coverageReads: checked === initial ? 1 : 2,
         contextKey: slot.context.key };
     return evidence;
 }
@@ -514,6 +625,9 @@ export const FinanceService = {
         const context = _examContext();
         const db = window.__store?.db;
         if (!_examCollector(context) || !isExamCancellationLoopback(db)) throw _examError('exam/cancel-held', EXAM_CANCEL_MESSAGE);
+        if (globalThis.navigator?.onLine === false) {
+            throw _examError('exam/cancel-offline', 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.');
+        }
         if (!examParticipantKey(receiptId) || !examParticipantKey(profileId) || context.period.periodKey !== period) {
             throw _examError('exam/cancel-context', 'Phiếu hoặc quý thi đã thay đổi.');
         }
@@ -627,12 +741,13 @@ export const FinanceService = {
         const context = _examContext();
         if (!context) return null;
         const slot = examQuarterSlot;
-        if (slot?.context.key !== context.key) return { period: context.period.periodKey,
+        if (slot?.context.key !== context.key || slot.context.db !== context.db) return { period: context.period.periodKey,
             label: examPeriodLabel(context.period.periodKey), state: 'WAITING', canCollect: false };
         const view = slot.view;
         if (view.ledger && !view.accessDenied && view.freshnessState === 'CURRENT'
-            && (slot.needsRefresh || Date.now() - view.lastSuccessfulReadAt > EXAM_CACHE_AGE_MS)) {
-            return { ...view, state: 'PARTIAL', freshnessState: 'STALE', verifiedComplete: false, retainedEvidence: true };
+            && (slot.needsRefresh || globalThis.navigator?.onLine === false || Date.now() - view.lastSuccessfulReadAt > EXAM_CACHE_AGE_MS)) {
+            return { ...view, state: 'PARTIAL', freshnessState: 'STALE', verifiedComplete: false, canCollect: false,
+                cancellationTrial: false, retainedEvidence: true };
         }
         return view;
     },
@@ -643,7 +758,7 @@ export const FinanceService = {
             examQuarterSlot = null;
             return null;
         }
-        const previous = examQuarterSlot?.context.key === context.key ? examQuarterSlot : null;
+        const previous = examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db ? examQuarterSlot : null;
         if (previous?.flight) {
             // A commit or an invalidated hidden tab needs one pass after the read already in progress.
             if ((refresh && afterPending) || previous.needsRefresh) {
@@ -655,21 +770,18 @@ export const FinanceService = {
             return previous.followup || previous.flight;
         }
         if (!refresh && !previous?.needsRefresh && previous?.view.freshnessState === 'CURRENT'
-            && Date.now() - previous.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS) return previous.view;
+            && Date.now() - previous.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS) return this.getExamQuarterView();
         const slot = { context, view: { period: context.period.periodKey, label: examPeriodLabel(context.period.periodKey),
             contextKey: context.key, state: 'LOADING', freshnessState: 'LOADING', canCollect: false,
             lastSuccessfulReadAt: previous?.view.lastSuccessfulReadAt ?? null, lastAttemptAt: null,
             ledger: previous?.view.ledger || null }, flight: null, lastVerifiedEvidence: previous?.lastVerifiedEvidence, rows: [] };
         examQuarterSlot = slot;
 
-        // Serialize quarter changes for one session. A newly authorized session
-        // can load immediately, while the old one cannot publish or start another page.
-        const previousRead = examQuarterRead?.scopeKey === context.scopeKey ? examQuarterRead.flight : null;
-        const flight = (async () => {
-            if (previousRead) await previousRead;
+        const currentSlot = () => _quarterSlotCurrent(slot);
+        const flight = _startExamQuarterRead(currentSlot, read => {
             slot.view.lastAttemptAt = Date.now();
-            return _quarterSlotCurrent(slot) ? _loadExamQuarterSlot(slot) : null;
-        })().then(evidence => {
+            return _loadExamQuarterSlot(slot, currentSlot, read);
+        }).then(evidence => {
             if (!_quarterSlotCurrent(slot) || !evidence) return null;
             const current = evidence.queryComplete && !evidence.readFailure;
             if (current) {
@@ -688,16 +800,15 @@ export const FinanceService = {
             const lastVerified = slot.lastVerifiedEvidence;
             slot.rows = lastVerified?.rows || [];
             slot.verifiedSeal = false;
+            slot.cancellationOptInVerified = false;
             slot.view = { ...slot.view, state: 'PARTIAL', freshnessState: 'INCOMPLETE', verifiedComplete: false,
                 ledger: lastVerified?.ledger || null, retainedEvidence: !!lastVerified, queryComplete: false,
-                readFailure: _examReadFailure(error) };
+                readFailure: _examReadFailure(error), readFailureStep: error?.step || null };
             return slot.view;
         }).finally(() => {
             slot.flight = null;
-            if (examQuarterRead?.flight === flight) examQuarterRead = null;
         });
         slot.flight = flight;
-        examQuarterRead = { scopeKey: context.scopeKey, flight };
         const retryAfterCommit = afterCommit || previous?.needsRefresh;
         if (!retryAfterCommit) return flight;
         return flight.then(evidence => {
@@ -716,22 +827,22 @@ export const FinanceService = {
         if (!context) return null;
         const current = () => {
             assertCurrent();
-            return _examContext(period)?.key === context.key;
+            const next = _examContext(period);
+            return next?.key === context.key && next.db === context.db;
         };
-        const previous = examQuarterRead?.scopeKey === context.scopeKey ? examQuarterRead.flight : null;
-        const live = examQuarterSlot?.context.key === context.key ? examQuarterSlot : null;
-        if (live?.flight && previous === live.flight) {
-            const view = await previous;
+        const live = examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db ? examQuarterSlot : null;
+        if (live?.flight) {
+            const view = await live.flight;
             return current() ? view : null;
         }
-        const flight = (async () => {
-            if (previous) await previous.catch(() => {});
-            return current() ? _loadExamQuarterSlot({ context, rows: [] }, current) : null;
-        })().finally(() => {
-            if (examQuarterRead?.flight === flight) examQuarterRead = null;
-        });
-        examQuarterRead = { scopeKey: context.scopeKey, flight };
-        return flight;
+        try {
+            return await _startExamQuarterRead(current, read => _loadExamQuarterSlot({ context, rows: [] }, current, read));
+        } catch (error) {
+            // Preserve the other verified workbook sections if this quarter was queued behind a stuck SDK read.
+            if (_examReadFailure(error) !== 'previous-read-pending') throw error;
+            return current() ? { period: period.periodKey, state: 'PARTIAL', verifiedComplete: false,
+                readFailure: _examReadFailure(error), readFailureStep: error.step } : null;
+        }
     },
 
     refreshExamQuarterProfileProjection() {
@@ -745,7 +856,8 @@ export const FinanceService = {
         });
         const verifiedComplete = verifiedSeal && slot.view.writeStatus?.coverage?.incomplete !== true && slot.view.queryComplete && !ledger.issues.length && !ledger.duplicates.length;
         if (fresh) slot.lastVerifiedEvidence = { rows: slot.rows, ledger };
-        slot.view = { ...slot.view, ledger, verifiedComplete, retainedEvidence: slot.view.retainedEvidence || !fresh,
+        slot.view = { ...slot.view, ledger, verifiedComplete, cancellationTrial: verifiedComplete && slot.cancellationOptInVerified === true,
+            retainedEvidence: slot.view.retainedEvidence || !fresh,
             state: verifiedComplete ? 'COMPLETE' : 'PARTIAL' };
     },
     examEvidenceAffectedBy(previous, next) {
@@ -765,7 +877,15 @@ export const FinanceService = {
                 row.profileName, row.examTitle, row.examTargetBelt, row.currentBeltAtPayment, row.examEventId,
                 row.examPaidCancelled, row.components, row.financialIntegrityR14?.code])
             .sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
-        return observedCancellation || fingerprint(previous) !== fingerprint(next);
+        const changed = observedCancellation || fingerprint(previous) !== fingerprint(next);
+        if (changed) {
+            if (examReceiptObservation.owner !== context.scopeKey) examReceiptObservation = { owner: context.scopeKey, periods: new Map() };
+            const period = context.period.periodKey;
+            const periods = examReceiptObservation.periods;
+            periods.set(period, (periods.get(period) || 0) + 1);
+            if (examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db) examQuarterSlot.needsRefresh = true;
+        }
+        return changed;
     },
     getExamCancellationObservation() {
         const owner = _examContext()?.scopeKey;
@@ -778,7 +898,9 @@ export const FinanceService = {
     examCancellationCandidate(profileId, view = this.getExamQuarterView()) {
         const context = _examContext();
         const record = view?.ledger?.byProfile?.[profileId];
-        return _examCollector(context) && isExamCancellationLoopback(window.__store?.db) && view?.contextKey === context.key
+        const slot = examQuarterSlot;
+        return _examCollector(context) && globalThis.navigator?.onLine !== false && isExamCancellationLoopback(window.__store?.db) && view?.contextKey === context.key
+            && view === slot?.view && !slot.needsRefresh && Date.now() - view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS
             && view.verifiedComplete && view.cancellationTrial && !view.retainedEvidence && view.coveragePhase === 'active'
             && !view.ledger.cancelledByProfile[profileId] && !examLegacyReviewForProfile(view.writeStatus.coverage, profileId)
             && record?.paymentRevision && record.paymentRevision === view.coverageRevision ? record : null;
@@ -793,14 +915,25 @@ export const FinanceService = {
         if (view?.period && _observedExamFinancialReview(view.period, view)) return 'Cần đối soát phiếu thu';
         if (examLegacyReviewForProfile(view?.writeStatus?.coverage, profileId)) return 'Cần đối chiếu phiếu cũ';
         if (view?.verifiedComplete) return 'Chưa đóng phí';
-        return 'Chưa ghi nhận đóng phí';
+        return 'Chưa xác minh trạng thái phí';
     },
     examCollectionAvailableForProfile(profileId, view = this.getExamQuarterView()) {
         return view?.canCollect === true && !_observedExamFinancialReview(view.period, view)
             && !view.ledger?.cancelledByProfile?.[profileId]
             && !examLegacyReviewForProfile(view.writeStatus?.coverage, profileId);
     },
-    examCancellationMessage() { return EXAM_CANCEL_MESSAGE; },
+    examCancellationHoldMessage(view = this.getExamQuarterView()) {
+        if (!isExamCancellationLoopback(window.__store?.db)) return 'Hủy ghi nhận chỉ mở trong phiên thử nghiệm trên loopback.';
+        if (globalThis.navigator?.onLine === false) return 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.';
+        if (!_examCollector(_examContext())) return EXAM_CANCEL_MESSAGE;
+        if (view?.accessDenied) return 'Phiên chưa có quyền xác minh phiếu để Hủy.';
+        if (!view?.verifiedComplete) return 'Hủy ghi nhận cần dữ liệu quý đã xác minh đầy đủ.';
+        if (!view.cancellationTrial) return 'CLB hoặc quý thi chưa được xác nhận để Hủy trong bản thử nghiệm.';
+        return '';
+    },
+    examCancellationMessage() {
+        return this.examCancellationHoldMessage() || 'Phiếu này chưa đủ điều kiện Hủy ghi nhận.';
+    },
 
     async resolveExamPaymentForWrite({ studentName: profileId, examTitle, amount, expectedContext } = {}) {
         const context = _examContext();

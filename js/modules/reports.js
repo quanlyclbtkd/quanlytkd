@@ -986,19 +986,19 @@ export function initReports() {
         if (!period) return window.showToast?.('Chưa xác định được quý cần xuất.');
         const available = () => {
             const candidate = finance.getExamQuarterView();
-            return candidate?.period === period && !candidate.accessDenied && !candidate.retainedEvidence
-                && candidate.state !== 'LOADING' && Array.isArray(candidate.ledger?.records) ? candidate : null;
+            return candidate?.period === period && candidate.verifiedComplete === true && !candidate.accessDenied
+                && !candidate.retainedEvidence && Array.isArray(candidate.ledger?.records) ? candidate : null;
         };
+        const incomplete = 'Chưa tải đủ chứng từ quý để xuất danh sách đăng ký. Vui lòng tải lại dữ liệu quý.';
+        if (!available()) return window.showToast?.(incomplete);
         await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true }));
         let view = available();
-        if (!view) return window.showToast?.('Chưa tải được danh sách đã nộp từ máy chủ.');
-        if (!view.ledger.records.length) return window.showToast?.(view.verifiedComplete
-            ? 'Quý này không còn đăng ký có lệ phí hiệu lực.' : 'Chưa xác minh đủ dữ liệu để xuất danh sách đăng ký.');
+        if (!view) return window.showToast?.(incomplete);
+        if (!view.ledger.records.length) return window.showToast?.('Quý này không còn đăng ký có lệ phí hiệu lực.');
 
         await _exportGuard.wait(() => window.ensureXlsxReady?.('reports-export-exam-paid-list'));
         view = available();
         if (!view?.ledger.records.length) return window.showToast?.('Dữ liệu quý đã thay đổi. Vui lòng xuất lại.');
-        const partial = view.verifiedComplete !== true;
         const knownTargets = new Set(Object.values(window.BELT_NEXT || {}));
         window.__reportsModuleMetrics.examPaidExportCalls++;
         window.__reportsModuleMetrics.lastExportType = 'exam-paid';
@@ -1077,9 +1077,7 @@ export function initReports() {
             const totalStudents = sortedEntries.length;
             const paidStudents = sortedEntries.filter(e => e.paid === true).length;
             const totalFee = sortedEntries.reduce((sum, entry) => sum + (entry.paid ? Number(entry.amount || 0) : 0), 0);
-            const scope = partial ? 'Phần đã xác minh · ' : '';
-            const unpaid = partial ? '' : `  |  Chưa nộp phí: ${totalStudents - paidStudents}`;
-            const titleLine2 = `${scope}Tổng võ sinh: ${totalStudents}  |  Đã nộp phí: ${paidStudents}${unpaid}  |  Tổng lệ phí đã thu: ${totalFee.toLocaleString('vi-VN')} ₫  |  Ngày xuất: ${formatDate(getLocalToday())}`;
+            const titleLine2 = `Tổng võ sinh: ${totalStudents}  |  Đã nộp phí: ${paidStudents}  |  Tổng lệ phí đã thu: ${totalFee.toLocaleString('vi-VN')} ₫  |  Ngày xuất: ${formatDate(getLocalToday())}`;
 
             const ws_data = [
                 [mc(titleLine1, fTitle, fillTitle, bBold, cCenter),
