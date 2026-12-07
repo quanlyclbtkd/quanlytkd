@@ -15,7 +15,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-payment-ack-candidate-20261208";
+import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 
 // ── Internal helpers (không export) ──────────────────────────────
 

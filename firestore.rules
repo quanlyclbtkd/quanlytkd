@@ -405,7 +405,8 @@ service cloud.firestore {
       }
 
       match /settings/exam_export_checkpoint_r15 {
-        allow create: if openCancellationCheckpointR15(request.resource.data);
+        allow create: if openCancellationCheckpointR15(request.resource.data)
+          || advanceCancellationCheckpointR15(request.resource.data);
         allow update: if resource.data.get('schema', '') == 'exam-cancellation-checkpoint-v2'
           ? advanceCancellationCheckpointR15(request.resource.data)
           : openCancellationCheckpointR15(request.resource.data);
@@ -709,14 +710,10 @@ service cloud.firestore {
         return user.get('clubId', '') == clubId && user.get('role', '') in ['admin', 'owner']
           && !(user.get('status', 'active') in ['disabled', 'locked', 'suspended']);
       }
-      function cancellationQuarterOpenR15(marker) {
+      function cancellationReceiptScopeR15() {
         let club = get(clubPathR14()).data;
-        let quarter = get(quarterPath(marker.period)).data;
-        return club.get('examCancellationR15', '') == 'test-only' && club.get('examEnabled', true) != false
-          && !examFencePending(club.get('examHistoryFenceR14', {})) && quarter.get('phase', '') == 'ACTIVE'
-          && quarter.schema == 'trusted-exam-quarter-v2' && quarter.financialSchema == 'typed-payment-parts-v2'
-          && quarter.period == marker.period && quarter.revision == marker.revision
-          && quarter.unresolved == 0 && !(marker.profileId in quarter.blockedProfiles);
+        return club.get('examEnabled', true) != false
+          && !examFencePending(club.get('examHistoryFenceR14', {}));
       }
       function cancellationMarkerR15(marker) {
         return marker is map && marker.keys().hasOnly(['receiptId', 'profileId', 'period', 'revision', 'amount', 'actorUid', 'reason', 'at'])
@@ -747,7 +744,7 @@ service cloud.firestore {
           && typedFinancialDocumentR14(before) && before.get('examPaidCancelled', false) == false
           && before.get('examPeriod', '') == marker.period && before.get('profileId', '') == marker.profileId
           && before.get('examWriteRevision', '') == marker.revision && before.examAmount == marker.amount
-          && cancellationOperatorR15() && cancellationQuarterOpenR15(marker) && cancellationCompanionsR15(marker)
+          && cancellationOperatorR15() && cancellationReceiptScopeR15() && cancellationCompanionsR15(marker)
           && cancellationCheckpointMatchesR15(marker);
       }
       function cancellationReceiptTransitionR15(marker) {

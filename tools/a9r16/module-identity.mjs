@@ -10,7 +10,7 @@ function verifyMeasurementSource() {
  const manifest=fs.readFileSync(new URL('./r151-measurement-manifest.json',import.meta.url),'utf8');
  assert.equal(digest(manifest),benchmarkManifestSHA256,'A9R16_MEASUREMENT_MANIFEST_MISMATCH');
  const selected=process.env.A9R16_R151_LINEAGE;
- assert(['baseline','candidate','stock','excel','cutover','finalization','late-profile','payment-incident','qr-xml-candidate','payment-ack-candidate'].includes(selected),'A9R16_MEASUREMENT_LINEAGE_REQUIRED');
+ assert(['baseline','candidate','stock','excel','cutover','finalization','late-profile','payment-incident','qr-xml-candidate','payment-ack-candidate','local-qr-candidate','receipt-cancel-candidate'].includes(selected),'A9R16_MEASUREMENT_LINEAGE_REQUIRED');
  const source=JSON.parse(manifest)[selected];
  assert.equal(runtimeHash(root),source.runtimeSHA256,'SOURCE_RUNTIME_NOT_ACCEPTED');
  assert.equal(runtimeHash(path.join(root,'public')),source.runtimeSHA256,'PUBLIC_RUNTIME_NOT_ACCEPTED');

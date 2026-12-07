@@ -29,4 +29,4 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-payment-ack-candidate-20261208";
+export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";

@@ -7,8 +7,8 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
-import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-payment-ack-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-payment-incident-20261207";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 
@@ -813,7 +813,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -996,7 +996,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-payment-incident-20261207");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1111,7 +1111,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-payment-incident-20261207");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

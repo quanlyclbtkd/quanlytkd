@@ -1,6 +1,6 @@
 // Storage component of the existing attendance owner. No SDK, timer or writer.
 // IndexedDB transactions serialize enqueue/claim/ACK across real browser tabs.
-import {JOURNAL_DATABASE,attendanceIntentId,attendanceIntentTarget} from "../core/attendanceContract.js?v=a9r18-r15-1-payment-ack-candidate-20261208";
+import {JOURNAL_DATABASE,attendanceIntentId,attendanceIntentTarget} from "../core/attendanceContract.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 let databasePromise;
 const active = item => ['pending','inflight','conflict','needs-review'].includes(item.state);
 const maxSequence=rows=>rows.reduce((max,row)=>Math.max(max,Number(row.sequence)||0),0);

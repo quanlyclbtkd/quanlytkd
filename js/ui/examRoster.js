@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});

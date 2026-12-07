@@ -238,6 +238,50 @@ async function prepareReceiptQrImage(bytes, contentType, document) {
   return canvas.toDataURL('image/png');
 }
 
+// Local NAPAS 247 / EMV transfer QR, from the immutable receipt intent only.
+// No provider bytes are interpreted or trusted by this path. The existing independent
+// pixel decoder and exact intent verification remain mandatory in the receipt owner.
+function buildLocalReceiptQrPayload(intent) {
+  const {bankBin, accountNo, amount, memo} = intent || {};
+  if (typeof bankBin !== 'string' || !/^\d{6}$/.test(bankBin) || !findBank(bankBin) ||
+      typeof accountNo !== 'string' || !/^[0-9A-Za-z]{3,32}$/.test(accountNo) ||
+      !Number.isSafeInteger(amount) || amount <= 0 || amount > 9999999999999 ||
+      typeof memo !== 'string' || !/^[\x20-\x7e]{1,40}$/.test(memo)) throw qrImageError('QR_LOCAL_INTENT_INVALID');
+  const tlv = (tag,value) => {
+    if (value.length > 99) throw qrImageError('QR_LOCAL_INTENT_INVALID');
+    return tag + String(value.length).padStart(2,'0') + value;
+  };
+  const merchant = tlv('00','A000000727') + tlv('01',tlv('00',bankBin)+tlv('01',accountNo)) + tlv('02','QRIBFTTA');
+  const payload = tlv('00','01') + tlv('01','12') + tlv('38',merchant) + tlv('53','704') +
+    tlv('54',String(amount)) + tlv('58','VN') + tlv('62',tlv('08',memo)) + '6304';
+  let crc=0xffff;
+  for (const ch of payload) {
+    crc ^= ch.charCodeAt(0)<<8;
+    for(let i=0;i<8;i++) crc = crc&0x8000 ? ((crc<<1)^0x1021)&0xffff : (crc<<1)&0xffff;
+  }
+  return payload+crc.toString(16).padStart(4,'0').toUpperCase();
+}
+let localReceiptEncoderFlight = null;
+async function createLocalReceiptQrImage(intent, doc = globalThis.document) {
+  const payload = buildLocalReceiptQrPayload(intent);
+  try {
+    if (!localReceiptEncoderFlight) localReceiptEncoderFlight = import("../vendor/qrcode-arase-2009.esm.js?v=a9r18-r15-1-local-qr-candidate-20261208");
+    const {QRCode,QRErrorCorrectLevel} = await localReceiptEncoderFlight;
+    const qr = new QRCode(-1,QRErrorCorrectLevel.M);
+    qr.addData(payload);qr.make();
+    const n=qr.getModuleCount(), quiet=4, scale=Math.max(4,Math.floor(720/(n+quiet*2)));
+    const canvas=doc.createElement('canvas');canvas.width=canvas.height=(n+quiet*2)*scale;
+    const ctx=canvas.getContext('2d');if(!ctx) throw qrImageError('QR_LOCAL_RENDER_FAILED');
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#000000';
+    for(let row=0;row<n;row++) for(let col=0;col<n;col++) if(qr.isDark(row,col)) ctx.fillRect((col+quiet)*scale,(row+quiet)*scale,scale,scale);
+    return canvas.toDataURL('image/png');
+  } catch(error) {
+    localReceiptEncoderFlight=null;
+    throw qrImageError('QR_LOCAL_RENDER_FAILED');
+  }
+}
+
 // One local decoder for both source and preview pixels on all browsers.
 // Loaded only during receipt QR verification; never installs a window polyfill.
 let receiptDecoderPromise = null;
@@ -334,6 +378,7 @@ export const QRBankingHelpers = Object.freeze({
   validateReceiptQrResponseUrl,
   decodeReceiptQrImage,
   prepareReceiptQrImage,
+  createLocalReceiptQrImage,
   receiptQrVersion: 'qr-v8-redirect-safari-20261020',
   resolveBankAccountForBranch,
   buildTransferNote,

@@ -21,7 +21,7 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-payment-incident-20261207";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
@@ -30,8 +30,8 @@ import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMo
 import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-payment-incident-20261207";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    isExamCancellationLoopback, matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-payment-incident-20261207";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-payment-incident-20261207";
+    isExamCancellationLoopback, matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -835,7 +835,7 @@ export const FinanceService = {
     async cancelExamPayment({ receiptId, profileId, period, reason } = {}) {
         const context = _examContext();
         const db = window.__store?.db;
-        if (!_examCollector(context) || !isExamCancellationLoopback(db)) throw _examError('exam/cancel-held', EXAM_CANCEL_MESSAGE);
+        if (!_examCollector(context)) throw _examError('exam/cancel-held', EXAM_CANCEL_MESSAGE);
         if (globalThis.navigator?.onLine === false) {
             throw _examError('exam/cancel-offline', 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.');
         }
@@ -849,8 +849,9 @@ export const FinanceService = {
             const view = this.getExamQuarterView();
             const prior = view?.ledger?.cancelledByProfile?.[profileId];
             const record = this.examCancellationReceipt(profileId, view)
-                || (view?.cancellationTrial && !view.retainedEvidence && !view.ledger?.byProfile?.[profileId] ? prior : null);
-            if (record?.id !== receiptId || record.paymentRevision !== view.coverageRevision) {
+                || (view?.contextKey === context.key && !view.retainedEvidence && !view.accessDenied
+                    && view.freshnessState === 'CURRENT' && !view.ledger?.byProfile?.[profileId] ? prior : null);
+            if (record?.id !== receiptId || !record.paymentRevision) {
                 throw _examError('exam/cancel-evidence-required', 'Cần xác minh đầy đủ quý, phiếu gốc và chứng nhận hiện hành.');
             }
             return record;
@@ -862,10 +863,9 @@ export const FinanceService = {
             }
         };
         const id = { receiptId, profileId, period, revision: record.paymentRevision, amount: record.amount };
-        const flight = this.ensureExamCancellationCheckpoint().then(status => {
+        const flight = Promise.resolve().then(() => {
             assertCurrent();
-            const gate = globalThis.navigator?.onLine === false ? _examCheckpointStatus('offline') : status;
-            if (gate.state !== 'ready') throw _examError(gate.code, gate.message);
+            if (globalThis.navigator?.onLine === false) throw _examError('exam/cancel-offline', _examCheckpointStatus('offline').message);
             const latest = currentRecord();
             if (latest.paymentRevision !== id.revision || latest.amount !== id.amount)
                 throw _examError('exam/cancel-context', 'Phiếu hoặc chứng nhận quý thi đã thay đổi.');
@@ -1310,14 +1310,15 @@ export const FinanceService = {
         const context = _examContext();
         const record = view?.ledger?.byProfile?.[profileId];
         const slot = examQuarterSlot;
-        return _examCollector(context) && globalThis.navigator?.onLine !== false && isExamCancellationLoopback(window.__store?.db) && view?.contextKey === context.key
-            && view === slot?.view && !slot.needsRefresh && Date.now() - view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS
-            && view.verifiedComplete && view.cancellationTrial && !view.retainedEvidence && view.coveragePhase === 'active'
-            && !view.ledger.cancelledByProfile[profileId] && !examLegacyReviewForProfile(view.writeStatus.coverage, profileId)
-            && record?.paymentRevision && record.paymentRevision === view.coverageRevision ? record : null;
+        return _examCollector(context) && globalThis.navigator?.onLine !== false && view?.contextKey === context.key
+            && view === slot?.view && !slot.needsRefresh && view.freshnessState === 'CURRENT'
+            && Date.now() - view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS
+            && !view.retainedEvidence && !view.accessDenied && !view.ledger?.cancelledByProfile?.[profileId]
+            && !view.ledger?.duplicates?.some(item => item.profileId === profileId)
+            && record?.paymentRevision ? record : null;
     },
     examCancellationCandidate(profileId, view = this.getExamQuarterView()) {
-        return this.getExamCancellationCheckpoint().state === 'ready' ? this.examCancellationReceipt(profileId, view) : null;
+        return this.examCancellationReceipt(profileId, view);
     },
     examQuarterForMonth(month) { return quarterFromMonth(month).periodKey; },
     isExamPaymentRecord(row) { return hasExamPayment(row); },
@@ -1337,13 +1338,11 @@ export const FinanceService = {
             && !examLegacyReviewForProfile(view.writeStatus?.coverage, profileId);
     },
     examCancellationHoldMessage(view = this.getExamQuarterView()) {
-        if (!isExamCancellationLoopback(window.__store?.db)) return 'Bản website này chưa mở Hủy ghi nhận lệ phí thi.';
         if (globalThis.navigator?.onLine === false) return 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.';
         if (!_examCollector(_examContext())) return EXAM_CANCEL_MESSAGE;
         if (view?.accessDenied) return 'Phiên chưa có quyền xác minh phiếu để Hủy.';
-        if (!view?.verifiedComplete) return 'Hủy ghi nhận cần dữ liệu quý đã xác minh đầy đủ.';
-        if (!view.cancellationTrial) return 'CLB hoặc quý thi chưa được xác nhận để Hủy trong bản thử nghiệm.';
-        return this.getExamCancellationCheckpoint().message;
+        if (!view || view.freshnessState !== 'CURRENT' || view.retainedEvidence) return 'Đang xác minh phiếu để Hủy ghi nhận.';
+        return '';
     },
     examCancellationMessage() {
         return this.examCancellationHoldMessage() || 'Phiếu này chưa đủ điều kiện Hủy ghi nhận.';

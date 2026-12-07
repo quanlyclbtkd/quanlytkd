@@ -5419,7 +5419,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             QR_VERIFICATION_UNAVAILABLE:'Trình duyệt chưa có bộ giải mã QR được kiểm chứng. Chưa thể xuất phiếu an toàn trên thiết bị này.',MEMO_TOO_LONG:'Nội dung chuyển khoản vẫn quá dài dù đã rút gọn an toàn; không được bỏ võ sinh hoặc các tháng học phí.',MEMO_PERIOD_INVALID:'Kỳ học phí của phiếu báo không đúng định dạng hoặc có tháng trùng. Cần kiểm tra dữ liệu nợ.',
             QR_FETCH_NETWORK:'Không tải được mã QR. Kiểm tra kết nối rồi thử lại.',QR_FETCH_REDIRECT:'Địa chỉ ảnh QR chuyển hướng ngoài nguồn được phép. Đã chặn tải.',QR_FETCH_HTTP:'Nhà cung cấp QR trả lỗi. Thử tạo phiếu lại sau.',
             QR_TIMEOUT:'Tải hoặc kiểm tra QR quá thời hạn. Thử lại khi mạng ổn định.',QR_EMV_MISMATCH:'Nội dung mã QR không khớp phiếu. Đã chặn tải ảnh.',QR_DECODE_FAILED:'Không đọc được mã QR trong ảnh. Đã chặn tải ảnh.',
-            QR_MIME:'Định dạng ảnh QR không được hỗ trợ.',QR_SVG_UNSAFE:'Ảnh QR có nội dung không được phép. Đã chặn tạo phiếu.',QR_BYTES_INVALID:'Dữ liệu ảnh QR không hợp lệ.',QR_MEDIA_INVALID:'Ảnh QR bị méo hoặc thiếu viền trắng.',CANVAS_EXPORT_FAILED:'Không xuất được ảnh phiếu. Kiểm tra trình duyệt.',PREVIEW_FAILED:'Không mở được ảnh xem trước.',MODAL_NOT_VISIBLE:'Khung xem phiếu chưa hiển thị.',DEBT_NOT_READY:'Báo nợ chưa có dữ liệu đã xác thực. Đợi tải xong rồi tạo lại.'};
+            QR_LOCAL_INTENT_INVALID:'Dữ liệu chuyển khoản không hợp lệ để tạo QR cục bộ.',QR_LOCAL_RENDER_FAILED:'Không tạo được ảnh QR cục bộ. Vui lòng mở lại ứng dụng.',QR_MIME:'Định dạng ảnh QR không được hỗ trợ.',QR_SVG_UNSAFE:'Ảnh QR có nội dung không được phép. Đã chặn tạo phiếu.',QR_BYTES_INVALID:'Dữ liệu ảnh QR không hợp lệ.',QR_MEDIA_INVALID:'Ảnh QR bị méo hoặc thiếu viền trắng.',CANVAS_EXPORT_FAILED:'Không xuất được ảnh phiếu. Kiểm tra trình duyệt.',PREVIEW_FAILED:'Không mở được ảnh xem trước.',MODAL_NOT_VISIBLE:'Khung xem phiếu chưa hiển thị.',DEBT_NOT_READY:'Báo nợ chưa có dữ liệu đã xác thực. Đợi tải xong rồi tạo lại.'};
         if (reason === 'FAMILY_MEMO_REFERENCE_UNAVAILABLE') return `Chưa tạo được phiếu báo [${reason}]. Mã tham chiếu võ sinh bị trùng hoặc chưa thể xác định an toàn. Kiểm tra mã hội viên rồi tạo lại phiếu gia đình.`;
         if (reason === 'MEMO_REFERENCE_UNAVAILABLE') return `Chưa tạo được phiếu báo [${reason}]. Cần hồ sơ đầy đủ của CLB và mã võ sinh không trùng để rút gọn nội dung chuyển khoản an toàn.`;
         if (reason === 'FAMILY_MEMO_METADATA_INVALID') return `Chưa tạo được phiếu báo [${reason}]. Dữ liệu võ sinh hoặc kỳ học phí trong phiếu gia đình chưa hợp lệ. Mở lại phiếu gia đình.`;
@@ -7313,57 +7313,38 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                     _canonicalMemo = _receiptNonTuitionMemo(qrName, breakdown, cleanName);
                     _memoStillCurrent = () => _receiptNonTuitionMemo(qrName, breakdown, cleanName) === _canonicalMemo;
                 }
-                const _qrUrl = generateVietQR(amount, qrName, paymentContent, _accounts[0], 'qr_only', _canonicalMemo);
                 _intent=Object.freeze({clubId:currentClubId,branchKey:_accounts.map(a=>a.branchKey).join(','),bankKey:_accounts.map(a=>a.bankKey).join(','),bankBin:_accounts[0].bankBin,accountNo:_accounts[0].accountNo,accountName:_accounts[0].accountName,amount,memo:_canonicalMemo,intentKind:_kind});
-                _expectedMemoLength=_intent.memo.length;_providerEndpoint='vietqr-qr-only-svg';
+                _expectedMemoLength=_intent.memo.length;_providerEndpoint='local-napas247-png';
                 const _loadCanvas=window.ensureHtml2CanvasReady;
                 if(!window.html2canvas && typeof _loadCanvas==='function') _canvasFlight=Promise.resolve().then(()=>_loadCanvas('receipt-export')).then(fn=>({fn}),error=>({error}));
                 document.getElementById('r_type').innerText += '\nNội dung CK: '+_intent.memo;
-                const _abortQR = new AbortController();
                 let _qrTimeout, _qrExpired = false;
                 document.getElementById('r_qr_wrap').style.display = 'block';
                 try {
                     await Promise.race([
                         (async () => {
-                            _setStage('fetch');
-                            let res;try {res=await fetch(_qrUrl, { signal: _abortQR.signal, redirect: 'follow', mode: 'cors', credentials:'omit', referrerPolicy:'no-referrer', headers:{Accept:'image/svg+xml,image/png;q=0.9'}, cache: 'no-store' });}
-                            catch (_) {throw _receiptError(_qrExpired ? 'QR_TIMEOUT' : 'QR_FETCH_NETWORK',_stage);}
-                            if (res.type === 'opaqueredirect' || res.type === 'opaque') throw _receiptError('QR_FETCH_REDIRECT',_stage);
-                            window.QRBankingHelpers.validateReceiptQrResponseUrl(res.url,_qrUrl);
-                            // Boolean redirect signal only: never log provider URL, which contains bank/account and memo.
-                            _providerRedirected=Boolean(res.redirected);
-                            _httpStatus=Number.isInteger(res.status)?res.status:null;
-                            if (!res.ok) throw _receiptError('QR_FETCH_HTTP',_stage);
-                            _setStage('bytes');
-                            const bytes = new Uint8Array(await res.arrayBuffer());
-                            _setStage('qr-media');
-                            const _contentType=res.headers.get('content-type');
-                            const _mime=String(_contentType||'').split(';')[0].trim().toLowerCase();
-                            _qrMime=['image/png','image/svg+xml'].includes(_mime)?_mime:'other';_qrBytes=bytes.length;
-                            let dataURI;
-                            try {dataURI=await window.QRBankingHelpers.prepareReceiptQrImage(bytes,_contentType,qrImgEl.ownerDocument);}
-                            catch (error) {
-                                const allowed=['utf8-invalid','xml-declaration','xml-directive','xml-parse','root-namespace','node-limit','tag-not-allowed','attribute-not-allowed','attribute-value','invalid-dimension','embedded-image-invalid','node-type','invalid-viewbox'];
-                                _svgReason=allowed.includes(error?.svgReason)?error.svgReason:null;throw error;
-                            }
-                            if (_qrExpired) throw _receiptError('QR_TIMEOUT','decode');
+                            _setStage('local-qr');
+                            const dataURI=await window.QRBankingHelpers.createLocalReceiptQrImage(_intent,qrImgEl.ownerDocument);
+                            if (_qrExpired) throw _receiptError('QR_TIMEOUT',_stage);
                             _assertCurrent();
-                            qrImgEl.src = dataURI;
+                            if (_qrCfgFingerprint !== _paymentConfigFingerprint()) throw _receiptError('CONFIG_STALE',_stage);
+                            _qrMime='image/png';
+                            qrImgEl.src=dataURI;
                             _setStage('decode');
                             try {if (typeof qrImgEl.decode === 'function') await qrImgEl.decode();
                             else await new Promise((resolve,reject) => { qrImgEl.onload=resolve; qrImgEl.onerror=reject; });}
                             catch (_) {throw _receiptError('QR_DECODE_FAILED',_stage);}
                             if (qrImgEl.naturalWidth < 100 || qrImgEl.naturalHeight < 100 || Math.abs(qrImgEl.naturalWidth / qrImgEl.naturalHeight - 1) > 0.02) throw _receiptError('QR_MEDIA_INVALID',_stage);
-                            _setStage('provider-pixels');await _verifyReceiptQrPixels(qrImgEl,_intent,_stage);
+                            _setStage('local-pixels');await _verifyReceiptQrPixels(qrImgEl,_intent,_stage);
                             if (_qrExpired) throw _receiptError('QR_TIMEOUT',_stage);
                             _assertCurrent();
                             if (_qrCfgFingerprint !== _paymentConfigFingerprint()) throw _receiptError('CONFIG_STALE',_stage);
                         })(),
-                        new Promise((_,reject) => { _qrTimeout=setTimeout(() => { _qrExpired = true; _abortQR.abort(); reject(_receiptError('QR_TIMEOUT',_stage)); }, 15000); })
+                        new Promise((_,reject) => { _qrTimeout=setTimeout(() => { _qrExpired = true; reject(_receiptError('QR_TIMEOUT',_stage)); }, 15000); })
                     ]);
                 } catch(err) {
                     _qrExpired = true;
-                    throw err?.code ? err : _receiptError('QR_BYTES_INVALID',_stage);
+                    throw err?.code ? err : _receiptError('QR_LOCAL_RENDER_FAILED',_stage);
                 } finally { clearTimeout(_qrTimeout); }
             } else { document.getElementById('r_qr_wrap').style.display = 'none'; }
 

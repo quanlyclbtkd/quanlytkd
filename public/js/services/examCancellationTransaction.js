@@ -1,6 +1,7 @@
-import { EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_CHECKPOINT_ID,
-    claimExamCancellation, matchingExamCancellation, receiptExamCancellation } from "../core/examCancellation.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-payment-incident-20261207";
+import { EXAM_CANCELLATION_FIELD, EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA,
+    claimExamCancellation, matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
+import { examParticipantKey } from "../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
@@ -22,8 +23,12 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
     if (![doc, runTransaction, getDocFromServer, serverTimestamp].every(fn => typeof fn === 'function')) {
         throw failure('exam/cancel-sdk-unavailable', 'Chưa tải được chức năng Hủy. Vui lòng tải lại trang.');
     }
+    if (!validExamCancellationReason(reason) || !isExamPeriod(id?.period)
+        || ![id.receiptId, id.profileId, id.revision].every(key => typeof key === 'string' && key && examParticipantKey(key) === key)
+        || !Number.isSafeInteger(id.amount) || id.amount <= 0 || !['admin','owner'].includes(context?.role)) {
+        throw failure('exam/cancel-invalid', 'Thông tin hoặc quyền Hủy không hợp lệ.');
+    }
     const root = doc(db, 'clubs', context.clubId);
-    const quarter = doc(db, 'clubs', context.clubId, 'examObligations', id.period);
     // A raw reference exposes the original financial fields inside the transaction.
     const receipt = doc(db, 'clubs', context.clubId, 'transactions', id.receiptId).withConverter(null);
     const claim = doc(db, 'clubs', context.clubId, 'examObligations', id.period, 'participants', id.profileId);
@@ -38,26 +43,34 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
     try {
         return await runTransaction(db, async tx => {
             assertCurrent();
-            const [clubSnap, quarterSnap, receiptSnap, claimSnap, auditSnap] = await Promise.all(
-                [root, quarter, receipt, claim, audit].map(ref => tx.get(ref)));
+            const [clubSnap, checkpointSnap, receiptSnap, claimSnap, auditSnap] = await Promise.all(
+                [root, checkpoint, receipt, claim, audit].map(ref => tx.get(ref)));
             assertCurrent();
             const club = value(clubSnap) || {};
-            const authority = examCollectionStatus(club, id.period, value(quarterSnap));
-            if (authority.code !== 'exam/open') throw failure(authority.code, authority.message);
-            if (club.examCancellationR15 !== EXAM_CANCELLATION_TRIAL) {
-                throw failure('exam/cancel-held', 'CLB chưa được bật thử nghiệm Hủy ghi nhận lệ phí.');
+            // Cancellation is a positive, receipt-scoped operation. No assertion
+            // of unpaid status or completeness of the whole quarter is made.
+            if (!clubSnap.exists() || club.examEnabled === false || club.examHistoryFenceR14?.state === 'NORMALIZING') {
+                throw failure('exam/cancel-held', 'CLB đang khóa chức năng Thi đai hoặc kiểm kê.');
             }
-            if (id.revision !== authority.coverage.revision || Object.hasOwn(authority.coverage.blockedProfiles, id.profileId)) {
-                throw failure('exam/cancel-coverage-changed', 'Chứng nhận quý hoặc trạng thái đối soát vừa thay đổi.');
+            if (checkpointSnap.exists()) {
+                const mark = value(checkpointSnap);
+                if (mark?.schema !== EXAM_EXPORT_CHECKPOINT_SCHEMA
+                    || !Number.isInteger(mark.at?.seconds) || !Number.isInteger(mark.at?.nanoseconds)
+                    || !((mark.period === '' && mark.receiptId === '')
+                        || (isExamPeriod(mark.period) && typeof mark.receiptId === 'string' && mark.receiptId
+                            && examParticipantKey(mark.receiptId) === mark.receiptId))) {
+                    throw failure('exam/cancel-checkpoint-invalid', 'Mốc Hủy cũ không tương thích, chưa thể ghi an toàn.');
+                }
             }
             const stored = decode(receiptSnap);
             const obligation = value(claimSnap);
             if (auditSnap.exists() || Object.hasOwn(stored || {}, field) || Object.hasOwn(obligation || {}, field)) {
                 const confirmed = confirmations(stored, obligation, value(auditSnap), id);
-                if (confirmed) return confirmed;
+                if (confirmed && checkpointSnap.exists()) return confirmed;
                 throw failure('exam/cancel-reconciliation-required', 'Dấu vết Hủy cần đối soát.');
             }
-            if (!stored || stored.financialIntegrityR14 || stored.examPaidCancelled === true
+            if (!stored || stored.financialSchemaR14 !== EXAM_FINANCIAL_DOCUMENT_SCHEMA
+                || stored.financialIntegrityR14 || stored.examPaidCancelled === true
                 || stored.examWriteRevision !== id.revision || stored.examPeriod !== id.period
                 || stored.profileId !== id.profileId || stored.examAmount !== id.amount
                 || obligation?.origin !== 'payment' || obligation.authorityRevision !== id.revision
@@ -68,8 +81,10 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
             tx.update(receipt, { [field]: marker });
             tx.update(claim, { [field]: marker });
             tx.set(audit, marker);
-            // Activation and the checkpoint schema belong to the cutover operator.
-            tx.update(checkpoint, { period: id.period, receiptId: id.receiptId, at: marker.at });
+            // Bootstrap only with the real, atomic cancellation, never an empty proof.
+            const checkpointData = { schema: EXAM_EXPORT_CHECKPOINT_SCHEMA, period: id.period, receiptId: id.receiptId, at: marker.at };
+            if (checkpointSnap.exists()) tx.update(checkpoint, checkpointData);
+            else tx.set(checkpoint, checkpointData);
             staged = true;
             return { status: 'CANCELLED', receiptId: id.receiptId, profileId: id.profileId, period: id.period, amount: id.amount };
         }, { maxAttempts: 2 });

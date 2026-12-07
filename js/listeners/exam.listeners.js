@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-payment-incident-20261207";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -237,32 +237,6 @@ export function cleanupExamListeners(reason = 'tab-leave') {
     removeListener(_examKey(clubId), reason);
 }
 
-function _canCheckExamCancellation(view) {
-    return _isExamActive() && view?.contextKey && view.verifiedComplete && !view.retainedEvidence
-        && view.cancellationTrial && ['admin','owner'].includes(window.userRole);
-}
-
-function _checkExamCancellationCheckpoint(view, retry = false) {
-    if (!_canCheckExamCancellation(view) || view !== FinanceService.getExamQuarterView()) return;
-    const prior = FinanceService.getExamCancellationCheckpoint().state;
-    if (prior === 'ready' || prior === 'offline' || (!retry && prior !== 'unchecked' && prior !== 'checking')) return;
-    const db = window.__store?.db;
-    const key = view.contextKey;
-    const flight = FinanceService.ensureExamCancellationCheckpoint({retry});
-    if (_examCheckpointRender?.flight === flight && _examCheckpointRender.key === key && _examCheckpointRender.db === db) return;
-    const render = { flight, key, db };
-    _examCheckpointRender = render;
-    void flight.then(status => {
-        if (_examCheckpointRender !== render) return;
-        _examCheckpointRender = null;
-        const current = FinanceService.getExamQuarterView();
-        if (window.__store?.db === db && current?.contextKey === key && _canCheckExamCancellation(current)
-            && status.state !== prior && status.state === FinanceService.getExamCancellationCheckpoint().state) {
-            _triggerExamRender('exam-quarter-evidence');
-        }
-    });
-}
-
 /** All quarter load triggers share the existing tab presentation owner. */
 export function requestExamQuarterRefresh(reason = 'exam-quarter-refresh', options = {}) {
     if (!_isExamActive()) return;
@@ -276,8 +250,7 @@ export function requestExamQuarterRefresh(reason = 'exam-quarter-refresh', optio
     void pending.then(evidence => {
         if (evidence?.contextKey && evidence.contextKey === FinanceService.getExamQuarterView()?.contextKey) {
             _triggerExamRender('exam-quarter-evidence');
-            const retry = reason === 'exam-tab-entry' || reason === 'exam-legacy-tab-entry';
-            _checkExamCancellationCheckpoint(evidence, retry);
+            // Cancellation validates/initializes its checkpoint inside the receipt transaction.
         }
     });
 }
@@ -316,10 +289,9 @@ function renderExamCancelAction(cell, profileId, receiptId, view) {
     button.type = 'button';
     button.className = 'btn-sm bg-rose-50 text-rose-800';
     button.textContent = 'Hủy ghi nhận';
-    const checkpoint = FinanceService.getExamCancellationCheckpoint();
-    button.disabled = checkpoint.state !== 'ready' || FinanceService.isExamCancellationPending(receiptId)
+    button.disabled = FinanceService.isExamCancellationPending(receiptId)
         || _examCancelConfirmations.has(_examCancelKey(view, receiptId));
-    if (checkpoint.message) button.title = checkpoint.message;
+    button.title = 'Hủy ghi nhận sau khi máy chủ xác minh phiếu gốc và claim';
     button.addEventListener('click', () => window.cancelExamPayment(receiptId, profileId, button));
     cell.append(button);
     return true;
@@ -355,9 +327,8 @@ export async function confirmExamCancellation(txId, profileId, button) {
     _examCancelConfirmations.add(key);
     if (button) button.disabled = true;
     try {
-        const checkpoint = await FinanceService.ensureExamCancellationCheckpoint();
         if (!isCurrent()) return false;
-        if (checkpoint.state !== 'ready' || FinanceService.examCancellationCandidate(profileId)?.id !== txId) {
+        if (FinanceService.examCancellationCandidate(profileId)?.id !== txId) {
             window.showToast(FinanceService.examCancellationMessage());
             return false;
         }
@@ -373,7 +344,7 @@ export async function confirmExamCancellation(txId, profileId, button) {
         if (isCurrent() && error?.code !== 'finance/write-context-stale') {
             const code = String(error?.code || '');
             window.showToast(code.startsWith('exam/') ? error.message : code.endsWith('permission-denied')
-                ? 'Tài khoản hoặc chứng nhận quý chưa được phép ghi Hủy.' : 'Chưa xác nhận được Hủy lệ phí từ máy chủ.');
+                ? 'Tài khoản hoặc phiếu chưa được máy chủ cho phép Hủy. Kiểm tra phiên bản Rules.' : 'Chưa xác nhận được Hủy lệ phí từ máy chủ.');
         }
         return false;
     } finally {
