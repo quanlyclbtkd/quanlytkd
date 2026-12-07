@@ -8,7 +8,7 @@ import {
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
-import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-payment-incident-20261207";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-payment-ack-candidate-20261208";
 import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-payment-incident-20261207";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 

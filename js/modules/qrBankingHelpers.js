@@ -169,15 +169,23 @@ async function prepareReceiptQrImage(bytes, contentType, document) {
   }
   if (mime !== 'image/svg+xml') throw qrImageError('QR_MIME');
   if (!bytes.length || bytes.length > 2000000) throw qrImageError('QR_BYTES_INVALID');
-  const fail = () => {throw qrImageError('QR_SVG_UNSAFE');};
+  const fail = (detail) => {const error = qrImageError('QR_SVG_UNSAFE'); error.svgReason = detail; throw error;};
   let text;
-  try {text = new TextDecoder('utf-8',{fatal:true}).decode(bytes);} catch (_) {fail();}
-  if (/<!DOCTYPE|<!ENTITY|<\?/i.test(text)) fail();
+  try {text = new TextDecoder('utf-8',{fatal:true}).decode(bytes);} catch (_) {fail('utf8-invalid');}
+  // UTF-8 TextDecoder removes one leading BOM. Accept exactly one XML 1.0
+  // declaration at byte start (after that BOM); no other PI is permitted.
+  if (text.startsWith('<?xml')) {
+    const declaration = /^<\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:"1\.0"|'1\.0')(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(?:"[Uu][Tt][Ff]-8"|'[Uu][Tt][Ff]-8'))?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(?:"(?:yes|no)"|'(?:yes|no)'))?[ \t\r\n]*\?>/.exec(text);
+    if (!declaration) fail('xml-declaration');
+    text = text.slice(declaration[0].length);
+  }
+  if (/<!DOCTYPE|<!ENTITY|<\?/i.test(text) || text.includes('\uFEFF')) fail('xml-directive');
   const doc = document || globalThis.document;
   const view = doc?.defaultView || globalThis;
   const xml = new view.DOMParser().parseFromString(text, 'image/svg+xml');
   const svg = xml.documentElement;
-  if (xml.doctype || xml.querySelector('parsererror') || svg?.localName !== 'svg' || svg.namespaceURI !== 'http://www.w3.org/2000/svg') fail();
+  if (xml.doctype || xml.querySelector('parsererror')) fail('xml-parse');
+  if (svg?.localName !== 'svg' || svg.namespaceURI !== 'http://www.w3.org/2000/svg') fail('root-namespace');
   const attrs = {
     svg:['xmlns','width','height','viewBox','role','version','preserveAspectRatio'],
     title:[],desc:[],g:['transform','fill'],
@@ -186,32 +194,32 @@ async function prepareReceiptQrImage(bytes, contentType, document) {
     image:['x','y','width','height','href','id','preserveAspectRatio'],
   };
   const nodes = [...svg.querySelectorAll('*')];
-  if (nodes.length > 10000) fail();
+  if (nodes.length > 10000) fail('node-limit');
   for (const node of [svg,...nodes]) {
     const tag = node.localName;
-    if (node.namespaceURI !== svg.namespaceURI || !Object.prototype.hasOwnProperty.call(attrs,tag) || (node !== svg && tag === 'svg')) fail();
+    if (node.namespaceURI !== svg.namespaceURI || !Object.prototype.hasOwnProperty.call(attrs,tag) || (node !== svg && tag === 'svg')) fail('tag-not-allowed');
     for (const attr of [...node.attributes]) {
       const key = attr.name, value = attr.value;
-      if (!attrs[tag].includes(key) || (attr.namespaceURI && !(key === 'xmlns' && node === svg))) fail();
-      if (key === 'xmlns' && value !== 'http://www.w3.org/2000/svg') fail();
-      if (key === 'fill' && !/^(?:#[0-9a-f]{3,8}|white|black|none)$/i.test(value)) fail();
-      if (key === 'd' && (value.length > 300000 || !/^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]+$/.test(value))) fail();
-      if (key === 'transform' && !/^(?:\s*(?:matrix|translate|scale|rotate|skewX|skewY)\([-+0-9eE.,\s]+\)\s*)+$/.test(value)) fail();
-      if (['x','y','width','height','rx','ry'].includes(key) && (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(value) || Math.abs(Number(value)) > 100000)) fail();
-      if (key === 'preserveAspectRatio' && !/^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?:\s+(?:meet|slice))?)$/.test(value)) fail();
-      if (key === 'shape-rendering' && !/^(?:crispEdges|geometricPrecision|auto)$/.test(value)) fail();
-      if (key === 'fill-rule' && !/^(?:nonzero|evenodd)$/.test(value)) fail();
+      if (!attrs[tag].includes(key) || (attr.namespaceURI && !(key === 'xmlns' && node === svg))) fail('attribute-not-allowed');
+      if (key === 'xmlns' && value !== 'http://www.w3.org/2000/svg') fail('attribute-value');
+      if (key === 'fill' && !/^(?:#[0-9a-f]{3,8}|white|black|none)$/i.test(value)) fail('attribute-value');
+      if (key === 'd' && (value.length > 300000 || !/^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]+$/.test(value))) fail('attribute-value');
+      if (key === 'transform' && !/^(?:\s*(?:matrix|translate|scale|rotate|skewX|skewY)\([-+0-9eE.,\s]+\)\s*)+$/.test(value)) fail('attribute-value');
+      if (['x','y','width','height','rx','ry'].includes(key) && (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(value) || Math.abs(Number(value)) > 100000)) fail('invalid-dimension');
+      if (key === 'preserveAspectRatio' && !/^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?:\s+(?:meet|slice))?)$/.test(value)) fail('attribute-value');
+      if (key === 'shape-rendering' && !/^(?:crispEdges|geometricPrecision|auto)$/.test(value)) fail('attribute-value');
+      if (key === 'fill-rule' && !/^(?:nonzero|evenodd)$/.test(value)) fail('attribute-value');
       if (key === 'href') {
-        if (!/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length > 1500000) fail();
+        if (!/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length > 1500000) fail('embedded-image-invalid');
         let embedded;
-        try {embedded = Uint8Array.from(atob(value.slice(value.indexOf(',')+1)), c => c.charCodeAt(0));} catch (_) {fail();}
-        if (!(value.startsWith('data:image/png;') ? pngBytesValid(embedded) : jpegBytesValid(embedded))) fail();
+        try {embedded = Uint8Array.from(atob(value.slice(value.indexOf(',')+1)), c => c.charCodeAt(0));} catch (_) {fail('embedded-image-invalid');}
+        if (!(value.startsWith('data:image/png;') ? pngBytesValid(embedded) : jpegBytesValid(embedded))) fail('embedded-image-invalid');
       }
     }
-    for (const child of [...node.childNodes]) if (![1,3,4,8].includes(child.nodeType)) fail();
+    for (const child of [...node.childNodes]) if (![1,3,4,8].includes(child.nodeType)) fail('node-type');
   }
   const box = String(svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-  if (box.length !== 4 || box.some(n => !Number.isFinite(n)) || box[0] !== 0 || box[1] !== 0 || box[2] <= 0 || box[2] > 4096 || box[2] !== box[3]) fail();
+  if (box.length !== 4 || box.some(n => !Number.isFinite(n)) || box[0] !== 0 || box[1] !== 0 || box[2] <= 0 || box[2] > 4096 || box[2] !== box[3]) fail('invalid-viewbox');
   const size = Math.max(512, Math.min(1024, Math.ceil(box[2])));
   svg.setAttribute('width',String(size));svg.setAttribute('height',String(size));
   const safe = new view.XMLSerializer().serializeToString(svg);

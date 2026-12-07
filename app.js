@@ -7195,13 +7195,13 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
     const _exportReceiptNow = async (name, amount, type, date, txMonth, branch, extraDesc = '', receiptTitle = 'BIÊN LAI THU TIỀN', breakdown = null, isReceiptRequestCurrent = () => true) => {
         window.showToast("⏳ Đang tạo hóa đơn, vui lòng đợi...", 10000, true); let _rendered = false, _previewReady = false, _modalVisible = false, _previewNaturalWidth = 0, _previewNaturalHeight = 0;
         let _stage='request',_canvasFlight=null;
-        const _startedAt=Date.now(),_timings={};let _stageAt=_startedAt,_httpStatus=null,_expectedMemoLength=null,_providerEndpoint=null,_providerRedirected=null;
+        const _startedAt=Date.now(),_timings={};let _stageAt=_startedAt,_httpStatus=null,_expectedMemoLength=null,_providerEndpoint=null,_providerRedirected=null,_qrMime=null,_qrBytes=null,_svgReason=null;
         const _setStage=next=>{const now=Date.now();_timings[_stage]=(_timings[_stage]||0)+Math.max(0,now-_stageAt);_stage=next;_stageAt=now;};
         const _diagnostics=()=>{
             const ua=String(window.navigator?.userAgent||'');
             return {at:new Date(_startedAt).toISOString(),elapsedMs:Math.max(0,Date.now()-_startedAt),queueWaitMs:_startedAt-(isReceiptRequestCurrent.queuedAt||_startedAt),
                 timings:{..._timings,[_stage]:(_timings[_stage]||0)+Math.max(0,Date.now()-_stageAt)},httpStatus:_httpStatus,
-                expectedMemoLength:_expectedMemoLength,providerEndpoint:_providerEndpoint,providerRedirected:_providerRedirected,
+                expectedMemoLength:_expectedMemoLength,providerEndpoint:_providerEndpoint,providerRedirected:_providerRedirected,qrMime:_qrMime,qrBytes:_qrBytes,svgReason:_svgReason,
                 online:typeof window.navigator?.onLine==='boolean'?window.navigator.onLine:null,
                 browser:/CriOS|Chrome|Chromium/.test(ua)?'Chromium':/Firefox/.test(ua)?'Firefox':/Safari/.test(ua)?'Safari':'unknown',
                 os:/iPad|iPhone|iPod/.test(ua)?'iOS':/Android/.test(ua)?'Android':ua?'desktop':'unknown'};
@@ -7337,7 +7337,15 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                             _setStage('bytes');
                             const bytes = new Uint8Array(await res.arrayBuffer());
                             _setStage('qr-media');
-                            const dataURI = await window.QRBankingHelpers.prepareReceiptQrImage(bytes,res.headers.get('content-type'),qrImgEl.ownerDocument);
+                            const _contentType=res.headers.get('content-type');
+                            const _mime=String(_contentType||'').split(';')[0].trim().toLowerCase();
+                            _qrMime=['image/png','image/svg+xml'].includes(_mime)?_mime:'other';_qrBytes=bytes.length;
+                            let dataURI;
+                            try {dataURI=await window.QRBankingHelpers.prepareReceiptQrImage(bytes,_contentType,qrImgEl.ownerDocument);}
+                            catch (error) {
+                                const allowed=['utf8-invalid','xml-declaration','xml-directive','xml-parse','root-namespace','node-limit','tag-not-allowed','attribute-not-allowed','attribute-value','invalid-dimension','embedded-image-invalid','node-type','invalid-viewbox'];
+                                _svgReason=allowed.includes(error?.svgReason)?error.svgReason:null;throw error;
+                            }
                             if (_qrExpired) throw _receiptError('QR_TIMEOUT','decode');
                             _assertCurrent();
                             qrImgEl.src = dataURI;
@@ -9794,6 +9802,17 @@ window.processMultiItem = async (action) => {
     let _miContextCurrent = () => action !== 'pay';
     let _miAuditIntent = null;
     let _miOwnsAtomicLock = false, _miExamIntent;
+    // A confirmed primary commit is irreversible here. UI/receipt failures must
+    // never be reported as an uncommitted payment or invite another collection.
+    let _miPrimaryCommitted = false;
+    const _miCloseCommittedDraft = () => {
+        if (_miContextCurrent() && draftWasOpen && paymentModal?.style?.display === 'flex'
+            && paymentModal.dataset?.reportEpoch === draftEpoch) paymentModal.style.display = 'none';
+    };
+    const _miWarnCommitted = () => {
+        _miCloseCommittedDraft();
+        window.showToast?.('✅ Khoản thu đã được ghi sổ. Dữ liệu hiển thị hoặc biên lai chưa cập nhật. Không thu lại khoản tiền này; kiểm tra giao dịch đã lưu để in lại biên lai.', 7500);
+    };
     const _miAuditPayload = {
         studentName: name,
         branch: branch,
@@ -10013,6 +10032,7 @@ window.processMultiItem = async (action) => {
                 const recovered = await window.FinanceService.confirmReceiptAfterCommitError?.(error, _bundleDocRef, _miExpectedContext);
                 if (!recovered) throw _miExamIntent ? await window.FinanceService.examCommitError(error, _miExamIntent) : error;
             }
+            _miPrimaryCommitted = true;
             if (_miExamIntent) window.FinanceService.refreshExamAfterCollection(_miExamIntent);
             const _postCommitContextCurrent=_miContextCurrent();
             if(_postCommitContextCurrent){
@@ -10036,10 +10056,19 @@ window.processMultiItem = async (action) => {
         const receiptTitle = action === 'report' ? 'PHIẾU BÁO HỌC PHÍ' : 'BIÊN LAI THU TIỀN';
         const receiptRefMonth = hasTuition && packageMonths.length ? refMonth : '';
         const _miReceiptResult = await window.exportReceipt(name, total, receiptTypeLabel, getLocalToday(), receiptRefMonth, branch, examTitle, receiptTitle, breakdown, action === 'report' ? 'multiItemModal' : undefined);
-        if (action === 'report' && !_miReceiptResult?.ok) return _miReceiptResult;
-        document.getElementById('multiItemModal').style.display = 'none';
-        if (action === 'report') return _miReceiptResult;
+        if (action === 'report') {
+            if (!_miReceiptResult?.ok) return _miReceiptResult;
+            document.getElementById('multiItemModal').style.display = 'none';
+            return _miReceiptResult;
+        }
+        if (_miPrimaryCommitted && !_miReceiptResult?.ok) { _miWarnCommitted(); return; }
+        _miCloseCommittedDraft();
     } catch(err) {
+        if (action === 'pay' && _miPrimaryCommitted) {
+            console.warn('[multiitem.pay] Primary commit confirmed; post-commit feedback unavailable.');
+            _miWarnCommitted();
+            return;
+        }
         if (action === 'pay' && typeof window.recordFinancialActionAudit === 'function') window.recordFinancialActionAudit('multiitem.pay', 'error', Object.assign({}, _miAuditPayload, { error: err && err.message || String(err) }), { intent: _miAuditIntent });
         if (err?.verification) console.error(err.verification);
         if (err?.code === 'exam/review-required') {

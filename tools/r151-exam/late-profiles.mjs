@@ -22,7 +22,7 @@ let serial=0;
 
 async function fixture(options={}) {
     const {FinanceService:finance}=await import(service.href+'?test='+ ++serial);
-    const m={points:0,pages:0,counts:0,month:'2026-12',certReads:0,rootReads:0,firstPage:null};
+    const m={points:0,pages:0,counts:0,month:'2026-12',certReads:0,rootReads:0,checkpointReads:0,firstPage:null};
     const auth={ready:true,uid:'demo-admin',clubId:'demo-club',role:options.role||'admin',generation:1,sessionEpoch:1,authGeneration:1};
     const store={db:{app:{options:{projectId:'demo-r151'}}},clubId:auth.clubId,auth:{currentUser:{uid:auth.uid}},
         profiles:options.late?{}:{p:profile}};
@@ -31,8 +31,15 @@ async function fixture(options={}) {
         where:(key,op,value)=>({key,op,value}),orderBy:key=>({order:key}),documentId:()=> '__name__',
         limit:n=>({limit:n}),startAfter:ref=>({after:ref}),
         async getDocFromServer(ref) {
-            m.points++;
             const parts=ref.path.split('/');
+            if (parts[2] === 'settings' && parts[3] === 'exam_export_checkpoint_r15') {
+                m.checkpointReads++;
+                return snap(options.checkpointMissing ? undefined : {
+                    schema:options.checkpointV1?'exam-cancellation-checkpoint-v1':'exam-cancellation-checkpoint-v2',
+                    period:'',receiptId:'',at:{toMillis:()=>clock()}
+                });
+            }
+            m.points++;
             if (parts.length===2) {
                 const read=++m.rootReads;
                 const flag=!(options.optOut||options.revoked&&read>1);
@@ -71,7 +78,7 @@ async function fixture(options={}) {
 
 function snapshot(finance,m) {
     const view=finance.getExamQuarterView();
-    return {points:m.points,pages:m.pages,counts:m.counts,complete:view?.verifiedComplete===true,trial:view?.cancellationTrial===true,
+    return {points:m.points,pages:m.pages,counts:m.counts,checkpointReads:m.checkpointReads,complete:view?.verifiedComplete===true,trial:view?.cancellationTrial===true,
         buttonEligible:finance.examCancellationCandidate('p')?.id===receipt.id,period:view?.period,
         readFailure:view?.readFailure,issues:view?.ledger?.issues.map(row=>row.reason),sources:view?.queries};
 }
@@ -83,6 +90,11 @@ function pass(test,values) {
 try {
     const {finance,m,store}=await fixture({late:true});
     await finance.loadExamQuarterEvidence();
+    if (variant==='green') {
+        assert.equal(finance.getExamCancellationCheckpoint().state,'unchecked');
+        assert.equal((await finance.ensureExamCancellationCheckpoint()).state,'ready');
+        assert.equal(m.checkpointReads,1);
+    }
     const before=snapshot(finance,m);
     assert(!before.complete&&!before.buttonEligible);
     assert(before.issues.includes('CANONICAL_EXAM_PROFILE_UNAVAILABLE'));
@@ -92,7 +104,7 @@ try {
     const after=snapshot(finance,m);
     assert(after.complete);
     assert.equal(after.buttonEligible,variant==='green');
-    assert.deepEqual([after.points-before.points,after.pages-before.pages,after.counts-before.counts],[0,0,0]);
+    assert.deepEqual([after.points-before.points,after.pages-before.pages,after.counts-before.counts,after.checkpointReads-before.checkpointReads],[0,0,0,0]);
     pass('Receipt arrives before Profiles authority',{before,after,missingButtonReproduced:!after.buttonEligible});
     if (variant==='red') {
         await finance.loadExamQuarterEvidence({refresh:true});
@@ -108,16 +120,18 @@ try {
             ['Unreachable server',{readError:true},false],['Offline device',{offline:true},false],
             ['Rules deny quarter',{denied:true},false],['Read ceiling keeps quarter partial',{fullPage:true},false],
             ['Legacy receipt holds',{legacy:true},false],['Duplicate active receipt holds',{duplicate:true},false],
-            ['Blocked profile holds',{blocked:true},false],
+            ['Blocked profile holds',{blocked:true},false],['Missing checkpoint holds',{checkpointMissing:true},false],['V1 checkpoint holds',{checkpointV1:true},false],
         ]) {
             const test=await fixture(opt);
             await test.finance.loadExamQuarterEvidence();
+            await test.finance.ensureExamCancellationCheckpoint();
             const observed=snapshot(test.finance,test.m);
             assert.equal(observed.buttonEligible,expected,name);
             pass(name,{observed});
         }
         const old=await fixture({});
         await old.finance.loadExamQuarterEvidence();
+        assert.equal((await old.finance.ensureExamCancellationCheckpoint()).state,'ready');
         Date.now=()=>clock()+61000;
         old.finance.refreshExamQuarterProfileProjection();
         assert(!snapshot(old.finance,old.m).buttonEligible);
@@ -135,6 +149,7 @@ try {
         pass('Quarter switch clears old evidence',{observed:snapshot(old.finance,old.m)});
         const actor=await fixture({late:true});
         await actor.finance.loadExamQuarterEvidence();
+        assert.equal((await actor.finance.ensureExamCancellationCheckpoint()).state,'ready');
         actor.auth.sessionEpoch++;
         actor.store.profiles={p:profile};
         actor.finance.refreshExamQuarterProfileProjection();

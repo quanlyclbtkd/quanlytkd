@@ -1,1 +1,1 @@
-export const benchmarkManifestSHA256 = '39a232bfadd6c2fd5441abcc279d71e13502b22eb3d366bf4c78d83cb1ebfbcf';
+export const benchmarkManifestSHA256 = '54663d7536b74bf196a7494cb05d4de292a31d6b3cf07327a9955b01a3572dd2';

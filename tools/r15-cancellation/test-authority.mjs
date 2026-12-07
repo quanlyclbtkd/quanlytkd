@@ -66,7 +66,8 @@ export function verifyR15Authority(root) {
     for (const tree of [graph,buildImportGraph(path.join(root,'public'))]) {
         assert.equal(digest(graphShape(tree)),manifest.cacheGraphSHA256);
     }
-    assert.equal(buildTag(read('js/main.js')).tag,base.identity.buildTag || buildTag(fs.readFileSync(path.join(input,'js/main.js'),'utf8')).tag);
+    assert.equal(manifest.qrXmlParentRuntimeSHA256, 'c08ede274dbeaa14ace8e8006e3f51e58dd200f240d744dacac7e17c446acb41');
+    assert.equal(buildTag(read('js/main.js')).tag,manifest.buildTag);
     const tokens=new Map();
     for (const edge of graph.edges) {
         const token=cacheToken(edge.url);

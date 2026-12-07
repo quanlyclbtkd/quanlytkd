@@ -104,7 +104,7 @@ async function ensureReportsApi() {
 
 async function ensureAttendanceApi() {
   if (!attendanceModulePromise) {
-    attendanceModulePromise = import("./attendanceExcelReport.js?v=a9r18-r15-1-payment-incident-20261207")
+    attendanceModulePromise = import("./attendanceExcelReport.js?v=a9r18-r15-1-payment-ack-candidate-20261208")
       .catch((error) => {
         attendanceModulePromise = null;
         throw error;
