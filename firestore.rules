@@ -546,14 +546,18 @@ service cloud.firestore {
           && ((after.phase == 'ACTIVE' && after.unresolved == 0)
             || (after.phase == 'REVIEW_REQUIRED' && after.unresolved > 0));
       }
+      function certifiedExamCollection(data) {
+        let record = get(quarterPath(data.examPeriod)).data;
+        return record.get('phase', '') == 'ACTIVE' && record.get('schema', '') == 'trusted-exam-quarter-v2'
+          && record.get('financialSchema', '') == 'typed-payment-parts-v2' && record.get('period', '') == data.examPeriod
+          && record.get('revision', '') == data.examWriteRevision && record.get('unresolved', -1) == 0
+          && record.get('blockedProfiles', {}) is map && !(data.profileId in record.get('blockedProfiles', {}));
+      }
       function canCollectExam(data) {
         let club = get(clubPathR14()).data;
-        let record = get(quarterPath(data.examPeriod)).data;
+        let direct = data.get('examWriteRevision', '') == 'direct-payment-v1';
         return club.get('examEnabled', true) != false && !examFencePending(club.get('examHistoryFenceR14', {}))
-          && record.get('phase', '') == 'ACTIVE' && record.get('schema', '') == 'trusted-exam-quarter-v2'
-          && record.financialSchema == 'typed-payment-parts-v2' && record.period == data.examPeriod
-          && record.revision == data.examWriteRevision && record.unresolved == 0
-          && !(data.profileId in record.blockedProfiles);
+          && (direct || certifiedExamCollection(data));
       }
       function examPaymentFields(data) {
         return data.get('type', '') in ['Lệ phí thi', 'Học phí + Lệ phí thi']

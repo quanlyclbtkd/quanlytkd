@@ -309,10 +309,11 @@ export const InventoryService = {
      * Inventory plan. Only transport/stock validation lives here, never Finance
      * payload policy. No separate Inventory commit precedes the caller's writes.
      */
-    createStockMutationBatch({ mutations, writeClubId = _clubId(), projectionScope = _projectionScope(), beforeCommit } = {}) {
+    createStockMutationBatch({ mutations, writeClubId = _clubId(), projectionScope = _projectionScope(), beforeCommit, transactionGuard } = {}) {
         const { writeBatch, runTransaction } = _sdk(), db = _db(), owner = this;
         const stockMutations = _copyMutationValue(mutations || []), operations = [];
         const needsStockRead = [..._ledgerDeltas(stockMutations).values()].some(delta => delta.balance < 0);
+        const needsTransaction = needsStockRead || typeof transactionGuard === 'function';
         let started = false;
         const assertCurrent = () => { _assertMutationScope(projectionScope); beforeCommit?.(); };
         const apply = writer => { for (const [method, args] of operations) writer[method](...args); };
@@ -323,11 +324,12 @@ export const InventoryService = {
             async commit() {
                 if (started) throw Error('Inventory atomic plan already submitted'); started = true;
                 assertCurrent();
-                if (needsStockRead) {
-                    if (typeof runTransaction !== 'function') throw _stockError('INVENTORY_TRANSACTION_UNAVAILABLE', 'Chưa tải được chức năng lưu Kho an toàn. Vui lòng tải lại.');
+                if (needsTransaction) {
+                    if (typeof runTransaction !== 'function') throw _stockError('INVENTORY_TRANSACTION_UNAVAILABLE', 'Chưa tải được chức năng lưu giao dịch an toàn. Vui lòng tải lại.');
                     await _runStockTransaction(runTransaction, db, async transaction => {
                         assertCurrent();
-                        await owner.validateStockTransaction(transaction, stockMutations, writeClubId);
+                        if (needsStockRead) await owner.validateStockTransaction(transaction, stockMutations, writeClubId);
+                        if (typeof transactionGuard === 'function') await transactionGuard(transaction);
                         assertCurrent(); apply(transaction);
                     });
                 } else {

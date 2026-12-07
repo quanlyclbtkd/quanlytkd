@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -245,48 +245,72 @@ async function _resolveTuitionSettlementForWrite({ profile, studentName, targetM
   const profileDecision = _classifyTuitionWriteSettlement(startProfile, profileOnly, { source: 'profile-only', evidenceReadCount: 0 });
   if (profileDecision.status !== 'UNRESOLVED') return {...profileDecision, targetMonths: months};
 
-  const month = months[0];
-  const evidenceContext = service.captureWriteEvidenceContext?.(month, expectedContext) || null;
-  if (expectedContext && (!evidenceContext || service.isWriteEvidenceContextCurrent?.(evidenceContext) !== true)) return stale();
-  const evidenceReadCount = 1;
-  const evidence = await service.getCompleteMonthEvidence?.({month,months,reason,expectedContext:evidenceContext});
-  if (!contextCurrent() || (evidenceContext && !service.isWriteEvidenceContextCurrent?.(evidenceContext))) return stale(evidenceReadCount);
-  if (!evidence?.serverComplete || evidence.contextStillCurrent !== true ||
-      !months.every(value=>evidence.verifiedMonths?.includes(value))) {
-    return { status:'UNKNOWN',code:evidence?.code || 'TUITION_SETTLEMENT_UNVERIFIED',targetMonths:months,evidence,evidenceReadCount };
+  // Recovery path: verify only the student's authoritative profile on the server.
+  // paidMonths/paidUntil are updated atomically with every current tuition receipt;
+  // the final Firestore transaction re-reads this profile before writing, which
+  // closes the cross-device duplicate-payment race without requiring month-wide coverage.
+  let server;
+  try {
+    server = await service.getTuitionProfileForWrite?.({ studentName:name, expectedContext });
+  } catch (error) {
+    return { status:'UNKNOWN', code:error?.code || 'TUITION_SETTLEMENT_UNVERIFIED', targetMonths:months,
+      evidence:{ source:'direct-profile', diagnostic:{source:'tuition-direct',step:'profile',sdkCode:error?.code}, serverComplete:false }, evidenceReadCount:1 };
+  }
+  if (!server?.profile || !contextCurrent()) return stale(1);
+  const latestProfile = server.profile;
+  if (_profileIdentity(latestProfile, name) !== startProfileId) return stale(1);
+  const serverProfileSettlement = _canonicalSettlementWithEvidence(latestProfile, name, months, [], false);
+  const serverProfileDecision = _classifyTuitionWriteSettlement(latestProfile, serverProfileSettlement, {
+    source:'direct-server-profile', evidenceReadCount:1,
+  });
+  if (serverProfileDecision.status !== 'UNRESOLVED') {
+    const assertEvidenceCurrent = () => {
+      server.assertCurrent?.();
+      if (!contextCurrent()) throw _tuitionWriteDecisionError(stale(1));
+    };
+    return {...serverProfileDecision, targetMonths:months, assertEvidenceCurrent};
   }
 
-  const latestProfile = _profiles()[name] || startProfile;
-  if (_profileIdentity(latestProfile, name) !== startProfileId) return stale(evidenceReadCount);
-  const assertEvidenceCurrent = () => {
-    try {
-      evidence.assertCurrent?.();
-    } catch (error) {
-      throw _tuitionWriteDecisionError({status:'UNKNOWN',code:error.code,targetMonths:months,evidence});
-    }
-    const currentProfile = _profiles()[name] || latestProfile;
-    if (_profileIdentity(currentProfile, name) !== startProfileId
-        || !_sameBranch(currentProfile.branch, latestProfile.branch)) {
-      throw _tuitionWriteDecisionError(stale(evidenceReadCount));
-    }
-  };
+  // Legacy-positive fallback: current receipts update paidMonths/paidUntil atomically,
+  // but old receipts may predate that invariant. Read only this profile's receipt lanes;
+  // a legacy receipt can prove PAID, while absence authorizes a new payment only when
+  // both bounded server queries completed. Final commit still re-reads the profile in
+  // a Firestore transaction to close the concurrent-device race.
+  let receiptEvidence;
   try {
-    assertEvidenceCurrent();
+    receiptEvidence = await service.getTuitionReceiptEvidenceForWrite?.({
+      studentName:name, profileId:startProfileId, targetMonths:months, expectedContext,
+    });
   } catch (error) {
-    return error.writeDecision;
+    return { status:'UNKNOWN', code:error?.code || 'TUITION_SETTLEMENT_UNVERIFIED', targetMonths:months,
+      evidence:{ source:'direct-profile-receipts', diagnostic:{source:'tuition-direct',step:'receipts',sdkCode:error?.code}, serverComplete:false }, evidenceReadCount:2 };
   }
-  const settlementProfile = {...latestProfile, profileId:startProfileId};
-  const projection = _settlementReceiptProjection(settlementProfile,name,months,evidence.rows || []);
-  const settlement = _canonicalSettlementWithEvidence(settlementProfile,name,months,projection.rows,true);
-  if (projection.ambiguous && !settlement.allSettled) {
-    return {status:'UNKNOWN',code:'TUITION_PARTICIPANT_UNVERIFIED',targetMonths:months,evidence,evidenceReadCount};
+  if (!receiptEvidence || !contextCurrent()) return stale(1 + Number(receiptEvidence?.readCount || 0));
+  const projection = _settlementReceiptProjection(latestProfile, name, months, receiptEvidence.rows || []);
+  if (projection.ambiguous) {
+    return { status:'UNKNOWN', code:'TUITION_PARTICIPANT_UNVERIFIED', targetMonths:months,
+      evidence:{ source:'direct-profile-receipts', rows:projection.rows, serverComplete:false,
+        diagnostic:{source:'tuition-direct',step:'receipts/identity'} },
+      evidenceReadCount:1 + Number(receiptEvidence.readCount || 0) };
   }
-  const decision = _classifyTuitionWriteSettlement(latestProfile,settlement,{
-    source:'server-complete-evidence',
-    rows:evidence.rows,evidenceReadCount,verifiedUnpaid:true,
+  const settlement = _canonicalSettlementWithEvidence(latestProfile, name, months, projection.rows, true);
+  const decision = _classifyTuitionWriteSettlement(latestProfile, settlement, {
+    source:'direct-profile-receipts', evidenceReadCount:1 + Number(receiptEvidence.readCount || 0),
+    rows:projection.rows, verifiedUnpaid:receiptEvidence.serverComplete === true,
   });
+  const assertEvidenceCurrent = () => {
+    server.assertCurrent?.(); receiptEvidence.assertCurrent?.();
+    if (!contextCurrent()) throw _tuitionWriteDecisionError(stale(1 + Number(receiptEvidence.readCount || 0)));
+  };
+  if (decision.status === 'UNRESOLVED') {
+    return { status:'UNKNOWN', code:'tuition/profile-receipt-limit', targetMonths:months,
+      evidence:{ source:'direct-profile-receipts', rows:projection.rows, serverComplete:false,
+        diagnostic:{source:'tuition-direct',step:'receipts',reason:'bounded-limit'} },
+      evidenceReadCount:1 + Number(receiptEvidence.readCount || 0), assertEvidenceCurrent };
+  }
   return {...decision, targetMonths: months, assertEvidenceCurrent};
 }
+
 function _canonicalPaidUntilAfterPayment(profile, paidMonths) {
   const owner = typeof window !== 'undefined' ? window.TuitionDebtCanonical : null;
   if (!owner || typeof owner.reconcilePaidUntilFromMonthEvidence !== 'function') {
@@ -577,6 +601,8 @@ export const TuitionCommandBoundary = Object.freeze({
         branch: normalizedBranch,
         type: 'Học phí',
         description: name,
+        studentName: name,
+        profileId,
         amount: numericAmount,
         date: txDate,
         txMonth: lastMonth,
@@ -594,6 +620,7 @@ export const TuitionCommandBoundary = Object.freeze({
           transactions: [{ data: txPayload, reason: 'tuition-command-collect' }],
           profileUpdates: [{
             studentName: name,
+            guardTuition: { studentName:name, targetMonths:paidMonths, branch:normalizedBranch, profileId },
             data: {
               paidUntil,
               paidMonths: _service()._arrayUnion(...paidMonths),

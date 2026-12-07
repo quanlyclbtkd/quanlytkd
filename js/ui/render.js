@@ -57,7 +57,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
 import {
     computeAndCacheStudents,
     getStudentsSummary,

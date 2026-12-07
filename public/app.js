@@ -9966,15 +9966,23 @@ window.processMultiItem = async (action) => {
                 throw _tooLarge;
             }
 
-            const _batch = _preparedInventory ? window.InventoryService.createStockMutationBatch({
-                mutations: [{ item: _preparedInventory.payload, direction: 1 }],
-                writeClubId: _miClubId, projectionScope: _preparedInventory.projectionScope,
+            if (!window.InventoryService?.createStockMutationBatch || !window.FinanceService?.guardAtomicPaymentTransaction) {
+                throw new Error('Financial transaction guard chưa sẵn sàng. Chưa có dữ liệu nào được ghi.');
+            }
+            const _batch = window.InventoryService.createStockMutationBatch({
+                mutations: _preparedInventory ? [{ item: _preparedInventory.payload, direction: 1 }] : [],
+                writeClubId: _miClubId, projectionScope: _preparedInventory?.projectionScope,
                 beforeCommit: () => {
                     if(!_miContextCurrent())throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});
                     assertPaymentDraftOpen();
                     assertTuitionEvidenceCurrent?.();
                 },
-            }) : writeBatch(db);
+                transactionGuard: (transaction) => window.FinanceService.guardAtomicPaymentTransaction(transaction, {
+                    expectedContext: _miExpectedContext,
+                    tuition: hasTuition ? { studentName:name, targetMonths:packageMonths, branch:branch, profileId:profile.profileId||profile.id||profile.memberId||name } : null,
+                    examIntent: _miExamIntent || null,
+                }),
+            });
             if(hasTuition && packageMonths.length > 0) {
                 _batch.update(doc(db, 'clubs', _miClubId, 'profiles', name), {
                     paidUntil: _resultPaidUntil,
@@ -10003,8 +10011,14 @@ window.processMultiItem = async (action) => {
             assertPaymentDraftOpen();
             assertTuitionEvidenceCurrent?.();
             const _payment = _canonicalTxPayload(_bundleTx, 'payment-bundle-atomic');
-            if (_miExamIntent) Object.assign(_bundleTx, window.FinanceService.stageExamReceipt(_batch, _bundleDocRef, _payment, _miExamIntent));
-            else _batch.set(_bundleDocRef, _payment);
+            if (_miExamIntent) {
+                const _storedPayment = window.FinanceService.stageExamReceipt(_batch, _bundleDocRef, _payment, _miExamIntent);
+                // The typed wire codec deliberately removes legacy component arrays.
+                // Keep the local projection byte-semantically aligned with the stored receipt.
+                delete _bundleTx.components;
+                delete _bundleTx.paymentComponents;
+                Object.assign(_bundleTx, _storedPayment);
+            } else _batch.set(_bundleDocRef, _payment);
             window.FinanceService?.invalidateMonthProjection?.();
             try { await _batch.commit(); }
             catch (error) {

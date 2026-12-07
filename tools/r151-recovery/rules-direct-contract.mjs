@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const s=fs.readFileSync('firestore.rules','utf8');
+const cases=[]; const check=(name,fn)=>{fn();cases.push(name);console.log('PASS',name)};
+check('direct-exam-revision-allowed',()=>assert.match(s,/direct = data\.get\('examWriteRevision', ''\) == 'direct-payment-v1'/));
+check('legacy-certificate-route-retained',()=>assert.match(s,/direct \|\| certifiedExamCollection\(data\)/));
+check('exam-profile-must-exist',()=>assert.match(s,/exists\(\/databases\/\$\(database\)\/documents\/clubs\/\$\(clubId\)\/profiles\/\$\(data\.profileId\)\)/));
+check('exam-claim-must-be-absent-before',()=>assert.match(s,/!exists\(obligation\) && getAfter\(obligation\)\.data\.origin == 'payment'/));
+check('exam-claim-binds-receipt-id',()=>assert.match(s,/getAfter\(obligation\)\.data\.receiptId == transactionId/));
+check('exam-claim-binds-amount',()=>assert.match(s,/getAfter\(obligation\)\.data\.amount == data\.examAmount/));
+check('exam-claim-binds-revision',()=>assert.match(s,/getAfter\(obligation\)\.data\.authorityRevision == data\.examWriteRevision/));
+check('exam-receipt-must-be-typed',()=>assert.match(s,/isClubAdmin\(clubId\) && typedFinancialDocumentR14\(data\)/));
+check('cancel-receipt-server-scope',()=>assert.match(s,/cancellationOperatorR15\(\) && cancellationReceiptScopeR15\(\) && cancellationCompanionsR15\(marker\)/));
+check('cancel-checkpoint-and-audit-atomic',()=>{assert.match(s,/cancellationCheckpointMatchesR15\(marker\)/);assert.match(s,/checkpointAuditCreatedR15\(next\)/)});
+console.log(JSON.stringify({status:'PASS',count:cases.length,cases},null,2));

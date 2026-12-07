@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -302,7 +302,7 @@ function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, v
         renderExamCancelAction(cell,profileId,payment.id,view);
         return;
     }
-    if (window.userRole !== 'admin' || cancelled) return;
+    if (!['admin', 'owner'].includes(window.userRole) || cancelled) return;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn-sm bg-blue-50 text-blue-700';

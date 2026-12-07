@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
-import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-payment-incident-20261207";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    isExamCancellationLoopback, matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-receipt-cancel-candidate-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -328,7 +328,8 @@ async function _readCompleteQuerySource({ col, source, constraints, matches, rea
     return { source, rows: Array.from(rows.values()), pageCount, documentCount, countCalls, counts, sealedCount, tailChecks, rewinds,
         complete, failure, failureStep };
 }
-const EXAM_READ_ONLY_MESSAGE = 'Chưa xác minh được quyền thu lệ phí của quý này từ máy chủ.';
+const EXAM_READ_ONLY_MESSAGE = 'Chưa xác minh được trạng thái lệ phí thi của võ sinh từ máy chủ.';
+const DIRECT_EXAM_REVISION = 'direct-payment-v1';
 const EXAM_STATUS_UNVERIFIED = Object.freeze({ code: 'exam/authority-unverified', message: EXAM_READ_ONLY_MESSAGE });
 const EXAM_CANCEL_MESSAGE = 'Hủy lệ phí thi đang khóa. Phiếu thu được giữ để đối soát.';
 const EXAM_ALREADY_PAID = 'Võ sinh đã có phiếu lệ phí thi trong quý này. Vui lòng kiểm tra phiếu đã lưu.';
@@ -603,8 +604,24 @@ async function _loadExamQuarterSlot(slot, current, read) {
         && initial.cancellationTrial === true && checked.cancellationTrial === true;
     const writeStatus = checked.writeStatus.coverage && (!stableCoverage || accessDenied)
         ? EXAM_STATUS_UNVERIFIED : checked.writeStatus;
+    // A legacy-query index failure cannot turn a fresh, canonical positive
+    // receipt into an unknown receipt. This lane authorizes only the UI to ask
+    // for a receipt-scoped cancellation transaction; not collection/export.
+    // The transaction and Rules still validate the physical receipt and claim.
+    const partialCancelAllowed = !retainedEvidence && !accessDenied && !changed && !contradicted
+        && canonical.complete && !canonical.failure && !initial.readFailure && !checked.readFailure
+        && !['exam/feature-disabled','exam/history-preparing'].includes(writeStatus.code)
+        && readFailure === 'failed-precondition'
+        && sources.filter(source => !source.complete).every(source =>
+            ['legacy-title','legacy-month','exam-expense-month'].includes(source.source)
+            && source.failure === 'failed-precondition');
+    slot.partialCancellationEvidence = partialCancelAllowed ? {
+        ids: new Set(canonical.rows.map(row => row.id)), observation, checkedAt: Date.now(),
+    } : null;
+    const directCollectionReady = !accessDenied && _examCollector(slot.context) && globalThis.navigator?.onLine !== false
+        && !['exam/feature-disabled','exam/history-preparing'].includes(writeStatus.code);
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
-        verifiedComplete, canCollect: !readFailure && !accessDenied && _examCollector(slot.context) && writeStatus.code === 'exam/open', ledger, writeStatus,
+        verifiedComplete, canCollect: directCollectionReady, directCollectionReady, ledger, writeStatus,
         cancellationTrial: verifiedComplete && slot.cancellationOptInVerified,
         coveragePhase: stableCoverage ? checkedCoverage.phase : '', coverageRevision: stableCoverage ? checkedCoverage.revision : null,
         queryComplete, retainedEvidence, accessDenied, readFailure, readFailureStep: firstFailure?.readFailureStep || null,
@@ -706,6 +723,68 @@ function _observedExamFinancialReview(period, view) {
     const coverage = window.__store?.transactionCoverage;
     if (coverage?.clubId !== window.__store?.clubId || quarterFromMonth(coverage?.month).periodKey !== period) return false;
     return coverage?.financialIntegrityIssues?.some(issue => issue.possibleExamPayment === true) === true;
+}
+
+
+async function _readDirectExamProfileEvidence(context, period, profileId, assertCurrent, { displayName = '', examTitle = '' } = {}) {
+    const sdk = _sdk();
+    if (typeof sdk.getDocsFromServer !== 'function' || typeof sdk.query !== 'function'
+        || typeof sdk.where !== 'function' || typeof sdk.limit !== 'function') {
+        throw _examError('exam/direct-evidence-sdk-unavailable', 'Chưa tải được chức năng xác minh lệ phí thi. Vui lòng tải lại trang.');
+    }
+    assertCurrent();
+    const col = sdk.collection(context.db || _db(), 'clubs', context.clubId, 'transactions');
+    const name = String(displayName || '').trim();
+    const id = String(profileId || '').trim();
+    const title = String(examTitle || '').trim();
+    const laneKeys = new Set();
+    const lanes = [];
+    const addLane = (field, value) => {
+        const v = String(value || '').trim();
+        const key = field + '\u0000' + v;
+        if (!v || laneKeys.has(key)) return;
+        laneKeys.add(key); lanes.push([field, v]);
+    };
+    // New/current receipts use profileId. Historical receipts used several name fields.
+    // These are bounded equality queries scoped to this one athlete; they replace the
+    // old whole-quarter certificate dependency without turning absence into a blind guess.
+    addLane('profileId', id);
+    addLane('studentName', name);
+    addLane('profileName', name);
+    addLane('description', name);
+    if (name && title) addLane('description', `${name} (${title})`);
+    if (id !== name) addLane('description', id);
+
+    const rows = new Map();
+    let readCount = 0;
+    for (const [field, value] of lanes) {
+        assertCurrent();
+        const queryRef = sdk.query(col, sdk.where(field, '==', value), sdk.limit(201));
+        const snapshot = await readWithDeadline(() => sdk.getDocsFromServer(queryRef), undefined, assertCurrent);
+        assertCurrent();
+        if (!isServerConfirmedSnapshot(snapshot) || !Array.isArray(snapshot.docs)) {
+            throw _examError('finance/snapshot-unverified', 'Chưa xác minh được phiếu lệ phí thi từ máy chủ.');
+        }
+        readCount++;
+        if (snapshot.docs.length >= 201) {
+            throw _examError('exam/profile-receipt-limit', 'Hồ sơ có quá nhiều phiếu để xác minh an toàn trong một thao tác.');
+        }
+        for (const item of snapshot.docs) {
+            if (!item?.id || rows.has(item.id)) continue;
+            rows.set(item.id, { ...item.data(), id:item.id });
+        }
+    }
+    const allRows = [...rows.values()];
+    const relevant = allRows.filter(row => {
+        if (!hasExamPayment(row)) return false;
+        const explicit = isExamPeriod(row.examPeriod) ? row.examPeriod : '';
+        const parsed = explicit || resolveExamPeriod(row, 'PAYMENT').periodKey
+            || (_normalizeMonth(row.txMonth) ? quarterFromMonth(row.txMonth).periodKey : '');
+        return parsed === period;
+    });
+    const cancelled = relevant.filter(row => row.examPaidCancelled === true || receiptExamCancellation(row));
+    const paid = relevant.filter(row => row.examPaidCancelled !== true && !receiptExamCancellation(row));
+    return { rows:allRows, paid, cancelled, readCount };
 }
 
 function _ledgerOrPaymentMonth({ or, where }, month) {
@@ -852,7 +931,7 @@ export const FinanceService = {
                 || (view?.contextKey === context.key && !view.retainedEvidence && !view.accessDenied
                     && view.freshnessState === 'CURRENT' && !view.ledger?.byProfile?.[profileId] ? prior : null);
             if (record?.id !== receiptId || !record.paymentRevision) {
-                throw _examError('exam/cancel-evidence-required', 'Cần xác minh đầy đủ quý, phiếu gốc và chứng nhận hiện hành.');
+                throw _examError('exam/cancel-evidence-required', 'Phiếu gốc chưa có đủ định danh hoặc revision để Hủy; không cần chứng nhận toàn quý cho phiếu hợp lệ.');
             }
             return record;
         };
@@ -999,6 +1078,126 @@ export const FinanceService = {
     captureFinancialWriteContext() { return _financialWriteContext(); },
     isFinancialWriteContextCurrent(ctx) { return _financialWriteContextCurrent(ctx); },
     financialWriteContextToken(ctx) { return _financialWriteContextToken(ctx); },
+
+    async getTuitionProfileForWrite({ studentName, expectedContext = null } = {}) {
+        const name = String(studentName || '').trim();
+        const context = expectedContext || _financialWriteContext();
+        if (!name || !_financialWriteContextCurrent(context)) {
+            throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+        }
+        const assertCurrent = () => {
+            if (!_financialWriteContextCurrent(context)) {
+                throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+            }
+        };
+        const ref = _sdk().doc(_db(), 'clubs', context.clubId, 'profiles', name);
+        const snapshot = await readWithDeadline(_sdk().getDocFromServer, ref, assertCurrent);
+        assertCurrent();
+        if (!_verifiedSnapshot(snapshot)) {
+            throw Object.assign(new Error('Chưa xác minh được hồ sơ học phí từ máy chủ.'), { code:'finance/snapshot-unverified' });
+        }
+        if (!snapshot.exists()) {
+            throw Object.assign(new Error('Không tìm thấy hồ sơ võ sinh trên máy chủ.'), { code:'tuition/profile-missing' });
+        }
+        return { profile:{ ...snapshot.data(), id:name }, assertCurrent, readCount:1 };
+    },
+
+    async getTuitionReceiptEvidenceForWrite({ studentName, profileId = '', targetMonths = [], expectedContext = null } = {}) {
+        const name = String(studentName || '').trim();
+        const stableId = String(profileId || name).trim();
+        const months = [...new Set((Array.isArray(targetMonths) ? targetMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const context = expectedContext || _financialWriteContext();
+        if (!name || !stableId || !months.length || !_financialWriteContextCurrent(context)) {
+            throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+        }
+        const assertCurrent = () => {
+            if (!_financialWriteContextCurrent(context)) {
+                throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+            }
+        };
+        const sdk = _sdk();
+        if (typeof sdk.getDocsFromServer !== 'function' || typeof sdk.query !== 'function'
+            || typeof sdk.where !== 'function' || typeof sdk.limit !== 'function') {
+            throw Object.assign(new Error('Chưa tải được chức năng xác minh phiếu học phí.'), { code:'tuition/direct-evidence-sdk-unavailable' });
+        }
+        const col = sdk.collection(context.db || _db(), 'clubs', context.clubId, 'transactions');
+        const rows = new Map();
+        let readCount = 0, serverComplete = true;
+        // Current/bundled receipts carry profileId; older tuition receipts used description.
+        // Read these lanes sequentially (never parallel) and use them only as positive evidence
+        // plus bounded absence proof for this one profile, not as a collection-wide scan.
+        const lanes = [
+            ['profileId', stableId],
+            ['description', name],
+        ];
+        for (const [field, value] of lanes) {
+            assertCurrent();
+            const q = sdk.query(col, sdk.where(field, '==', value), sdk.limit(201));
+            const snapshot = await readWithDeadline(() => sdk.getDocsFromServer(q), undefined, assertCurrent);
+            assertCurrent();
+            if (!isServerConfirmedSnapshot(snapshot) || !Array.isArray(snapshot.docs)) {
+                throw Object.assign(new Error('Chưa xác minh được phiếu học phí từ máy chủ.'), { code:'finance/snapshot-unverified' });
+            }
+            readCount++;
+            if (snapshot.docs.length >= 201) serverComplete = false;
+            for (const item of snapshot.docs) {
+                if (!item?.id || rows.has(item.id)) continue;
+                rows.set(item.id, { ...item.data(), id:item.id });
+            }
+        }
+        return { rows:[...rows.values()], serverComplete, readCount, targetMonths:months, assertCurrent };
+    },
+
+    async guardAtomicPaymentTransaction(transaction, { expectedContext = null, tuition = null, examIntent = null } = {}) {
+        const context = expectedContext || _financialWriteContext();
+        if (!_financialWriteContextCurrent(context)) throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
+        const assertCurrent = () => {
+            if (!_financialWriteContextCurrent(context)) throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
+        };
+        const sdk = _sdk(), db = _db();
+        if (!transaction || typeof transaction.get !== 'function') throw Object.assign(new Error('Firestore transaction guard chưa sẵn sàng.'), { code:'finance/transaction-guard-unavailable' });
+        const checks = [];
+        if (tuition) {
+            const name = String(tuition.studentName || '').trim();
+            const months = [...new Set((Array.isArray(tuition.targetMonths) ? tuition.targetMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+            if (!name || !months.length) throw Object.assign(new Error('Kỳ học phí không hợp lệ.'), { code:'tuition/invalid-guard' });
+            const profileRef = sdk.doc(db, 'clubs', context.clubId, 'profiles', name);
+            checks.push({ kind:'tuition', name, months, branch:String(tuition.branch || '').trim(), ref:profileRef, snap:await transaction.get(profileRef) });
+            assertCurrent();
+        }
+        if (examIntent) {
+            if (!_currentExamIntent(examIntent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ Thi đai đã thay đổi.');
+            const claimRef = _claimRef(examIntent, examIntent.period, examIntent.profileId);
+            checks.push({ kind:'exam', intent:examIntent, ref:claimRef, snap:await transaction.get(claimRef) });
+            assertCurrent();
+        }
+        for (const check of checks) {
+            if (check.kind === 'tuition') {
+                if (!check.snap.exists()) throw Object.assign(new Error('Không tìm thấy hồ sơ võ sinh trên máy chủ.'), { code:'tuition/profile-missing' });
+                const profile = check.snap.data() || {};
+                if (check.branch && String(profile.branch || check.branch).trim() !== check.branch) {
+                    throw Object.assign(new Error('Cơ sở của võ sinh vừa thay đổi.'), { code:'tuition/intent-branch-stale' });
+                }
+                if (profile.feeExempt === true) throw Object.assign(new Error('Võ sinh đang được miễn học phí.'), { code:'tuition/non-chargeable-fee-exempt' });
+                const skipped = new Set((Array.isArray(profile.skippedMonths) ? profile.skippedMonths : []).map(_normalizeMonth).filter(Boolean));
+                if (check.months.some(month => skipped.has(month))) throw Object.assign(new Error('Kỳ học phí có tháng được bỏ qua.'), { code:'tuition/non-chargeable-skipped-month' });
+                const paid = new Set((Array.isArray(profile.paidMonths) ? profile.paidMonths : []).map(_normalizeMonth).filter(Boolean));
+                const paidUntil = _normalizeMonth(profile.paidUntil);
+                if (check.months.some(month => paid.has(month) || (paidUntil && month <= paidUntil))) {
+                    throw Object.assign(new Error('Khoản học phí này đã được ghi nhận.'), { code:'tuition/already-paid', alreadySettled:true });
+                }
+            } else if (check.kind === 'exam') {
+                if (!check.snap.exists()) continue;
+                const claim = check.snap.data() || {};
+                if (Object.hasOwn(claim, EXAM_CANCELLATION_FIELD) && claimExamCancellation(claim, check.intent.period, check.intent.profileId)) {
+                    throw _examError('exam/cancelled-claim', EXAM_CANCELLED_MESSAGE);
+                }
+                throw _examError('exam/already-paid', EXAM_ALREADY_PAID);
+            }
+        }
+        assertCurrent();
+        return true;
+    },
     captureWriteEvidenceContext(month, expectedOperationContext = null) { return _evidenceContext(month, expectedOperationContext); },
     isWriteEvidenceContextCurrent(ctx) { return _evidenceContextCurrent(ctx); },
     getWriteEvidenceMetrics() { return { ..._evidenceMetrics, requests: _evidenceMetrics.requests.map(x => ({ ...x })) }; },
@@ -1013,7 +1212,7 @@ export const FinanceService = {
 
     ensureExamCancellationCheckpoint({retry = false} = {}) {
         const context = _examContext();
-        if (!_examCollector(context) || !isExamCancellationLoopback(context.db) || globalThis.navigator?.onLine === false)
+        if (!_examCollector(context) || globalThis.navigator?.onLine === false)
             return Promise.resolve(this.getExamCancellationCheckpoint());
         let slot = examCancellationCheckpoint;
         if (!slot || !_examCheckpointContextMatches(slot.context, context)) {
@@ -1310,12 +1509,24 @@ export const FinanceService = {
         const context = _examContext();
         const record = view?.ledger?.byProfile?.[profileId];
         const slot = examQuarterSlot;
-        return _examCollector(context) && globalThis.navigator?.onLine !== false && view?.contextKey === context.key
-            && view === slot?.view && !slot.needsRefresh && view.freshnessState === 'CURRENT'
-            && Date.now() - view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS
-            && !view.retainedEvidence && !view.accessDenied && !view.ledger?.cancelledByProfile?.[profileId]
+        const positive = slot?.partialCancellationEvidence;
+        const freshCurrent = view?.freshnessState === 'CURRENT'
+            && Date.now() - view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS;
+        const freshPartial = context && view?.freshnessState === 'INCOMPLETE' && positive
+            && positive.ids.has(record?.id) && positive.observation === _examObservation(context)
+            && Date.now() - positive.checkedAt <= EXAM_CACHE_AGE_MS;
+        const directReceiptCandidate = !!record?.paymentRevision && view?.contextKey === context?.key
+            && view === slot?.view;
+        // A button candidate is only a pointer to a known receipt. It is not write authority.
+        // commitExamCancellation re-reads the exact receipt + deterministic claim + checkpoint
+        // in one server transaction. A stale/incomplete quarter report must therefore not hide
+        // Hủy for a concrete typed receipt that is already visible to the operator.
+        return _examCollector(context) && globalThis.navigator?.onLine !== false && directReceiptCandidate
+            && (freshCurrent || freshPartial || view?.retainedEvidence === true
+                || view?.freshnessState === 'INCOMPLETE' || view?.freshnessState === 'CURRENT')
+            && !view.ledger?.cancelledByProfile?.[profileId]
             && !view.ledger?.duplicates?.some(item => item.profileId === profileId)
-            && record?.paymentRevision ? record : null;
+            ? record : null;
     },
     examCancellationCandidate(profileId, view = this.getExamQuarterView()) {
         return this.examCancellationReceipt(profileId, view);
@@ -1327,20 +1538,30 @@ export const FinanceService = {
     examUnpaidLabel(profileId, view) {
         if (view?.state === 'LOADING' || view?.state === 'WAITING') return 'Đang tải trạng thái phí';
         if (view?.ledger?.cancelledByProfile?.[profileId]) return 'Đã hủy ghi nhận';
-        if (view?.period && _observedExamFinancialReview(view.period, view)) return 'Cần đối soát phiếu thu';
-        if (examLegacyReviewForProfile(view?.writeStatus?.coverage, profileId)) return 'Cần đối chiếu phiếu cũ';
-        if (view?.verifiedComplete) return 'Chưa đóng phí';
+        if (view?.ledger?.byProfile?.[profileId]) return 'Đã nộp';
+        if (view?.period && _observedExamFinancialReview(view.period, view)) return 'Cần kiểm tra phiếu thu';
+        if (view?.canCollect === true) return 'Chưa đóng phí';
         return 'Chưa xác minh trạng thái phí';
     },
     examCollectionAvailableForProfile(profileId, view = this.getExamQuarterView()) {
-        return view?.canCollect === true && !_observedExamFinancialReview(view.period, view)
-            && !view.ledger?.cancelledByProfile?.[profileId]
-            && !examLegacyReviewForProfile(view.writeStatus?.coverage, profileId);
+        const context = _examContext();
+        const held = ['exam/feature-disabled','exam/history-preparing'].includes(view?.writeStatus?.code);
+        // UI availability no longer depends on whole-quarter certification/report completeness.
+        // The actual click performs server claim + receipt checks and the commit rechecks the
+        // deterministic claim inside the Firestore transaction.
+        return _examCollector(context) && globalThis.navigator?.onLine !== false && view?.contextKey === context?.key
+            && !held
+            && !view.ledger?.byProfile?.[profileId] && !view.ledger?.cancelledByProfile?.[profileId]
+            && !view.ledger?.duplicates?.some(item => item.profileId === profileId);
     },
     examCancellationHoldMessage(view = this.getExamQuarterView()) {
         if (globalThis.navigator?.onLine === false) return 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.';
         if (!_examCollector(_examContext())) return EXAM_CANCEL_MESSAGE;
         if (view?.accessDenied) return 'Phiên chưa có quyền xác minh phiếu để Hủy.';
+        if (view?.freshnessState === 'INCOMPLETE' && view.readFailure === 'failed-precondition'
+            && examQuarterSlot?.view === view && examQuarterSlot.partialCancellationEvidence) {
+            return 'Báo cáo quý chưa đầy đủ; chỉ có thể Hủy phiếu gốc đã xác minh trực tiếp.';
+        }
         if (!view || view.freshnessState !== 'CURRENT' || view.retainedEvidence) return 'Đang xác minh phiếu để Hủy ghi nhận.';
         return '';
     },
@@ -1352,28 +1573,30 @@ export const FinanceService = {
         const context = _examContext();
         const titlePeriod = resolveExamPeriod({ examTitle }, 'PAYMENT');
         const period = titlePeriod.periodKey || (month == null ? context?.period.periodKey : quarterFromMonth(month).periodKey);
-        const unknown = (code = 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION', message = EXAM_READ_ONLY_MESSAGE, diagnostic) =>
+        const unknown = (code = 'exam/authority-unverified', message = EXAM_READ_ONLY_MESSAGE, diagnostic) =>
             ({ status: 'UNKNOWN', period, code, message, diagnostic });
         if (!_financialWriteContextCurrent(expectedContext || _financialWriteContext())) {
             return unknown('finance/write-context-stale', 'Phiên chưa được xác minh để thu lệ phí thi.');
         }
-        if (!_examCollector(context)) return unknown('exam/rules-required', 'Cần quyền thu lệ phí thi trong CLB đang thao tác.');
+        if (!_examCollector(context)) return unknown('exam/rules-required', 'Cần quyền Admin/Owner để thu lệ phí thi trong CLB đang thao tác.');
         if (!period || titlePeriod.reason === 'MALFORMED_EXAM_TITLE') return unknown('exam/invalid-quarter', 'Kiểm tra quý và năm của khoản thu lệ phí thi.');
         if (globalThis.navigator?.onLine === false) return unknown('unavailable', 'Thiết bị đang ngoại tuyến. Hãy kết nối để xác minh lệ phí thi.',
-            {source:'exam-quarter', step:'authority', sdkCode:'unavailable'});
-        const view = this.getExamQuarterView();
-        const cancelled = () => ({ status: 'CANCELLED', period, code: 'exam/cancelled-claim', message: EXAM_CANCELLED_MESSAGE });
-        if (view?.period === period && view.ledger?.cancelledByProfile?.[profileId]) return cancelled();
-        if (view?.period === period && view.ledger?.byProfile?.[profileId] && !view.retainedEvidence && view.state !== 'LOADING'
-            && !view.cancellationTrial) {
-            return { status: 'PAID', period, source: 'verified-quarter-positive' };
-        }
-        const reviewRequired = () => ({ status: 'REVIEW_REQUIRED', period, code: 'exam/review-required',
-            message: 'Có phiếu tài chính liên quan cần đối soát trước khi thu lệ phí thi.' });
-        if (_observedExamFinancialReview(period, view)) return reviewRequired();
+            {source:'exam-direct', step:'connectivity', sdkCode:'unavailable'});
         const profile = _examProfile(profileId);
         if (!profile || !Number.isSafeInteger(amount) || amount <= 0) {
             return unknown('exam/invalid-payment', 'Kiểm tra hồ sơ đang tập và số tiền lệ phí thi.');
+        }
+        const rootView = this.getExamQuarterView();
+        if (rootView?.writeStatus?.code === 'exam/feature-disabled') {
+            return unknown('exam/feature-disabled', rootView.writeStatus.message || 'CLB đang tắt chức năng Thi đai.');
+        }
+        if (rootView?.writeStatus?.code === 'exam/history-preparing') {
+            return unknown('exam/history-preparing', rootView.writeStatus.message || 'CLB đang kiểm kê dữ liệu Thi đai.');
+        }
+        const cancelled = () => ({ status: 'CANCELLED', period, code: 'exam/cancelled-claim', message: EXAM_CANCELLED_MESSAGE });
+        if (rootView?.period === period && rootView.ledger?.cancelledByProfile?.[profileId]) return cancelled();
+        if (rootView?.period === period && rootView.ledger?.byProfile?.[profileId] && !rootView.retainedEvidence) {
+            return { status: 'PAID', period, source: 'quarter-positive-receipt' };
         }
         const intentContext = { ...context, contextKey: context.key, evidenceOwner: _monthEvidenceOwner(),
             period, profileId, branch: profile.branch, belt: profile.belt, amount };
@@ -1382,40 +1605,38 @@ export const FinanceService = {
         const assertCurrent = () => {
             if (!stillCurrent()) throw _examError('finance/write-context-stale');
         };
-        const authority = await _readExamWriteStatus(context, period, view, assertCurrent);
-        if (!stillCurrent()) return stale();
-        const coverage = authority.coverage;
-        if (authority.code === 'exam/review-required' || examLegacyReviewForProfile(coverage, profileId)) {
-            return { status: 'REVIEW_REQUIRED', period, code: 'exam/review-required',
-                message: authority.message || 'Phiếu cũ của hồ sơ cần được đối soát trước khi thu.' };
-        }
-        if (authority.code !== 'exam/open' || coverage?.phase !== 'active') {
-            return unknown(authority.code, authority.message, authority.diagnostic);
-        }
         try {
             const claim = await readWithDeadline(_sdk().getDocFromServer, _claimRef(context, period, profileId), assertCurrent);
             if (!stillCurrent()) return stale();
             if (!_verifiedSnapshot(claim)) {
-                const status = _examPointReadStatus({code:'finance/snapshot-unverified'}, 'quarter/claim');
-                return unknown(status.code, status.message, status.diagnostic);
+                const status = _examPointReadStatus({code:'finance/snapshot-unverified'}, 'direct/claim');
+                return unknown(status.code, status.message, {source:'exam-direct', step:'direct/claim', ...status.diagnostic});
             }
             if (claim.exists()) {
                 const record = claim.data();
                 if (Object.hasOwn(record, EXAM_CANCELLATION_FIELD)) {
-                    return claimExamCancellation(record, period, profileId) ? cancelled() : reviewRequired();
+                    return claimExamCancellation(record, period, profileId) ? cancelled()
+                        : { status: 'REVIEW_REQUIRED', period, code: 'exam/review-required', message: 'Dấu vết Hủy lệ phí thi không khớp.' };
                 }
-                const confirmed = record.verifiedR14 === coverage.revision || (record.origin === 'payment' && record.authorityRevision === coverage.revision);
-                return confirmed ? { status: 'PAID', period, source: 'quarter-claim' }
-                    : { status: 'REVIEW_REQUIRED', period, code: 'exam/review-required', message: 'Phiếu cũ của hồ sơ cần được đối soát trước khi thu.' };
+                if (record.origin === 'payment' || record.origin === 'history') {
+                    return { status: 'PAID', period, source: 'direct-claim' };
+                }
+                return { status: 'REVIEW_REQUIRED', period, code: 'exam/review-required', message: 'Claim lệ phí thi có định dạng không hợp lệ.' };
             }
-            if (_observedExamFinancialReview(period, this.getExamQuarterView())) return reviewRequired();
-            const intent = Object.freeze({ ...intentContext, revision: coverage.revision });
-            return { status: 'VERIFIED_UNPAID', period, intent };
+            const displayName = window.ProfileCanonicalStore?.resolveDisplayName?.(profileId, profile)
+                || String(profile.displayName || profile.name || profile.fullName || profile.studentName || profileId).trim();
+            const direct = await _readDirectExamProfileEvidence(context, period, profileId, assertCurrent, { displayName, examTitle });
+            if (!stillCurrent()) return stale();
+            if (direct.paid.length) return { status: 'PAID', period, source: 'direct-profile-receipt' };
+            if (direct.cancelled.length) return cancelled();
+            const intent = Object.freeze({ ...intentContext, revision: DIRECT_EXAM_REVISION, directAuthority: true });
+            return { status: 'VERIFIED_UNPAID', period, intent, source: 'direct-claim-absence' };
         } catch (error) {
             if (!stillCurrent()) return stale();
-            if (String(error?.code || '').startsWith('exam/')) return unknown(error.code, error.message);
-            const status = _examPointReadStatus(error, 'quarter/claim');
-            return unknown(status.code, status.message, status.diagnostic);
+            if (String(error?.code || '').startsWith('exam/')) return unknown(error.code, error.message,
+                {source:'exam-direct', step:'direct/profile'});
+            const status = _examPointReadStatus(error, 'direct/profile');
+            return unknown(status.code, status.message, {source:'exam-direct', step:'direct/profile', ...status.diagnostic});
         }
     },
 
@@ -1425,7 +1646,7 @@ export const FinanceService = {
             const label = decision.period && examPeriodLabel(decision.period);
             const error = _examError(decision.code, label && !decision.message.startsWith(label)
                 ? label + '. ' + decision.message : decision.message);
-            error.verification = {source:'exam-quarter', step:'authority', ...decision.diagnostic,
+            error.verification = {source:'exam-direct', step:'authority', ...decision.diagnostic,
                 code:decision.code, period:decision.period};
             throw error;
         }
@@ -1438,7 +1659,14 @@ export const FinanceService = {
         // The intent used a confirmed server snapshot. Rules recheck its revision at commit.
         if (!intent.revision || data.profileId !== intent.profileId) throw _examError();
         const fee = data.type === 'Lệ phí thi' ? data.amount : data.examAmount;
-        const payload = { ...data, examAmount: fee, examPeriod: intent.period, examWriteRevision: intent.revision };
+        const rawPayload = { ...data, examAmount: fee, examPeriod: intent.period, examWriteRevision: intent.revision };
+        // Firestore Rules require every new exam-bearing receipt to use the typed
+        // financial wire schema. The old path reached stageExamReceipt with a raw
+        // legacy-shaped payload, so after the quarter gate was removed the commit
+        // would still be rejected by typedFinancialDocumentR14(). Encode once here
+        // so direct Exam, mixed Tuition+Exam and multi-item all share the same owner.
+        const payload = rawPayload.financialSchemaR14 === 'typed-payment-parts-v2'
+            ? rawPayload : encodeFinancialDocument(rawPayload);
         const ledger = buildExamQuarterLedger(intent.period, [{ ...payload, id: ref.id }], {
             profiles: window.__store?.profiles, verifiedSeal: true,
         });
@@ -1709,67 +1937,92 @@ export const FinanceService = {
      * plan.profileUpdates: [{ studentName, data }]
      */
     async commitAtomicWritePlan(plan = {}) {
-        const { writeBatch, doc, collection } = _sdk();
+        const sdk = _sdk();
+        const { writeBatch, runTransaction, doc, collection } = sdk;
         const db = _db(), expectedContext = plan.expectedContext || null;
         if (expectedContext && !_financialWriteContextCurrent(expectedContext)) {
             const error = new Error('Financial write context đã thay đổi.'); error.code = 'finance/write-context-stale'; throw error;
         }
         const clubId = expectedContext ? expectedContext.clubId : _clubId();
         const scope = _projectionScope();
-        if (typeof writeBatch !== 'function' || typeof doc !== 'function') {
-            throw new Error('[FinanceService] Firestore atomic batch chưa sẵn sàng.');
+        if (typeof doc !== 'function' || typeof collection !== 'function') {
+            throw new Error('[FinanceService] Firestore atomic writer chưa sẵn sàng.');
         }
         const transactions = Array.isArray(plan.transactions) ? plan.transactions : [];
-        const examEntries = transactions.filter(item => hasExamPayment(item.data));
         const profileUpdates = Array.isArray(plan.profileUpdates) ? plan.profileUpdates : [];
-        const operationCount = transactions.length + profileUpdates.length + examEntries.length;
+        const operationCount = transactions.length + profileUpdates.length + transactions.filter(item => hasExamPayment(item?.data)).length;
         const SAFE_LIMIT = 400;
         if (operationCount <= 0) return { committed: 0, txIds: [] };
         if (operationCount > SAFE_LIMIT) {
             const error = new Error('Thao tác vượt giới hạn an toàn, chưa có dữ liệu nào được ghi.');
-            error.code = 'finance/atomic-plan-too-large';
-            error.operationCount = operationCount;
-            error.safeLimit = SAFE_LIMIT;
-            throw error;
+            error.code = 'finance/atomic-plan-too-large'; error.operationCount = operationCount; error.safeLimit = SAFE_LIMIT; throw error;
         }
-
         if (expectedContext && !_financialWriteContextCurrent(expectedContext)) {
             const error = new Error('Financial write context đã thay đổi.'); error.code = 'finance/write-context-stale'; throw error;
         }
-        const batch = writeBatch(db);
+
         const txCol = collection(db, 'clubs', clubId, 'transactions');
-        const txIds = [];
-        const runtimeRows = [];
-        let newReceiptRef = null;
-        transactions.forEach((entry) => {
-            const input = entry && typeof entry === 'object' ? entry : {};
-            const ref = input.id
-                ? doc(db, 'clubs', clubId, 'transactions', String(input.id))
-                : doc(txCol);
-            if (transactions.length === 1 && !input.id) newReceiptRef = ref;
-            let payload = typeof window.canonicalizeTransactionForWrite === 'function'
+        const prepared = transactions.map(input0 => {
+            const input = input0 && typeof input0 === 'object' ? input0 : {};
+            const ref = input.id ? doc(db, 'clubs', clubId, 'transactions', String(input.id)) : doc(txCol);
+            const payload = typeof window.canonicalizeTransactionForWrite === 'function'
                 ? window.canonicalizeTransactionForWrite(input.data || {}, input.reason || 'finance-service-atomic-plan')
                 : (input.data || {});
-            if (hasExamPayment(payload)) payload = this.stageExamReceipt(batch, ref, payload, input.examIntent);
-            else batch.set(ref, payload);
-            txIds.push(ref.id);
-            runtimeRows.push({ ...payload, id: ref.id });
+            return { input, ref, payload, finalPayload: payload, exam: hasExamPayment(payload) };
         });
-        profileUpdates.forEach((entry) => {
-            const name = String(entry?.studentName || '').trim();
-            if (!name) throw new Error('[FinanceService] Atomic plan thiếu profileKey.');
-            batch.update(doc(db, 'clubs', clubId, 'profiles', name), entry.data || {});
-        });
+        const txIds = prepared.map(entry => entry.ref.id);
+        const newReceiptRef = prepared.length === 1 && !prepared[0].input.id ? prepared[0].ref : null;
+        const tuitionGuards = profileUpdates.filter(entry => entry?.guardTuition).map(entry => entry.guardTuition);
+        const examPrepared = prepared.filter(entry => entry.exam);
+        const guarded = tuitionGuards.length > 0 || examPrepared.length > 0;
+
+        const applyWrites = writer => {
+            for (const entry of prepared) {
+                entry.finalPayload = entry.exam
+                    ? this.stageExamReceipt(writer, entry.ref, entry.payload, entry.input.examIntent)
+                    : entry.payload;
+                if (!entry.exam) writer.set(entry.ref, entry.finalPayload);
+            }
+            for (const entry of profileUpdates) {
+                const name = String(entry?.studentName || '').trim();
+                if (!name) throw new Error('[FinanceService] Atomic plan thiếu profileKey.');
+                writer.update(doc(db, 'clubs', clubId, 'profiles', name), entry.data || {});
+            }
+        };
 
         if (transactions.length) this.invalidateMonthProjection();
-        try { await batch.commit(); }
-        catch (error) {
+        try {
+            if (guarded) {
+                if (typeof runTransaction !== 'function') {
+                    throw Object.assign(new Error('Chưa tải được Firestore transaction để chống thu trùng.'), { code:'finance/transaction-guard-unavailable' });
+                }
+                await runTransaction(db, async transaction => {
+                    if (expectedContext && !_financialWriteContextCurrent(expectedContext)) {
+                        throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
+                    }
+                    for (const guard of tuitionGuards) {
+                        await this.guardAtomicPaymentTransaction(transaction, { expectedContext, tuition:guard });
+                    }
+                    for (const entry of examPrepared) {
+                        await this.guardAtomicPaymentTransaction(transaction, { expectedContext, examIntent:entry.input.examIntent });
+                    }
+                    applyWrites(transaction);
+                }, { maxAttempts: 3 });
+            } else {
+                if (typeof writeBatch !== 'function') throw new Error('[FinanceService] Firestore atomic batch chưa sẵn sàng.');
+                const batch = writeBatch(db); applyWrites(batch); await batch.commit();
+            }
+        } catch (error) {
             const recovered = expectedContext && newReceiptRef
                 && await this.confirmReceiptAfterCommitError(error, newReceiptRef, expectedContext);
-            if (!recovered) throw examEntries.length === 1 ? await this.examCommitError(error, examEntries[0].examIntent) : error;
+            if (!recovered) {
+                if (examPrepared.length === 1) throw await this.examCommitError(error, examPrepared[0].input.examIntent);
+                throw error;
+            }
         }
+        const runtimeRows = prepared.map(entry => ({ ...entry.finalPayload, id:entry.ref.id }));
         _projectCommitted(runtimeRows, [], scope, 'finance-service-atomic-plan');
-        for (const entry of examEntries) this.refreshExamAfterCollection(entry.examIntent);
+        for (const entry of examPrepared) this.refreshExamAfterCollection(entry.input.examIntent);
         return { committed: operationCount, txIds, primaryCommitted: true, commitClubId: clubId,
             postCommitContextCurrent: expectedContext ? _financialWriteContextCurrent(expectedContext) : true };
     },
