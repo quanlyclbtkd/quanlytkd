@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -284,7 +284,8 @@ function renderExamCancellationHistory(view, profiles, cell, branchName, money, 
 }
 
 function renderExamCancelAction(cell, profileId, receiptId, view) {
-    if (FinanceService.examCancellationReceipt(profileId, view)?.id !== receiptId) return false;
+    const record = view?.ledger?.byProfile?.[profileId];
+    if (record?.id !== receiptId || !record.paymentRevision) return false;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn-sm bg-rose-50 text-rose-800';
@@ -302,7 +303,9 @@ function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, v
         renderExamCancelAction(cell,profileId,payment.id,view);
         return;
     }
-    if (!['admin', 'owner'].includes(window.userRole) || cancelled) return;
+    // A cancelled historical receipt is not an active obligation. Keep the history
+    // visible but allow Admin/Owner to collect the fee again.
+    if (!['admin', 'owner'].includes(window.userRole)) return;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn-sm bg-blue-50 text-blue-700';
@@ -314,9 +317,9 @@ function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, v
 
 export async function confirmExamCancellation(txId, profileId, button) {
     const view = FinanceService.getExamQuarterView();
-    const record = FinanceService.examCancellationReceipt(profileId, view);
-    if (!record || record.id !== txId) {
-        if (['admin', 'owner'].includes(window.userRole)) window.showToast(FinanceService.examCancellationMessage());
+    const record = view?.ledger?.byProfile?.[profileId];
+    if (!record || record.id !== txId || !record.paymentRevision) {
+        if (['admin', 'owner'].includes(window.userRole)) window.showToast('Phiếu lệ phí chưa đủ định danh để Hủy.');
         return false;
     }
     const key = _examCancelKey(view, txId);
@@ -326,20 +329,25 @@ export async function confirmExamCancellation(txId, profileId, button) {
         && FinanceService.getExamQuarterView()?.contextKey === view.contextKey;
     _examCancelConfirmations.add(key);
     if (button) button.disabled = true;
+    let completed = false;
     try {
         if (!isCurrent()) return false;
-        if (FinanceService.examCancellationCandidate(profileId)?.id !== txId) {
-            window.showToast(FinanceService.examCancellationMessage());
-            return false;
-        }
+        // UI freshness is not cancellation authority. The service re-reads the exact
+        // receipt + active claim inside the Firestore transaction before any write.
         const profile = window.__store?.profiles?.[profileId];
         const name = window.ProfileCanonicalStore?.resolveDisplayName?.(profileId, profile) || record.displayName;
         const branch = window.getBranchNameDisplay?.(record.branch) || record.branch;
         const reason = window.prompt(`${name} · ${branch} · ${view.label}\nPhiếu ${txId} · ${record.amount.toLocaleString('vi-VN')} ₫\nHủy ghi nhận lệ phí và đăng ký của quý. Tiền đã thu và các khoản khác trên phiếu giữ nguyên.\n\nNhập lý do để xác nhận Hủy.`, '');
         if (reason === null || !isCurrent()) return false;
         const result = await FinanceService.cancelExamPayment({ receiptId: txId, profileId, period: view.period, reason });
-        if (isCurrent()) window.showToast(result.status === 'CANCELLED' ? '✅ Đã hủy ghi nhận lệ phí.' : 'Phiếu này đã hủy ghi nhận.');
-        return true;
+        completed = result?.status === 'CANCELLED' || result?.status === 'ALREADY_CANCELLED';
+        if (isCurrent()) {
+            window.showToast(result.status === 'CANCELLED'
+                ? '✅ Đã hủy ghi nhận lệ phí. Võ sinh đã trở lại trạng thái chưa đóng phí.'
+                : 'Phiếu này đã hủy ghi nhận; đang cập nhật trạng thái chưa đóng phí.');
+            window.requestExamQuarterRefresh?.('exam-cancellation-ui-ack', { refresh:true, afterCommit:true });
+        }
+        return completed;
     } catch (error) {
         if (isCurrent() && error?.code !== 'finance/write-context-stale') {
             const code = String(error?.code || '');
@@ -349,7 +357,12 @@ export async function confirmExamCancellation(txId, profileId, button) {
         return false;
     } finally {
         _examCancelConfirmations.delete(key);
-        if (button?.isConnected && isCurrent()) button.disabled = FinanceService.examCancellationCandidate(profileId)?.id !== txId;
+        if (button?.isConnected && isCurrent()) {
+            // Keep the old Hủy button disabled after a confirmed cancellation until the
+            // quarter view re-renders. Re-enabling it here created a short window where
+            // the operator could click Hủy twice against the stale pre-cancel row.
+            button.disabled = completed || FinanceService.examCancellationCandidate(profileId)?.id !== txId;
+        }
     }
 }
 

@@ -1,0 +1,90 @@
+{
+  "layer": "mock transaction, not Firestore Rules or UI",
+  "cases": [
+    {
+      "name": "No quarter record, no trial flag, no checkpoint: exact receipt cancels with four atomic staged documents",
+      "status": "PASS"
+    },
+    {
+      "name": "Existing v2 checkpoint advances without quarter revision",
+      "status": "PASS"
+    },
+    {
+      "name": "Owner can cancel exact receipt",
+      "status": "PASS"
+    },
+    {
+      "name": "Repeat is idempotent with no further writes",
+      "status": "PASS"
+    },
+    {
+      "name": "Lost acknowledgement recovers from receipt and audit",
+      "status": "PASS"
+    },
+    {
+      "name": "Historical claim is not silently accepted",
+      "status": "PASS"
+    },
+    {
+      "name": "Missing claim",
+      "status": "PASS"
+    },
+    {
+      "name": "Mismatched claim amount",
+      "status": "PASS"
+    },
+    {
+      "name": "Mismatched claim revision",
+      "status": "PASS"
+    },
+    {
+      "name": "Mismatched profile",
+      "status": "PASS"
+    },
+    {
+      "name": "Mismatched period",
+      "status": "PASS"
+    },
+    {
+      "name": "Mismatched receipt ID",
+      "status": "PASS"
+    },
+    {
+      "name": "Old raw receipt",
+      "status": "PASS"
+    },
+    {
+      "name": "Active normalization fence",
+      "status": "PASS"
+    },
+    {
+      "name": "Disabled exam feature",
+      "status": "PASS"
+    },
+    {
+      "name": "Old v1 checkpoint",
+      "status": "PASS"
+    },
+    {
+      "name": "Mismatched partial audit",
+      "status": "PASS"
+    },
+    {
+      "name": "Coach not eligible",
+      "status": "PASS"
+    },
+    {
+      "name": "Empty reason",
+      "status": "PASS"
+    },
+    {
+      "name": "Stale session",
+      "status": "PASS"
+    },
+    {
+      "name": "Permission denied: no staged writes persisted",
+      "status": "PASS"
+    }
+  ],
+  "status": "PASS"
+}

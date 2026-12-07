@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -465,6 +465,24 @@ function _commitProfilePayment(studentName, paidUntil, paidMonths, reason) {
     if (window.allProfiles && typeof window.allProfiles === 'object') window.allProfiles[key] = next;
   } catch (_) {}
 }
+function _commitProfilePaymentRollback(studentName, paidUntil, paidMonths, reason) {
+  if (typeof window === 'undefined') return;
+  const key = String(studentName || '').trim();
+  if (!key) return;
+  const source = _profiles()[key] || {};
+  const normalized = _normalizeMonths(paidMonths || []);
+  const next = { ...source, paidUntil: normalizeYYYYMM(paidUntil) || '', paidMonths: normalized };
+  try { window.studentProfileStore?.mergeProfile?.(key, next, reason); } catch (_) {}
+  try {
+    if (!window.__store) window.__store = {};
+    if (!window.__store.profiles) window.__store.profiles = {};
+    window.__store.profiles[key] = next;
+    window.__store._dataVersion = (window.__store._dataVersion || 0) + 1;
+  } catch (_) {}
+  try {
+    if (window.allProfiles && typeof window.allProfiles === 'object') window.allProfiles[key] = next;
+  } catch (_) {}
+}
 function _removeLocalTransaction(txId) {
   if (typeof window === 'undefined') return;
   const id = String(txId || '');
@@ -738,67 +756,73 @@ export const TuitionCommandBoundary = Object.freeze({
         };
       };
       try {
-        await service.deleteTransaction(id, { expectedContext: operationContext });
-        transactionDeleted = true;
-        if (!contextCurrent()) return contextStaleSuccess();
-
-        // Firestore delete is authoritative. Local/current-context projection is
-        // allowed only while the original operation context is still current.
-        _removeLocalTransaction(id);
-        completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id);
         const studentName = deleteStudentName;
         const deletedMonths = _normalizeMonths(_tuitionMonthsInReceipt(tx));
-        let profileReconcileVerified = !analyzed?.requiresProfileReconcile || !!(studentName && deletedMonths.length);
-        let monthsToRemove = [];
-        if (analyzed?.requiresProfileReconcile && studentName && deletedMonths.length) {
-          const month = deletedMonths[0];
-          const evidenceContext = service.captureWriteEvidenceContext?.(month, operationContext) || null;
-          if (!evidenceContext || service.isWriteEvidenceContextCurrent?.(evidenceContext) !== true) return contextStaleSuccess();
-          const evidence = await service.getCompleteMonthEvidence({
-            month, months:deletedMonths, reason:'tuition-delete-remaining-payment', expectedContext:evidenceContext,
-          });
-          if (!contextCurrent()) return contextStaleSuccess();
-          profileReconcileVerified = evidence?.serverComplete === true && evidence.contextStillCurrent === true
-            && deletedMonths.every(value=>evidence.verifiedMonths?.includes(value));
-          if (profileReconcileVerified) {
-            try { evidence.assertCurrent?.(); }
-            catch (_) { profileReconcileVerified = false; }
-          }
-          if (profileReconcileVerified) {
-            const canonical = window.TuitionDebtCanonical;
-            if (!canonical?.extractTuitionTransactionMonths || !canonical?.reconcilePaidUntilFromMonthEvidence) throw new Error('[TuitionCommandBoundary] Canonical delete reconciliation helper chưa sẵn sàng.');
-            if (!contextCurrent()) return contextStaleSuccess();
-            const latestProfile = _profiles()[studentName] || deleteProfile;
-            if (_profileIdentity(latestProfile, studentName) !== deleteProfileId) profileReconcileVerified = false;
-            else {
-              const profileWithId = {...latestProfile,profileId:deleteProfileId};
-              const projection = _settlementReceiptProjection(profileWithId,studentName,deletedMonths,
-                (evidence.rows || []).filter(row=>String(row.id || '') !== id));
-              profileReconcileVerified = !projection.ambiguous;
-              const remainingTxMonths = canonical.extractTuitionTransactionMonths(profileWithId,studentName,{transactions:projection.rows});
-              if (profileReconcileVerified) monthsToRemove = deletedMonths.filter(month=>!remainingTxMonths.includes(month));
-              if (monthsToRemove.length) {
-                const currentPaidMonths = _normalizeMonths(latestProfile.paidMonths || []);
-                const remainingProfilePaidMonths = currentPaidMonths.filter(month => !monthsToRemove.includes(month));
-                const paidUntil = canonical.reconcilePaidUntilFromMonthEvidence(latestProfile, remainingProfilePaidMonths, { allowRegression: true, removedMonths: monthsToRemove });
-                await service.updateProfileAfterTxDelete(studentName, paidUntil, monthsToRemove, { expectedContext: operationContext });
-                if (!contextCurrent()) return contextStaleSuccess({ profileReconcileVerified: true, reconciliationNeeded: false });
-              }
-            }
-          }
+        if (!studentName || !deletedMonths.length) {
+          throw Object.assign(new Error('Không xác định được võ sinh hoặc kỳ học phí cần hoàn nguyên.'), { code:'tuition/delete-identity-unverified' });
         }
-        if (!profileReconcileVerified) {
-          if (contextCurrent()) {
-            _invalidateTuition('v5u2-delete-tuition-unverified-reconcile', { examRefresh: analyzed?.requiresExamRefresh === true });
-            _audit('transaction.delete', 'after', { ...auditPayload, completedReplayInvalidated, transactionDeleted: true, profileReconcileVerified: false }, auditIntent);
-          }
-          return { ok: true, txId: id, transactionDeleted: true, primaryCommitted: true, commitClubId: operationContext.clubId, postCommitContextCurrent: contextCurrent(), profileReconcileVerified: false, warning: 'TUITION_DELETE_RECONCILE_UNVERIFIED', studentName, impact: analyzed || null, completedReplayInvalidated };
+
+        // Read only this athlete's authoritative server profile + bounded receipt lanes
+        // BEFORE destructive mutation. Unlike the old path, a missing month-wide coverage
+        // marker can no longer leave the receipt deleted while paidUntil/paidMonths remain stale.
+        const server = await service.getTuitionProfileForWrite?.({ studentName, expectedContext: operationContext });
+        if (!server?.profile || !contextCurrent()) throw staleError();
+        const latestProfile = server.profile;
+        if (_profileIdentity(latestProfile, studentName) !== deleteProfileId) {
+          throw Object.assign(new Error('Hồ sơ võ sinh đã thay đổi.'), { code:'tuition/delete-profile-stale' });
         }
-        if (contextCurrent()) {
-          _invalidateTuition('v5u2-delete-tuition', { examRefresh: analyzed?.requiresExamRefresh === true });
-          _audit('transaction.delete', 'after', { ...auditPayload, completedReplayInvalidated }, auditIntent);
+        const evidence = await service.getTuitionReceiptEvidenceForWrite?.({
+          studentName, profileId: deleteProfileId, targetMonths: deletedMonths, expectedContext: operationContext,
+        });
+        if (!contextCurrent()) throw staleError();
+        if (!evidence?.serverComplete) {
+          throw Object.assign(new Error('Chưa đọc đủ phiếu học phí của võ sinh; chưa xóa để tránh sai công nợ.'), { code:'tuition/delete-receipts-unverified' });
         }
-        return { ok: true, txId: id, studentName: analyzed?.studentName || tx.description || '', impact: analyzed || null, transactionDeleted: true, primaryCommitted: true, commitClubId: operationContext.clubId, postCommitContextCurrent: contextCurrent(), profileReconcileVerified: true, completedReplayInvalidated };
+        const canonical = window.TuitionDebtCanonical;
+        if (!canonical?.extractTuitionTransactionMonths || !canonical?.reconcilePaidUntilFromMonthEvidence) {
+          throw new Error('[TuitionCommandBoundary] Canonical delete reconciliation helper chưa sẵn sàng.');
+        }
+        const profileWithId = { ...latestProfile, profileId: deleteProfileId };
+        const projection = _settlementReceiptProjection(profileWithId, studentName, deletedMonths,
+          (evidence.rows || []).filter(row => String(row.id || '') !== id));
+        if (projection.ambiguous) {
+          throw Object.assign(new Error('Phiếu học phí của võ sinh chưa đủ định danh để hoàn nguyên an toàn.'), { code:'tuition/delete-participant-unverified' });
+        }
+        const remainingTxMonths = canonical.extractTuitionTransactionMonths(profileWithId, studentName, { transactions: projection.rows });
+        const monthsToRemove = deletedMonths.filter(month => !remainingTxMonths.includes(month));
+        server.assertCurrent?.(); evidence.assertCurrent?.();
+
+        const atomic = await service.deleteTuitionReceiptAtomic?.({
+          txId: id,
+          studentName,
+          profileId: deleteProfileId,
+          expectedReceiptMonths: deletedMonths,
+          monthsToRemove,
+          expectedPaidUntil: normalizeYYYYMM(latestProfile.paidUntil) || '',
+          expectedPaidMonths: _normalizeMonths(latestProfile.paidMonths || []),
+          expectedMutationRevision: String(latestProfile.tuitionMutationRevision || ''),
+          expectedContext: operationContext,
+        });
+        if (!atomic?.primaryCommitted) throw new Error('Không xác nhận được giao dịch xóa học phí nguyên tử.');
+        transactionDeleted = true;
+        _removeLocalTransaction(id);
+        completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id);
+        if (!contextCurrent()) return contextStaleSuccess({ profileReconcileVerified: true, reconciliationNeeded: false });
+
+        _commitProfilePaymentRollback(studentName, atomic.paidUntil, atomic.paidMonths, 'tuition-delete-atomic-reversal');
+        _invalidateTuition('tuition-delete-atomic-reversal', { examRefresh: analyzed?.requiresExamRefresh === true });
+        _audit('transaction.delete', 'after', {
+          ...auditPayload, completedReplayInvalidated, transactionDeleted: true,
+          profileReconcileVerified: true, returnedDebtMonths: atomic.removedMonths || monthsToRemove,
+        }, auditIntent);
+        return {
+          ok: true, txId: id, studentName, impact: analyzed || null,
+          transactionDeleted: true, primaryCommitted: true, commitClubId: operationContext.clubId,
+          postCommitContextCurrent: true, profileReconcileVerified: true,
+          paidUntil: atomic.paidUntil, paidMonths: atomic.paidMonths,
+          returnedDebtMonths: atomic.removedMonths || monthsToRemove,
+          completedReplayInvalidated,
+        };
       } catch (error) {
         if (transactionDeleted && (error?.code === 'finance/write-context-stale' || !contextCurrent())) {
           return contextStaleSuccess();

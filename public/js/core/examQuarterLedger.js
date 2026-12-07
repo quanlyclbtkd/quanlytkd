@@ -1,6 +1,6 @@
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isTypedFinancialDocument, isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { createExamParticipantResolver, examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';
@@ -133,10 +133,9 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
         byProfile[profileId] = record;
         totals.registeredCount++;
     }
-    for (const cancelled of cancellations) {
-        const paid = registered.get(cancelled.profileId);
-        if (paid) issues.push({ id: paid.id, reason: 'ACTIVE_RECEIPT_AFTER_EXAM_CANCELLATION', possibleExamPayment: true });
-    }
+    // A later active receipt after a historical cancellation is valid: cancellation
+    // re-opens the obligation. Keep cancellation history for reporting, but do not
+    // classify the new active receipt as a reconciliation error.
     const records = Array.from(registered.values());
     return { period, receipts, expenses, records, issues, duplicates, byProfile, branchMap,
         cancellations, cancelledByProfile, cancelledAmount, recordedRevenue: revenue + cancelledAmount,

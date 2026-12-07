@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -95,7 +95,7 @@ function updateFilters(search, belt, month, quarter, admin, branch) {
 function paidMatches(id, model, view) {
     const receipt = view?.verifiedComplete ? view.ledger.byProfile[id] : null;
     const profile = model.eligible.get(id)?.profile;
-    return !!receipt && !!profile && !view.ledger.cancelledByProfile[id]
+    return !!receipt && !!profile
         && !window.isNewlyUpgradedExamStudent?.(id,profile,model.month,view.period)
         && receipt.beltAtPayment === model.belt && receipt.targetBelt === window.BELT_NEXT?.[model.belt];
 }
@@ -146,8 +146,8 @@ function profileRow(entry, view, previousEvidence, singleBranch) {
     const cancelled = ledger?.cancelledByProfile[id];
     const row = document.createElement('tr');
     row.dataset.examProfileId = id;
-    row.dataset.examPaymentState = cancelled ? (payment ? 'REVIEW_REQUIRED' : 'CANCELLED')
-        : payment ? (previousEvidence ? 'PREVIOUSLY_PAID' : 'PAID') : view?.verifiedComplete ? 'VERIFIED_UNPAID' : 'UNKNOWN';
+    row.dataset.examPaymentState = payment ? (previousEvidence ? 'PREVIOUSLY_PAID' : 'PAID')
+        : view?.verifiedComplete ? 'VERIFIED_UNPAID' : cancelled ? 'CANCELLED_REOPENED' : 'UNKNOWN';
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'exam-check w-4 h-4 accent-orange-500 rounded';
@@ -177,8 +177,8 @@ function profileRow(entry, view, previousEvidence, singleBranch) {
     }
     if (!singleBranch) cell(row, branchName(profile.branch || 'CS1')).className = 'col-branch';
     cell(row,belt);
-    cell(row,cancelled ? payment ? 'Cần đối soát' : 'Đã hủy ghi nhận'
-        : payment ? `Đã nộp (${money(payment.amount)})${previousEvidence ? ' · lần xác minh trước' : ''}`
+    cell(row,payment ? `Đã nộp (${money(payment.amount)})${previousEvidence ? ' · lần xác minh trước' : ''}`
+        : cancelled ? 'Chưa đóng phí (đã hủy phiếu cũ)'
             : FinanceService.examUnpaidLabel(id,view));
     window.ExamCancellationView?.renderAction(cell(row),id,profile,payment,cancelled,view);
     return row;

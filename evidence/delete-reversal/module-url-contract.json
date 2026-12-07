@@ -1,0 +1,7 @@
+{
+  "status": "PASS",
+  "buildTag": "a9r18-r15-1-delete-reversal-candidate-20261208",
+  "canonicalJS": 139,
+  "reachableEdges": 280,
+  "duplicatePhysicalModuleURLs": 0
+}

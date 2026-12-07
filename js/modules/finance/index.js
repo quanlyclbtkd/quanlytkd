@@ -29,4 +29,4 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";

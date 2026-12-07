@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-transaction-recovery-candidate-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -918,42 +918,31 @@ export const FinanceService = {
         if (globalThis.navigator?.onLine === false) {
             throw _examError('exam/cancel-offline', 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.');
         }
-        if (!examParticipantKey(receiptId) || !examParticipantKey(profileId) || context.period.periodKey !== period) {
+        const receiptKey = examParticipantKey(receiptId), profileKey = examParticipantKey(profileId);
+        if (!receiptKey || !profileKey || context.period.periodKey !== period) {
             throw _examError('exam/cancel-context', 'Phiếu hoặc quý thi đã thay đổi.');
         }
         if (!validExamCancellationReason(reason)) throw _examError('exam/cancel-reason', 'Nhập lý do Hủy từ 1 đến 240 ký tự.');
-        const key = JSON.stringify([context.key, receiptId]);
+        const key = JSON.stringify([context.key, receiptKey]);
         if (examCancellationFlights.has(key)) return examCancellationFlights.get(key);
-        const currentRecord = () => {
-            const view = this.getExamQuarterView();
-            const prior = view?.ledger?.cancelledByProfile?.[profileId];
-            const record = this.examCancellationReceipt(profileId, view)
-                || (view?.contextKey === context.key && !view.retainedEvidence && !view.accessDenied
-                    && view.freshnessState === 'CURRENT' && !view.ledger?.byProfile?.[profileId] ? prior : null);
-            if (record?.id !== receiptId || !record.paymentRevision) {
-                throw _examError('exam/cancel-evidence-required', 'Phiếu gốc chưa có đủ định danh hoặc revision để Hủy; không cần chứng nhận toàn quý cho phiếu hợp lệ.');
-            }
-            return record;
-        };
-        const record = currentRecord();
         const assertCurrent = () => {
             if (_examContext()?.key !== context.key || window.__store?.db !== db) {
                 throw _examError('finance/write-context-stale', 'Tài khoản, CLB hoặc quý thi đã thay đổi.');
             }
         };
-        const id = { receiptId, profileId, period, revision: record.paymentRevision, amount: record.amount };
+        // The exact receipt + active claim are re-read inside commitExamCancellation.
+        // Local quarter completeness/freshness is only presentation state and is never
+        // write authority for a concrete cancellation.
+        const id = { receiptId: receiptKey, profileId: profileKey, period };
         const flight = Promise.resolve().then(() => {
             assertCurrent();
             if (globalThis.navigator?.onLine === false) throw _examError('exam/cancel-offline', _examCheckpointStatus('offline').message);
-            const latest = currentRecord();
-            if (latest.paymentRevision !== id.revision || latest.amount !== id.amount)
-                throw _examError('exam/cancel-context', 'Phiếu hoặc chứng nhận quý thi đã thay đổi.');
             this.invalidateMonthProjection();
             return commitExamCancellation({ sdk: _sdk(), db, context, id, reason: reason.trim(), assertCurrent });
         })
             .then(result => {
                 assertCurrent();
-                if (_rememberExamCancellation(context, receiptId, period)) {
+                if (_rememberExamCancellation(context, receiptKey, period)) {
                     window.requestExamQuarterRefresh?.('exam-cancellation-ack', { refresh: true, afterPending: true, afterCommit: true });
                 }
                 return result;
@@ -1537,8 +1526,8 @@ export const FinanceService = {
     examWriteHoldMessage() { return this.getExamQuarterView()?.writeStatus?.message || EXAM_READ_ONLY_MESSAGE; },
     examUnpaidLabel(profileId, view) {
         if (view?.state === 'LOADING' || view?.state === 'WAITING') return 'Đang tải trạng thái phí';
-        if (view?.ledger?.cancelledByProfile?.[profileId]) return 'Đã hủy ghi nhận';
         if (view?.ledger?.byProfile?.[profileId]) return 'Đã nộp';
+        if (view?.ledger?.cancelledByProfile?.[profileId]) return 'Chưa đóng phí (đã hủy phiếu cũ)';
         if (view?.period && _observedExamFinancialReview(view.period, view)) return 'Cần kiểm tra phiếu thu';
         if (view?.canCollect === true) return 'Chưa đóng phí';
         return 'Chưa xác minh trạng thái phí';
@@ -1551,7 +1540,7 @@ export const FinanceService = {
         // deterministic claim inside the Firestore transaction.
         return _examCollector(context) && globalThis.navigator?.onLine !== false && view?.contextKey === context?.key
             && !held
-            && !view.ledger?.byProfile?.[profileId] && !view.ledger?.cancelledByProfile?.[profileId]
+            && !view.ledger?.byProfile?.[profileId]
             && !view.ledger?.duplicates?.some(item => item.profileId === profileId);
     },
     examCancellationHoldMessage(view = this.getExamQuarterView()) {
@@ -1594,7 +1583,8 @@ export const FinanceService = {
             return unknown('exam/history-preparing', rootView.writeStatus.message || 'CLB đang kiểm kê dữ liệu Thi đai.');
         }
         const cancelled = () => ({ status: 'CANCELLED', period, code: 'exam/cancelled-claim', message: EXAM_CANCELLED_MESSAGE });
-        if (rootView?.period === period && rootView.ledger?.cancelledByProfile?.[profileId]) return cancelled();
+        // A cancelled historical receipt is not an active payment. Active receipt wins;
+        // otherwise continue to server claim/receipt verification so the athlete can pay again.
         if (rootView?.period === period && rootView.ledger?.byProfile?.[profileId] && !rootView.retainedEvidence) {
             return { status: 'PAID', period, source: 'quarter-positive-receipt' };
         }
@@ -1628,7 +1618,8 @@ export const FinanceService = {
             const direct = await _readDirectExamProfileEvidence(context, period, profileId, assertCurrent, { displayName, examTitle });
             if (!stillCurrent()) return stale();
             if (direct.paid.length) return { status: 'PAID', period, source: 'direct-profile-receipt' };
-            if (direct.cancelled.length) return cancelled();
+            // Cancelled receipts are history only. With no active claim/receipt, the athlete
+            // is VERIFIED_UNPAID and may be collected again.
             const intent = Object.freeze({ ...intentContext, revision: DIRECT_EXAM_REVISION, directAuthority: true });
             return { status: 'VERIFIED_UNPAID', period, intent, source: 'direct-claim-absence' };
         } catch (error) {
@@ -2176,6 +2167,92 @@ export const FinanceService = {
      */
     async deleteRelatedInventory(invId) {
         return InventoryService.deleteItem(invId, { reason: 'finance-delete-related-inventory' });
+    },
+
+    /**
+     * Delete one pure tuition receipt and reverse paidMonths/paidUntil atomically.
+     * The caller supplies direct server evidence for the same athlete; this method
+     * re-reads the exact receipt + profile in the Firestore transaction so a failed
+     * profile rollback can never leave a deleted receipt with stale debt state.
+     */
+    async deleteTuitionReceiptAtomic({ txId, studentName, profileId = '', expectedReceiptMonths = [], monthsToRemove = [],
+        expectedPaidUntil = '', expectedPaidMonths = [], expectedMutationRevision = '', expectedContext = null } = {}) {
+        const id = String(txId || '').trim();
+        const name = String(studentName || '').trim();
+        const stableId = String(profileId || name).trim();
+        const receiptMonths = [...new Set((Array.isArray(expectedReceiptMonths) ? expectedReceiptMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const removeMonths = [...new Set((Array.isArray(monthsToRemove) ? monthsToRemove : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const expectedMonths = [...new Set((Array.isArray(expectedPaidMonths) ? expectedPaidMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const context = expectedContext || _financialWriteContext();
+        if (!id || !name || !stableId || !receiptMonths.length || !_financialWriteContextCurrent(context)) {
+            throw Object.assign(new Error('Không đủ dữ liệu để hoàn nguyên học phí.'), { code:'tuition/delete-invalid' });
+        }
+        const sdk = _sdk();
+        const { doc, runTransaction } = sdk;
+        if (typeof doc !== 'function' || typeof runTransaction !== 'function') {
+            throw Object.assign(new Error('Firestore transaction chưa sẵn sàng để xóa học phí.'), { code:'tuition/delete-transaction-unavailable' });
+        }
+        const db = _db();
+        const receiptRef = doc(db, 'clubs', context.clubId, 'transactions', id);
+        const profileRef = doc(db, 'clubs', context.clubId, 'profiles', name);
+        const canonical = window.TuitionDebtCanonical;
+        const analyzer = window.TransactionDeleteIntegrity?.analyzeTransactionDeleteImpact;
+        if (!canonical?.reconcilePaidUntilFromMonthEvidence || typeof analyzer !== 'function') {
+            throw Object.assign(new Error('Owner hoàn nguyên học phí chưa sẵn sàng.'), { code:'tuition/delete-owner-unavailable' });
+        }
+        const expectedUntil = _normalizeMonth(expectedPaidUntil) || '';
+        const expectedRevision = String(expectedMutationRevision || '');
+        const mutationRevision = `delete:${id}:${Date.now().toString(36)}`;
+        const sameMonths = (left, right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
+        const assertCurrent = () => {
+            if (!_financialWriteContextCurrent(context)) {
+                throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
+            }
+        };
+        return runTransaction(db, async transaction => {
+            assertCurrent();
+            const receiptSnap = await transaction.get(receiptRef);
+            const profileSnap = await transaction.get(profileRef);
+            assertCurrent();
+            if (!receiptSnap.exists()) {
+                throw Object.assign(new Error('Phiếu học phí đã không còn tồn tại.'), { code:'tuition/delete-receipt-missing' });
+            }
+            if (!profileSnap.exists()) {
+                throw Object.assign(new Error('Không tìm thấy hồ sơ võ sinh.'), { code:'tuition/profile-missing' });
+            }
+            const stored = { ...receiptSnap.data(), id };
+            const impact = analyzer(stored);
+            const storedMonths = [...new Set((impact?.tuitionMonths || []).map(_normalizeMonth).filter(Boolean))].sort();
+            if (!impact?.isPureTuition || impact.hasInventory || impact.isMixedBundle || !sameMonths(storedMonths, receiptMonths)) {
+                throw Object.assign(new Error('Phiếu trên máy chủ đã thay đổi; chưa xóa.'), { code:'tuition/delete-receipt-stale' });
+            }
+            const storedProfileId = String(stored.profileId || stored.memberId || name).trim();
+            if (storedProfileId && storedProfileId !== stableId && String(stored.description || stored.studentName || '').trim() !== name) {
+                throw Object.assign(new Error('Phiếu không còn thuộc đúng võ sinh.'), { code:'tuition/delete-profile-mismatch' });
+            }
+            const profile = profileSnap.data() || {};
+            const currentPaidMonths = [...new Set((Array.isArray(profile.paidMonths) ? profile.paidMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+            const currentUntil = _normalizeMonth(profile.paidUntil) || '';
+            const currentRevision = String(profile.tuitionMutationRevision || '');
+            if (currentUntil !== expectedUntil || !sameMonths(currentPaidMonths, expectedMonths) || currentRevision !== expectedRevision) {
+                throw Object.assign(new Error('Hồ sơ học phí vừa thay đổi; hãy thực hiện lại thao tác xóa.'), { code:'tuition/delete-evidence-stale' });
+            }
+            const remainingPaidMonths = currentPaidMonths.filter(month => !removeMonths.includes(month));
+            const paidUntil = canonical.reconcilePaidUntilFromMonthEvidence(profile, remainingPaidMonths, {
+                allowRegression: true, removedMonths: removeMonths,
+            }) || '';
+            transaction.delete(receiptRef);
+            transaction.update(profileRef, {
+                paidUntil,
+                paidMonths: remainingPaidMonths,
+                tuitionMutationRevision: mutationRevision,
+            });
+            return {
+                ok:true, transactionDeleted:true, primaryCommitted:true, txId:id,
+                paidUntil, paidMonths:remainingPaidMonths, removedMonths:removeMonths,
+                mutationRevision,
+            };
+        }, { maxAttempts: 3 });
     },
 
     /**

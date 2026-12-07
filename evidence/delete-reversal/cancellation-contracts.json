@@ -1,0 +1,42 @@
+{
+  "status": "PASS",
+  "runtimeSHA256": "ec0d19c85b5b39e9a3058dc977fe8d70c34075b0bb5fddee3ad3417c6148cc74",
+  "cases": [
+    {
+      "test": "Typed marker retains cash, tuition, inventory and period allocation",
+      "status": "PASS"
+    },
+    {
+      "test": "Ledger subtracts only active fee and uses one physical id",
+      "status": "PASS"
+    },
+    {
+      "test": "Last outstanding receipt reaches zero without changing booked exam amount",
+      "status": "PASS"
+    },
+    {
+      "test": "Legacy flag still suppresses old registration",
+      "status": "PASS"
+    },
+    {
+      "test": "Marker mismatch quarantines quarter evidence rather than supplying a positive payment",
+      "status": "PASS"
+    },
+    {
+      "test": "A later active receipt after cancellation is valid recollection",
+      "status": "PASS"
+    },
+    {
+      "test": "Claim status is bound to receipt ID, revision and profile",
+      "status": "PASS"
+    },
+    {
+      "test": "Usable reason, demo project and local browser origin are required",
+      "status": "PASS"
+    },
+    {
+      "test": "New financial receipt creation refuses a reserved cancellation marker",
+      "status": "PASS"
+    }
+  ]
+}

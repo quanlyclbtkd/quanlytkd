@@ -64,9 +64,11 @@ check('Marker mismatch quarantines quarter evidence rather than supplying a posi
     assert.equal(result.count,0);
     assert.equal(result.issues[0].reason,'EXAM_CANCELLATION_RECONCILIATION_REQUIRED');
 });
-check('Different active receipt for a cancelled profile still blocks reconciliation',()=>{
+check('A later active receipt after cancellation is valid recollection',()=>{
     const result=ledger([cancelled,{...payment,id:'unmatched-active-id'}]);
-    assert(result.issues.some(issue=>issue.reason==='ACTIVE_RECEIPT_AFTER_EXAM_CANCELLATION'));
+    assert.equal(result.issues.some(issue=>issue.reason==='ACTIVE_RECEIPT_AFTER_EXAM_CANCELLATION'),false);
+    assert.equal(result.count,1);
+    assert.equal(result.revenue,amount);
 });
 check('Claim status is bound to receipt ID, revision and profile',()=>{
     const claim={origin:'payment',receiptId,authorityRevision:revision,amount,examCancellationR15:marker};

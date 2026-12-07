@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "cases": [
+    "tuition-direct-unpaid",
+    "tuition-legacy-positive-block",
+    "tuition-transaction-race-block",
+    "exam-legacy-positive-block",
+    "exam-direct-no-certificate",
+    "exam-typed-receipt-and-claim",
+    "exam-second-payment-block"
+  ]
+}

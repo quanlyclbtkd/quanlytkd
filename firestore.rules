@@ -734,8 +734,10 @@ service cloud.firestore {
         let claim = examClaim(marker.period, marker.profileId);
         let previous = get(claim).data;
         let record = cancellationRecordR15(marker.period, marker.receiptId);
-        return cancellationClaimMatchesR15(previous, marker) && !previous.keys().hasAny(['examCancellationR15'])
-          && getAfter(claim).data.examCancellationR15 == marker
+        // The active claim is deleted in the same atomic cancellation. A claim means
+        // "currently paid"; keeping it after Hủy would permanently block re-collection.
+        return exists(claim) && cancellationClaimMatchesR15(previous, marker)
+          && !previous.keys().hasAny(['examCancellationR15']) && !existsAfter(claim)
           && !exists(record) && getAfter(record).data == marker;
       }
       function markCancelledReceiptR15(transactionId) {
@@ -755,12 +757,11 @@ service cloud.firestore {
         let path = examReceipt(marker.receiptId);
         return !get(path).data.keys().hasAny(['examCancellationR15']) && getAfter(path).data.examCancellationR15 == marker;
       }
-      function retainCancelledClaimR15(period, profileId) {
+      function deleteCancelledClaimR15(period, profileId) {
         let before = resource.data;
-        let after = request.resource.data;
-        let marker = after.get('examCancellationR15', {});
+        let receipt = examReceipt(before.get('receiptId', ''));
+        let marker = getAfter(receipt).data.get('examCancellationR15', {});
         return signedIn() && !before.keys().hasAny(['examCancellationR15'])
-          && after.diff(before).affectedKeys().hasOnly(['examCancellationR15'])
           && cancellationMarkerR15(marker) && marker.period == period && marker.profileId == profileId
           && cancellationClaimMatchesR15(before, marker) && cancellationReceiptTransitionR15(marker);
       }
@@ -868,11 +869,9 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(['receiptId', 'amount', 'origin', 'verifiedR14', 'createdR14'])
             && request.resource.data.createdR14 == request.resource.data.verifiedR14
             && historyClaimAttested(request.resource.data, period, profileId)));
-        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['examCancellationR15'])
-          ? retainCancelledClaimR15(period, profileId)
-          : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verifiedR14'])
-            && historyClaimAttested(request.resource.data, period, profileId);
-        allow delete: if false;
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verifiedR14'])
+          && historyClaimAttested(request.resource.data, period, profileId);
+        allow delete: if deleteCancelledClaimR15(period, profileId);
       }
 
       match /inventory/{inventoryId} {

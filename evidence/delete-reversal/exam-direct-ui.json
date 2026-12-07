@@ -1,0 +1,511 @@
+{
+  "status": "PASS",
+  "runtimeSHA256": "ec0d19c85b5b39e9a3058dc977fe8d70c34075b0bb5fddee3ad3417c6148cc74",
+  "cases": [
+    {
+      "name": "HTTPS direct collection and cancellation candidate work without certificate",
+      "status": "PASS",
+      "state": "PARTIAL",
+      "verified": false,
+      "registered": 1,
+      "revenue": 250000,
+      "expense": 0,
+      "period": "2026-Q4",
+      "readFailure": null,
+      "step": null,
+      "queries": [
+        {
+          "source": "exam-period",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-title",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-month",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        }
+      ],
+      "pages": [
+        {
+          "kind": "page",
+          "source": "examPeriod",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "examTitle",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "historical-month",
+          "documents": 1,
+          "lastId": "tx-0001"
+        }
+      ],
+      "counts": [
+        {
+          "kind": "count",
+          "source": "examPeriod",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "examTitle",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "historical-month",
+          "documents": 1
+        }
+      ],
+      "points": 2,
+      "maxInFlight": 1
+    },
+    {
+      "name": "Wrong profile cannot use candidate",
+      "status": "PASS",
+      "state": "PARTIAL",
+      "verified": false,
+      "registered": 1,
+      "revenue": 250000,
+      "expense": 0,
+      "period": "2026-Q4",
+      "readFailure": null,
+      "step": null,
+      "queries": [
+        {
+          "source": "exam-period",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-title",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-month",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        }
+      ],
+      "pages": [
+        {
+          "kind": "page",
+          "source": "examPeriod",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "examTitle",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "historical-month",
+          "documents": 1,
+          "lastId": "tx-0001"
+        }
+      ],
+      "counts": [
+        {
+          "kind": "count",
+          "source": "examPeriod",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "examTitle",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "historical-month",
+          "documents": 1
+        }
+      ],
+      "points": 2,
+      "maxInFlight": 1
+    },
+    {
+      "name": "Offline denies cancel",
+      "status": "PASS",
+      "state": "PARTIAL",
+      "verified": false,
+      "registered": 1,
+      "revenue": 250000,
+      "expense": 0,
+      "period": "2026-Q4",
+      "readFailure": null,
+      "step": null,
+      "queries": [
+        {
+          "source": "exam-period",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-title",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-month",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        }
+      ],
+      "pages": [
+        {
+          "kind": "page",
+          "source": "examPeriod",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "examTitle",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "historical-month",
+          "documents": 1,
+          "lastId": "tx-0001"
+        }
+      ],
+      "counts": [
+        {
+          "kind": "count",
+          "source": "examPeriod",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "examTitle",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "historical-month",
+          "documents": 1
+        }
+      ],
+      "points": 2,
+      "maxInFlight": 1
+    },
+    {
+      "name": "Viewer denied",
+      "status": "PASS",
+      "state": "PARTIAL",
+      "verified": false,
+      "registered": 1,
+      "revenue": 250000,
+      "expense": 0,
+      "period": "2026-Q4",
+      "readFailure": null,
+      "step": null,
+      "queries": [
+        {
+          "source": "exam-period",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-title",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-month",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        }
+      ],
+      "pages": [
+        {
+          "kind": "page",
+          "source": "examPeriod",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "examTitle",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "historical-month",
+          "documents": 1,
+          "lastId": "tx-0001"
+        }
+      ],
+      "counts": [
+        {
+          "kind": "count",
+          "source": "examPeriod",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "examTitle",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "historical-month",
+          "documents": 1
+        }
+      ],
+      "points": 2,
+      "maxInFlight": 1
+    },
+    {
+      "name": "Session drift denies",
+      "status": "PASS",
+      "state": "PARTIAL",
+      "verified": false,
+      "registered": 1,
+      "revenue": 250000,
+      "expense": 0,
+      "period": "2026-Q4",
+      "readFailure": null,
+      "step": null,
+      "queries": [
+        {
+          "source": "exam-period",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-title",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        },
+        {
+          "source": "legacy-month",
+          "pages": 1,
+          "documents": 1,
+          "unique": 1,
+          "counts": [
+            1
+          ],
+          "countCalls": 1,
+          "sealedCount": null,
+          "tailChecks": 0,
+          "rewinds": 0,
+          "failure": null,
+          "failureStep": null,
+          "complete": true
+        }
+      ],
+      "pages": [
+        {
+          "kind": "page",
+          "source": "examPeriod",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "examTitle",
+          "documents": 1,
+          "lastId": "tx-0001"
+        },
+        {
+          "kind": "page",
+          "source": "historical-month",
+          "documents": 1,
+          "lastId": "tx-0001"
+        }
+      ],
+      "counts": [
+        {
+          "kind": "count",
+          "source": "examPeriod",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "examTitle",
+          "documents": 1
+        },
+        {
+          "kind": "count",
+          "source": "historical-month",
+          "documents": 1
+        }
+      ],
+      "points": 2,
+      "maxInFlight": 1
+    }
+  ]
+}
