@@ -1,5 +1,7 @@
 // js/modules/superadmin.js
 import { escapeHtml } from '../utils/helpers.js';
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
 // Phase 4K-6I-F — SuperAdmin auto club stats cache sync reader
   // Phase 4.0B: SuperAdmin Module — Production-Safe Extraction
   // Extracted from app.js. All window.* APIs remain backward compatible.
@@ -21,6 +23,7 @@ import { escapeHtml } from '../utils/helpers.js';
   // Phase 4K-6I-B: Background count refresh queue (concurrency = 1)
   const _saCountRefreshQueue = [];
   let _saCountRefreshRunning = false;
+  let _saInventoryRefresh = null;
   // Phase 4K-6V5U5: module-owned explicit maintenance action; no new window global.
   let _cleanupLegacyAdminCredentials = null;
 
@@ -179,6 +182,7 @@ import { escapeHtml } from '../utils/helpers.js';
   // ════════════════════════════════════════════════════════════════
   export function resetSuperAdminModuleState(reason = '') {
       __saInitialized = false;
+      document.getElementById('examReconciliationDialog')?.close();
       window.__superAdminModuleInitialized = false;
       window.__superAdminModuleLoading = false;
       // KHÔNG xóa window.SuperAdminModule: các wrapper vẫn có thể gọi được
@@ -225,6 +229,14 @@ import { escapeHtml } from '../utils/helpers.js';
           updateClubStatus:             window.lockClubAccount,
 
           toggleExamFeature:            window.toggleExamFeature,
+          async openExamReconciliation(clubId) {
+              const _club = _saLoadedClub(clubId);
+              const ctx = _ctx('exam-reconciliation');
+              if (!_club.cid || !ctx.db || !ctx.auth || window.__verifiedAuthContextState?.role !== 'super_admin') return;
+              const { openExamReconciliation } = await import("./examReconciliation.js?v=a9r18-r15-1-system-sync-20261206");
+              openExamReconciliation({ db: ctx.db, auth: ctx.auth, sdk: window._fb_init,
+                  clubId: _club.cid, clubName: _club.data.clubName });
+          },
           toggleClubStatus:             window.toggleExamFeature,
 
           // ── Modals ──────────────────────────────────────────────
@@ -469,7 +481,7 @@ import { escapeHtml } from '../utils/helpers.js';
             function _readStatsIncomeTotal(stats) {
                 if (!stats || typeof stats !== 'object') return null;
                 const statsCoverage = stats.cacheCoverage;
-                if (statsCoverage && statsCoverage.financeComplete !== true) return null;
+                if (statsCoverage && !hasVerifiedFinanceCacheCoverage(statsCoverage, _curMonth4K)) return null;
                 return _firstFiniteNumber(
                     stats['income.total'],
                     stats.income && stats.income.total,
@@ -509,7 +521,7 @@ import { escapeHtml } from '../utils/helpers.js';
             function _isFinanceCoverageRejected(source, monthKey) {
                 const coverage = source && source.cacheCoverage;
                 if (!coverage || typeof coverage !== 'object') return false;
-                return _normalizeStatsMonth(coverage.month) === monthKey && coverage.financeComplete !== true;
+                return _normalizeStatsMonth(coverage.month) === monthKey && !hasVerifiedFinanceCacheCoverage(coverage, monthKey);
             }
 
             // V5U6A: revenue is a root-cache hit only when its current-month provenance
@@ -630,7 +642,10 @@ import { escapeHtml } from '../utils/helpers.js';
                         active
                     ),
                     txCount:      _firstFiniteNumber(clubData.cachedTxCount, clubData.txCount, clubData.transactionCount, clubData.transactionsCount),
-                    invCount:     _firstFiniteNumber(clubData.cachedInvCount, clubData.invCount, clubData.inventoryCount, clubData.uniformCount),
+                    invCount:     ['server-count-v1', 'server-count-v2'].includes(clubData.superAdminStats?.inventoryCountProof)
+                        && clubData.superAdminStats.inventoryCount === clubData.cachedInvCount
+                        && Number.isSafeInteger(clubData.cachedInvCount) && clubData.cachedInvCount >= 0
+                        ? clubData.cachedInvCount : null,
                     updatedAt:    clubData.cachedCountUpdatedAt || clubData.statsUpdatedAt || clubData.updatedAt || 0,
                 };
             }
@@ -651,7 +666,7 @@ import { escapeHtml } from '../utils/helpers.js';
                             break;
                         }
                         const { cid } = _saCountRefreshQueue.shift();
-                        let activeCount = null, profileCount = null, txCount = null, invCount = null;
+                        let activeCount = null, profileCount = null, txCount = null;
                         try {
                             const activeRes = await window.SuperAdminQuotaGuard?.runThrottledCount?.(
                                 () => countDocs(query(collection(db, 'clubs', cid, 'profiles'), where('status', '==', 'active')), { cid, collection: 'profiles-active' }),
@@ -674,12 +689,6 @@ import { escapeHtml } from '../utils/helpers.js';
                             if (window.SuperAdminQuotaGuard?.isCircuitOpen?.()) { _saCountRefreshQueue.length = 0; break; }
                             txCount = txRes?.ok ? Number(txRes.count) : null;
 
-                            const invRes = await window.SuperAdminQuotaGuard?.runThrottledCount?.(
-                                () => countDocs(collection(db, 'clubs', cid, 'inventory'), { cid, collection: 'inventory' }),
-                                { cid, collection: 'inventory' }
-                            );
-                            if (window.SuperAdminQuotaGuard?.isCircuitOpen?.()) { _saCountRefreshQueue.length = 0; break; }
-                            invCount = invRes?.ok ? Number(invRes.count) : null;
                         } catch (qErr) {
                             console.warn('[SuperAdmin] countRefreshQueue error for', cid, qErr?.message);
                             if (window.SuperAdminQuotaGuard?.isCircuitOpen?.()) {
@@ -692,7 +701,6 @@ import { escapeHtml } from '../utils/helpers.js';
                         if (Number.isFinite(activeCount))  payload.cachedActiveCount  = activeCount;
                         if (Number.isFinite(profileCount)) payload.cachedProfileCount = profileCount;
                         if (Number.isFinite(txCount))      payload.cachedTxCount      = txCount;
-                        if (Number.isFinite(invCount))     payload.cachedInvCount     = invCount;
                         if (Object.keys(payload).length > 0) {
                             payload.cachedCountUpdatedAt = Date.now();
                             updateDoc(doc(db, 'clubs', cid), payload).catch(() => {});
@@ -774,7 +782,9 @@ import { escapeHtml } from '../utils/helpers.js';
                 activeCount = _firstFiniteNumber(activeCount, statsStudentCount, _rootMonthCache.student, _readStudentCountFromClub(data));
                 profileCount = _firstFiniteNumber(profileCount, data.cachedProfileCount, data.profileCount, data.totalStudents, activeCount);
                 const studentCountForSummary = _firstFiniteNumber(activeCount, profileCount);
-                const revenueTotal = _rootMonthCache.financeRejected
+                const financeReviewRequired = [data.cacheCoverage, monthStats?.cacheCoverage].some(coverage =>
+                    _normalizeStatsMonth(coverage?.month) === _curMonth4K && !!coverage.integrityReview);
+                const revenueTotal = _rootMonthCache.financeRejected || _isFinanceCoverageRejected(monthStats, _curMonth4K)
                     ? null
                     : _rootMonthCache.complete
                     ? _rootMonthCache.revenue
@@ -790,6 +800,7 @@ import { escapeHtml } from '../utils/helpers.js';
                     monthStats,
                     revenueTotal,
                     hasRevenueSource,
+                    financeReviewRequired,
                     curMonth: _curMonth4K
                 };
             }));
@@ -934,6 +945,46 @@ window.debugSuperAdminAggregationHardStop = function() {
           console.log('[debugSuperAdminAggregationHardStop]', result);
           console.table(result);
           return result;
+      };
+
+      window.refreshSuperAdminInventoryCountForClub = async function(clubToken) {
+          const { cid } = _saLoadedClub(clubToken);
+          const { db } = _ctx('superadmin-inventory-count');
+          const owner = window.__verifiedAuthContextState;
+          const current = () => {
+              const a = window.__verifiedAuthContextState;
+              return !!cid && !!db && a?.ready === true && a.role === 'super_admin' && !!owner?.uid
+                  && a.uid === owner.uid && a.generation === owner.generation && a.sessionEpoch === owner.sessionEpoch
+                  && a.authGeneration === owner.authGeneration && navigator.onLine !== false;
+          };
+          if (!current()) return { ok:false, reason:'scope-unverified' };
+          if (_saInventoryRefresh) return { ok:false, reason:'inventory-count-in-progress' };
+          const quota = window.SuperAdminQuotaGuard;
+          if (!quota || quota.isCircuitOpen()) return { ok:false, reason:'count-unavailable' };
+          const task = quota.runThrottledCount(async () => {
+              const proof = await InventoryService.verifyHistoryCount({
+                  db, clubId: cid, historyRef: collection(db, 'clubs', cid, 'inventory'), current,
+              });
+              // A readable count can still lack a source revision for publication.
+              return { ...proof, ok:Number.isSafeInteger(proof.count), reason:proof.status };
+          }, { cid, collection:'inventory' });
+          _saInventoryRefresh = task;
+          try {
+              const proof = await task;
+              const published = ['published','already-confirmed'].includes(proof.status);
+              if (current()) window.showToast?.(published
+                  ? `Đã xác minh ${proof.count} phiếu Kho.`
+                  : 'Chưa xác minh được tổng phiếu Kho. Kiểm tra kết nối và thử lại.');
+              if (published && current()) {
+                  const token = _saEncodeClubId(cid);
+                  document.querySelectorAll('[data-sa-stock-count]').forEach(label => {
+                      if (label.dataset.saStockCount === token) label.textContent = ` · Kho ${proof.count} phiếu ở lần xác minh gần nhất`;
+                  });
+              }
+              return { ...proof, ok:published && current() };
+          } finally {
+              if (_saInventoryRefresh === task) _saInventoryRefresh = null;
+          }
       };
 
       window.refreshSuperAdminCountsForClub = async function(cid) {
@@ -1082,7 +1133,7 @@ window.debugSuperAdminAggregationHardStop = function() {
 
         const maxSizeKB = Math.max(...clubDataList.map(c => c.estimatedKB), 1);
 
-        listEl.innerHTML = clubDataList.map(({ cid, data, activeCount, profileCount, txCount, invCount, estimatedKB, monthStats, revenueTotal, hasRevenueSource, curMonth }) => {
+        listEl.innerHTML = clubDataList.map(({ cid, data, activeCount, profileCount, txCount, invCount, estimatedKB, monthStats, revenueTotal, hasRevenueSource, financeReviewRequired, curMonth }) => {
             // [HOTFIX] monthStats và curMonth được destructure đúng từ clubDataList item
             const cname = data.clubName || 'Chưa đặt tên';
             const email = data.adminEmail || 'Không rõ';
@@ -1122,11 +1173,14 @@ window.debugSuperAdminAggregationHardStop = function() {
             const _safeEmail = escapeHtml(email);
             const _cidToken = _saEncodeClubId(cid);
             const _cidUi = _cidToken;
+            const inventoryLabel = `<span data-sa-stock-count="${_cidUi}">${invCount === null
+                ? ' · Kho chưa xác minh' : ` · Kho ${invCount} phiếu ở lần xác minh gần nhất`}</span>`;
 
             const activeDisplay = _saFmtOptionalCount(activeCount);
             const profileDisplay = _saFmtOptionalCount(profileCount);
-            const revenueShortDisplay = _saFmtRevenueShort(revenueTotal);
+            const revenueShortDisplay = financeReviewRequired ? 'Cần đối soát' : _saFmtRevenueShort(revenueTotal);
             const revenueFullDisplay = _saFmtRevenueFull(revenueTotal);
+            const revenueText = hasRevenueSource ? revenueFullDisplay : financeReviewRequired ? 'Cần đối soát' : '--';
 
             // ── Desktop row ──
             const desktopRow = `<div class="hidden md:grid items-center gap-2 px-4 py-3 border-b border-slate-100 hover:bg-slate-50/80 transition-colors" style="grid-template-columns:148px 1fr 185px 80px 115px 115px 1fr;${rowBg}">
@@ -1136,8 +1190,8 @@ window.debugSuperAdminAggregationHardStop = function() {
                 </div>
                 <div>
                     <div style="font-size:0.9rem;font-weight:800;color:#0f172a;">${_safeCname}</div>
-                    <div style="font-size:0.62rem;color:#94a3b8;margin-top:2px;">${activeDisplay}/${profileDisplay} võ sinh · ${sizeDisplay}</div>
-                    ${hasRevenueSource ? '<div style="font-size:0.6rem;color:#059669;margin-top:2px;font-weight:700;">💰 T' + (curMonth||'').split('-')[1] + ': ' + revenueFullDisplay + '</div>' : '<div style="font-size:0.6rem;color:#94a3b8;margin-top:2px;font-weight:700;">💰 T' + ((curMonth||'').split('-')[1]||'?') + ': --</div>'}
+                    <div style="font-size:0.62rem;color:#94a3b8;margin-top:2px;">${activeDisplay}/${profileDisplay} võ sinh · ${sizeDisplay}${inventoryLabel}</div>
+                    <div style="font-size:0.6rem;color:${hasRevenueSource ? '#059669' : '#64748b'};margin-top:2px;font-weight:700;">💰 T${(curMonth || '').split('-')[1] || '?'}: ${revenueText}</div>
                 </div>
                 <div style="overflow:hidden;">
                     <div style="font-size:0.72rem;font-weight:600;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${_safeEmail}">${_safeEmail}</div>
@@ -1161,6 +1215,8 @@ window.debugSuperAdminAggregationHardStop = function() {
                         <button onclick="_toggleSAConfig('${_cidUi}');editClubName('${_cidToken}')" style="${_cfgItemStyle}color:#1d4ed8;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">✏️ Sửa Tên CLB</button>
                         <button onclick="_toggleSAConfig('${_cidUi}');openBranchUpgradeModal('${_cidToken}')" style="${_cfgItemStyle}color:#166534;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">🏢 Cấu hình Cơ Sở</button>
                         <button onclick="_toggleSAConfig('${_cidUi}');toggleExamFeature('${_cidToken}')" style="${_cfgItemStyle}color:${examEnabled ? '#854d0e' : '#166534'};" onmouseover="this.style.background='${examEnabled ? '#fef9c3' : '#f0fdf4'}'" onmouseout="this.style.background='transparent'">${examEnabled ? '🏆 Tắt Tính Năng Thi' : '🏆 Bật Tính Năng Thi'}</button>
+                        <button type="button" onclick="_toggleSAConfig('${_cidUi}');window.SuperAdminModule?.openExamReconciliation('${_cidToken}')" style="${_cfgItemStyle}color:#0369a1;">Đối soát lệ phí quý</button>
+                        <button type="button" onclick="_toggleSAConfig('${_cidUi}');window.refreshSuperAdminInventoryCountForClub?.('${_cidToken}')" style="${_cfgItemStyle}color:#0369a1;">Xác minh tổng phiếu Kho</button>
                         ${_cfgSep}
                         <div style="padding:6px 12px 4px;font-size:0.6rem;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;">Tài khoản đăng nhập</div>
                         <button onclick="_toggleSAConfig('${_cidUi}');forceReplaceAdmin('${_cidToken}')" style="${_cfgItemStyle}color:#6d28d9;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">🔄 Cấp Lại Tài Khoản</button>
@@ -1191,7 +1247,7 @@ window.debugSuperAdminAggregationHardStop = function() {
                     <div style="background:#f0fdf4;border-radius:10px;padding:8px;text-align:center;">
                         <div style="font-size:0.58rem;color:#16a34a;font-weight:900;text-transform:uppercase;">Thu T.${(curMonth||'').split('-')[1]||'?'}</div>
                         <div style="font-size:0.82rem;font-weight:900;color:#065f46;margin-top:2px;">${revenueShortDisplay}</div>
-                        <div style="font-size:0.58rem;color:#86efac;">${sizeDisplay}</div>
+                        <div style="font-size:0.58rem;color:#86efac;">${sizeDisplay}${inventoryLabel}</div>
                     </div>
                     <div style="background:#fff7ed;border-radius:10px;padding:8px;text-align:center;">
                         <div style="font-size:0.58rem;color:#ea580c;font-weight:900;text-transform:uppercase;">Hết Hạn</div>
@@ -1211,6 +1267,8 @@ window.debugSuperAdminAggregationHardStop = function() {
                         <button onclick="_toggleSAConfig('${_cidUi}_m');editClubName('${_cidToken}')" style="${_cfgItemStyle}color:#1d4ed8;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#eff6ff'" onmouseout="this.style.background='transparent'">✏️ Sửa Tên CLB</button>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');openBranchUpgradeModal('${_cidToken}')" style="${_cfgItemStyle}color:#166534;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='transparent'">🏢 Cấu hình Cơ Sở</button>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');toggleExamFeature('${_cidToken}')" style="${_cfgItemStyle}color:${examEnabled ? '#854d0e' : '#166534'};font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='${examEnabled ? '#fef9c3' : '#f0fdf4'}'" onmouseout="this.style.background='transparent'">${examEnabled ? '🏆 Tắt Tính Năng Thi' : '🏆 Bật Tính Năng Thi'}</button>
+                        <button type="button" onclick="_toggleSAConfig('${_cidUi}_m');window.SuperAdminModule?.openExamReconciliation('${_cidToken}')" style="${_cfgItemStyle}color:#0369a1;">Đối soát lệ phí quý</button>
+                        <button type="button" onclick="_toggleSAConfig('${_cidUi}_m');window.refreshSuperAdminInventoryCountForClub?.('${_cidToken}')" style="${_cfgItemStyle}color:#0369a1;">Xác minh tổng phiếu Kho</button>
                         ${_cfgSep}
                         <div style="padding:6px 8px 4px;font-size:0.62rem;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;">Tài khoản đăng nhập</div>
                         <button onclick="_toggleSAConfig('${_cidUi}_m');forceReplaceAdmin('${_cidToken}')" style="${_cfgItemStyle}color:#6d28d9;font-size:0.88rem;padding:12px 14px;" onmouseover="this.style.background='#f5f3ff'" onmouseout="this.style.background='transparent'">🔄 Cấp Lại Tài Khoản</button>

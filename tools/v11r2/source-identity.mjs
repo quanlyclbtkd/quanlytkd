@@ -1,4 +1,5 @@
 import { examUsability } from '../exam-usability-r13/pin.mjs';
+import { examParticipantIdentityPin } from '../exam-participant-identity-r14/pin.mjs';
 import { examLegacyScope } from '../exam-legacy-scope-r12/pin.mjs';
 import { examAutoCollection } from '../exam-auto-collection-r11/pin.mjs';
 import {examActivation} from '../exam-activation-r10/pin.mjs';
@@ -2210,7 +2211,8 @@ export function verifySourceIdentity(root, actualRuntimeSHA256) {
   ?? (actualRuntimeSHA256===examActivation.runtimeSHA256 ? examActivation : undefined)
   ?? (actualRuntimeSHA256===examAutoCollection.runtimeSHA256 ? examAutoCollection : undefined)
   ?? (actualRuntimeSHA256===examLegacyScope.runtimeSHA256 ? examLegacyScope : undefined)
-  ?? (actualRuntimeSHA256===examUsability.runtimeSHA256 ? examUsability : undefined);
+  ?? (actualRuntimeSHA256===examUsability.runtimeSHA256 ? examUsability : undefined)
+  ?? (actualRuntimeSHA256===examParticipantIdentityPin.runtimeSHA256 ? examParticipantIdentityPin : undefined);
  if(!exact&&fs.existsSync(path.join(root,'STAGING_SOURCE_ONLY.json')))return verifyDerivedStaging(root,actualRuntimeSHA256,pinned);
  const p = exact||ACCEPTED_SOURCE, manifestPath = path.join(root,p.manifest);
  need(fs.existsSync(manifestPath) && sha(fs.readFileSync(manifestPath)) === p.manifestSHA256,'SOURCE_MANIFEST_NOT_ACCEPTED');

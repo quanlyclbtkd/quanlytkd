@@ -1025,7 +1025,36 @@ export function getStudentsCachedHtml(section) {
             return '<tr class="debt-updating-row"><td colspan="7" style="text-align:center;padding:6px 12px;color:#64748b;font-size:.75rem">Đang cập nhật…</td></tr>'
                 + (_cache.lastVerifiedDebtRows || '');
         }
+        if (state === 'STALE_SERVER') {
+            const phase = status.activeSource?.listener?.authorityReconnectPhase;
+            const rows = _canReuseVerifiedDebtRows(status)
+                ? _cache.lastVerifiedDebtRows.replace(/<button\b/g, '<button disabled') : '';
+            const label = phase === 'cleanup-blocked' ? 'Cần tải lại trang để kết nối Báo nợ.'
+                : phase === 'retry-required' ? 'Chưa đồng bộ được Báo nợ. Vui lòng thử lại.'
+                : window.navigator?.onLine === false ? 'Đang ngoại tuyến.'
+                : 'Đang chờ dữ liệu Báo nợ từ máy chủ.';
+            const action = phase === 'retry-required' && window.navigator?.onLine !== false
+                ? ' <button type="button" class="btn-sm" onclick="window.retryProfilesAuthority?.()">Thử lại</button>' : '';
+            return `<tr class="debt-syncing-row"><td colspan="7" style="text-align:center;padding:10px;color:#92400e">${label}${rows ? ' Các dòng bên dưới là dữ liệu đã xác minh gần nhất.' : ''}${action}</td></tr>${rows}`;
+        }
         if (state !== 'FRESH') {
+            const source = status?.activeSource;
+            if (source?.sameClub && source.sameSession && source.authorityFreshness === 'pending') {
+                const phase = source.listener?.authorityReconnectPhase;
+                const retry = ['first-timeout','first-error'].includes(phase);
+                const offline = window.navigator?.onLine === false;
+                const label = offline ? 'Đang ngoại tuyến. Chưa có dữ liệu Hồ sơ đã xác minh.'
+                    : phase === 'first-denied' ? 'Tài khoản chưa có quyền tải dữ liệu Hồ sơ.'
+                    : phase === 'first-error' ? 'Không tải được dữ liệu Hồ sơ từ máy chủ.'
+                    : phase === 'first-timeout' ? 'Chưa nhận dữ liệu Hồ sơ từ máy chủ.'
+                    : phase === 'cleanup-blocked' ? 'Cần tải lại trang để kết nối Báo nợ.'
+                    : '';
+                if (label) {
+                    const action = retry && !offline && !source.authorityHasPendingWrites
+                        ? ' <button type="button" class="btn-sm" onclick="window.retryProfilesAuthority?.()">Thử lại</button>' : '';
+                    return `<tr class="debt-syncing-row"><td colspan="7" style="text-align:center;padding:10px;color:#92400e">${label}${action}</td></tr>`;
+                }
+            }
             return '<tr class="debt-syncing-row"><td colspan="7" style="text-align:center;padding:18px 12px;color:#64748b">Đang đồng bộ đầy đủ dữ liệu Báo nợ…</td></tr>';
         }
         try {

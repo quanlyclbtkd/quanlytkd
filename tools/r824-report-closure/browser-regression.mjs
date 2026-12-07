@@ -28,8 +28,8 @@ let strictQuarterExport = false;
 if (process.env.A9R18_R15_LOCAL_TRIAL === 'exact-loopback') {
     const {verifyR15Authority}=await import('../r15-cancellation/test-authority.mjs');
     const {manifest}=verifyR15Authority(process.cwd());
-    if (manifest.id==='A9R18_R15_1_QUARTER_COMPLETENESS_TEST_ONLY') {
-        assert.match(facade, /\?v=a9r18-r15-1-exam-quarter-proof-20261205$/u);
+    if (['A9R18_R15_1_QUARTER_COMPLETENESS_TEST_ONLY','A9R18_R15_1_FINANCE_WITNESS_EXAM_DRAIN_TEST_ONLY','A9R18_R15_1_R14_COMPAT_EXAM_EXPORT_TEST_ONLY'].includes(manifest.id)) {
+        assert.match(facade, /\?v=a9r18-r15-1-(?:exam-quarter-proof|collection-proof|collection-final|exam-stats-stability|finance-witness-exam-drain)-20261205$|\?v=a9r18-r15-1-r14-compat-exam-export-20261206$/u);
         strictQuarterExport = true;
     } else assert.match(facade, /\?v=a9r18-r15-(?:exam-cancellation|1-exam-mobile)-20261205$/u);
 } else {
@@ -258,7 +258,13 @@ if (mode==='business') {
         await desktop.page.evaluate(()=>window.exportExamPaidList());
         desktop.page.off('download',observe);
         assert.equal(downloads,0);
-        assert.match(await desktop.page.locator('#toastMessage').innerText(),/Chưa tải đủ chứng từ quý/u);`);
+        const blockedStatus = await desktop.page.evaluate(()=>({
+            view:window.FinanceService.getExamQuarterView().state,
+            notice:document.getElementById('examQuarterEvidenceStatus')?.textContent || '',
+            toast:window.__examTestToasts.at(-1) || '',
+        }));
+        assert.equal(blockedStatus.view,'PARTIAL');
+        assert.match(blockedStatus.notice+' '+blockedStatus.toast,/Chưa tải đủ chứng từ quý|chứng từ cần đối soát/u);`);
     }
 }
 const runner = path.join(path.dirname(original), `.r823-browser-${randomUUID()}.mjs`);

@@ -27,10 +27,12 @@ async function setup(page,branch){
   const p=await import('/js/data/studentProfileStore.js'),registry=await import('/js/utils/listeners.js'),owner=await import('/js/listeners/profiles.listeners.js');
   window.__store={db,clubId:club,currentClubId:club,userRole:'coach',coachBranch:branch,currentUser:{uid:club},profiles:{},clubConfig:{branchCount:2},clubData:{}};
   window.userRole='coach';window.coachBranch=branch;window.currentClubId=club;window.__verifiedAuthContextState={ready:true,uid:club,clubId:club,role:'coach',coachBranch:branch,generation:1};
-  window.__staging={db,s,owner,p,registry,commits:[],notices:[],issues:[],attempts:0,reads:0,hook:null};
+  window.__staging={db,s,owner,p,registry,commits:[],notices:[],issues:[],attempts:0,reads:0,hook:null,ackTrace:[]};
   window._fb_init={...s,runTransaction:async(db,fn,options)=>{
    const t=window.__staging,n=++t.attempts;await t.hook?.('before',n);
+   const submittedAt=performance.now();
    let count=0;const result=await s.runTransaction(db,tx=>fn({get(...a){t.reads++;return tx.get(...a)},set(...a){count++;tx.set(...a)}}),options);
+   t.ackTrace.push({attempt:n,writes:count,submittedAt,acknowledgedAt:performance.now()});
    t.commits.push(count);await t.hook?.('after',n);return result;
   }};
   window.showToast=t=>window.__staging.notices.push(String(t));window.recordRuntimeError=(...a)=>window.__staging.issues.push(String(a[0]));window.getLocalToday=()=> '2026-10-20';window.getBranchNameDisplay=x=>x;window.confirm=()=>true;
@@ -50,7 +52,11 @@ async function setup(page,branch){
 async function untilPage(page,fn,arg,options={}){const deadline=Date.now()+(options.timeout||25000);while(Date.now()<deadline){if(await page.evaluate(fn,arg))return;await new Promise(r=>setTimeout(r,50));}throw Error('Timed out waiting for browser state: '+String(fn));}
 const pending=page=>page.evaluate(async()=>{const t=window.__staging;return (await t.journal.list(window.__verifiedAuthContextState)).filter(x=>['pending','inflight'].includes(x.state)).length;});
 async function drained(page){await untilPage(page,async()=>!(await window.__staging.journal.list(window.__verifiedAuthContextState)).some(x=>['pending','inflight'].includes(x.state)),{},{timeout:25000});}
-async function check(name,fn){await fn();results.push({name,status:'PASS'});console.log('PASS',name)}
+async function check(name,fn){
+ const started=performance.now(), detail=await fn();
+ results.push({name,status:'PASS',durationMs:Math.round(performance.now()-started),...detail});
+ console.log('PASS',name);
+}
 try{
  await env.withSecurityRulesDisabled(async c=>{const db=c.firestore(),b=sdk.writeBatch(db);for(const branch of ['CS1','CS2']){const club='browser-'+branch;b.set(sdk.doc(db,'users',club),{role:'coach',branch,clubId:club,status:'active'});b.set(sdk.doc(db,'clubs',club),{clubName:'QA'});b.set(sdk.doc(db,'clubs',club,'coaches',club),{role:'coach',branch,clubId:club,status:'active'});b.set(sdk.doc(db,'clubs',club,'settings','main_config'),{branchCount:2});b.set(sdk.doc(db,'clubs',club,'settings','shifts'),{list:[{id:'S1',name:'Ca chiều',branch,timeStart:'17:30',timeEnd:'19:00'}]});for(let i=0;i<36;i++)b.set(sdk.doc(db,'clubs',club,'profiles','VDV'+i),{branch:branch==='CS1'&&i%2?'Mặc định':branch,status:'active',displayName:'VĐV thử nghiệm '+i,trainingDays:[],belt:'Trắng',totalSessionsAttended:999,consecutiveAbsences:99});}await b.commit();});
  browser=await pw.chromium.launch({headless:true,executablePath:browserExecutable(),args:['--no-sandbox']});
@@ -61,11 +67,17 @@ try{
   const page=await startPage(context,branch);
   await check(device+' '+branch+': roster verified, stale members stats not presented',async()=>{assert.equal(await page.locator('#attendanceGrid > div[id^="att_card_"]').count(),36);assert(!await page.locator('#attendanceGrid').innerHTML().then(x=>x.includes('Nghỉ 99')||x.includes('999/')));});
   await check(device+' '+branch+': single and bulk use one transaction owner, chunks <=10',async()=>{
+   const singleStarted=performance.now();
    await page.locator('#att_card_0').tap({position:{x:20,y:60}});
    await untilPage(page,async()=>(await window.__staging.journal.list(window.__verifiedAuthContextState)).length>=1);await drained(page);
+   const singleToDrainMs=Math.round(performance.now()-singleStarted);
+   const bulkStarted=performance.now();
    await page.locator('#att_bulk_btn').tap();
    await untilPage(page,async()=>(await window.__staging.journal.list(window.__verifiedAuthContextState)).length>=36);await drained(page);
+   const bulkToDrainMs=Math.round(performance.now()-bulkStarted);
    const state=await page.evaluate(async()=>({commits:window.__staging.commits,notices:window.__staging.notices,dailyLoads:window.__attendanceDebug.dailyNetworkLoads,daily:window.__staging.api.getDailyState(),rows:(await window.__staging.journal.list(window.__verifiedAuthContextState)).map(x=>({id:x.id,state:x.state,base:x.baseVersion,principal:x.principal})),auth:window.__verifiedAuthContextState,issues:window.__staging.issues}));assert.equal(state.commits.reduce((a,b)=>a+b,0),36);assert.equal(state.dailyLoads,1,'ACK must not add a full-day query per click');assert(state.commits.every(n=>n<=10));assert(!state.notices.some(x=>x.includes('chưa được xác minh cho tài khoản')));
+   const sdk=await page.evaluate(()=>({transactionReads:window.__staging.reads,acknowledgements:window.__staging.ackTrace}));
+   return {singleToDrainMs,bulkToDrainMs,stateVerified:!!state.daily.serverConfirmedContext,commitSizes:state.commits,fullDayReads:state.dailyLoads,...sdk};
   });
   await check(device+' '+branch+': offline present/absent/delete intents persist and sync in order',async()=>{
    await context.setOffline(true);await page.locator('#att_card_0').tap({position:{x:20,y:60}});await untilPage(page,async()=>(await window.__staging.journal.list(window.__verifiedAuthContextState)).some(x=>x.state==='pending'));

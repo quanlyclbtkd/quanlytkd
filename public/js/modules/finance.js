@@ -7,9 +7,9 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-exam-usability-r13-20261202";
-import { StudentService } from "../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
-import { attachTransactionPageProjection } from './finance/finance.pagination.js?v=a9r18-qr-memo-r1-2d-20261103';
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-exam-stats-stability-20261205";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 
 function _classifyInvTxForFinance(tx, cats) {
@@ -316,16 +316,36 @@ export function initFinance() {
         else{const d=defaultFee?parseInt(defaultFee,10).toLocaleString('vi-VN'):'0',input=prompt(`XÁC NHẬN THU HỌC PHÍ\nVõ sinh: ${cleanName}\nKỳ học phí: ${monthLabel}\n\nNhập số tiền thu (VNĐ):`,d);if(input===null)return false;amount=Number(input.replace(/\D/g,''));if(amount<=0){window.showToast('⚠️ Số tiền không hợp lệ!',2500);return false;}}
         const endFeedback = _beginTuitionFeedback(), receiptRevision = _tuitionFeedbackRevision;
         try{
-            if(!window.TuitionCommandBoundary?.collectTuition)throw new Error('[V5U-2] TuitionCommandBoundary chưa sẵn sàng.');
-            const result=await window.TuitionCommandBoundary.collectTuition({studentName:cleanName,months:monthsList,branch:branch||'CS1',amount,source:'finance.quickPay',expectedContext:intent.financialContext,intentProfileId:intent.profileId,tuitionFeeSnapshot:intent.tuitionFee});
-            if(!result||result.cancelled||result.ok===false){if(/context-stale|intent-/.test(String(result?.reason||'')))_staleTuitionToast();else if(_finCtxCurrent(intent.financialContext))window.showToast('⚠️ Khoản thu chưa được thực hiện. Chưa xác minh được dữ liệu hoặc kỳ học phí không còn hợp lệ. Vui lòng kiểm tra lại trước khi thu.',6000);return false;}
+            const tuitionOwner = window.TuitionCommandBoundary;
+            if (!tuitionOwner?.collectTuition) throw new Error('[V5U-2] TuitionCommandBoundary chưa sẵn sàng.');
+            const result = await window.TuitionCommandBoundary.collectTuition({studentName:cleanName,months:monthsList,branch:branch||'CS1',
+                amount,source:'finance.quickPay',expectedContext:intent.financialContext,intentProfileId:intent.profileId,tuitionFeeSnapshot:intent.tuitionFee});
+            if (!result || result.cancelled || result.ok === false) {
+                if (result?.writeDecision && _finCtxCurrent(intent.financialContext)) {
+                    const error = tuitionOwner.tuitionWriteDecisionError(result.writeDecision);
+                    console.warn('[finance.quickPay.verify]', error.verification);
+                    window.showToast(error.message, 6500);
+                } else if (/context-stale|intent-/.test(String(result?.reason || ''))) {
+                    _staleTuitionToast();
+                } else if (!result?.cancelled && _finCtxCurrent(intent.financialContext)) {
+                    window.showToast('Khoản thu chưa được ghi. Hãy kiểm tra lại kỳ học phí và quyền thu.', 6000);
+                }
+                return false;
+            }
             if(result.alreadySettled===true&&!result.txId){window.showToast('ℹ️ Khoản học phí này đã được ghi nhận là đã đóng. Không thu thêm tiền. Hãy dùng giao dịch đã lưu để In lại biên lai.',6500);return true;}
             if(result.primaryCommitted===true&&(result.postCommitContextCurrent===false||!_finCtxCurrent(intent.financialContext))){window.showToast('✅ Khoản thu đã được ghi thành công tại CLB trước. Phiên hiện tại đã thay đổi nên dữ liệu hiển thị/biên lai chưa được cập nhật tại màn hình này. Không thu lại khoản tiền này.',7500);return true;}
             const monthsLabel=result.paidMonths.map(m=>{const[y,mo]=String(m).split('-');return`tháng ${parseInt(mo,10)}/${y}`}).join(', ');
             window.showToast(result.completedReplay?'ℹ️ Khoản học phí này đã được thu. Đang mở lại biên lai, không thu thêm tiền.':(result.paidMonths.length>1?`✅ ${cleanName} đóng học phí ${monthsLabel} (${result.paidMonths.length} tháng)!`:`✅ ${cleanName} đóng học phí ${monthsLabel}!`));
             _queueTuitionReceipt(cleanName, result, intent.financialContext, receiptRevision);
             return true;
-        }catch(error){console.error('[finance.js] quickPay lỗi:',error);if(error?.code==='finance/write-context-stale'){_staleTuitionToast();return false;}if(error?.partialWrite===true)window.showToast('⚠️ Giao dịch đã được ghi nhưng hồ sơ học phí chưa cập nhật. Hệ thống đã làm mới dữ liệu để đối chiếu.',5000);else window.showToast('⚠️ Lỗi hệ thống, vui lòng thử lại!',4000);return false;}
+        } catch (error) {
+            console.warn('[finance.quickPay]', error?.verification || {code:error?.code || 'write-failed'});
+            if (error?.code === 'finance/write-context-stale') _staleTuitionToast();
+            else if (error?.verification) window.showToast(error.message, 7000);
+            else if (error?.partialWrite === true) window.showToast('⚠️ Giao dịch đã được ghi nhưng hồ sơ học phí chưa cập nhật. Hệ thống đã làm mới dữ liệu để đối chiếu.', 5000);
+            else window.showToast('⚠️ Chưa lưu được khoản thu.', 4000);
+            return false;
+        }
         finally { endFeedback(); }
     };
 
@@ -373,6 +393,7 @@ export function initFinance() {
             const examDecision = await FinanceService.requireExamUnpaidForWrite({
                 studentName: name,
                 examTitle: title,
+                month,
                 amount,
                 expectedContext: ctx,
             });
@@ -409,9 +430,8 @@ export function initFinance() {
             window.renderExamList?.();
             return true;
         } catch (error) {
-            if (error?.code === 'exam/review-required') return false;
-            console.error('[finance.js] quickCollectExam failed:', error);
-            window.showToast(error?.code?.startsWith('exam/') || error?.code === 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION'
+            console.warn('[finance.quickCollectExam]', error?.verification || {code:error?.code || 'write-failed'});
+            window.showToast(error?.verification || error?.code?.startsWith('exam/') || error?.code === 'EXAM_QUARTER_WRITE_PENDING_ACTIVATION'
                 ? error.message : '❌ Chưa lưu được lệ phí thi.');
             return false;
         } finally {
@@ -431,7 +451,7 @@ export function initFinance() {
         if(action!=='pay')return false;if(!_guardAllowed('tuition.familyCombo',{total:totalAmt,studentNames:intents.map(x=>x.studentName),months:intents.map(x=>x.month)})){window.showToast('⚠️ Không được phép thu gộp.');return false}if(window.processCombo.__atomicInFlight===true)return window.showToast('⏳ Giao dịch thu gộp đang được xử lý.');
         const expectedContext=_finCtx();if(!_finCtxCurrent(expectedContext)){_staleTuitionToast();return false}window.processCombo.__atomicInFlight=true;
         try{const laneOwner=window.TuitionCommandBoundary;if(!laneOwner?.runInProfileTuitionMutationLanes||!laneOwner?.commitLocalTuitionPaymentState)throw new Error('[D1C] Tuition owner chưa sẵn sàng.');
-            const result=await laneOwner.runInProfileTuitionMutationLanes({profiles:intents.map(x=>({studentName:x.studentName,profileId:x.profileId})),reason:'finance.processCombo'},async()=>{if(!_finCtxCurrent(expectedContext))throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});const decisions=await Promise.all(intents.map(x=>laneOwner.requireTuitionUnpaidForWrite({profile:_profiles()[x.studentName],studentName:x.studentName,targetMonths:[x.month],reason:'finance.processCombo',expectedContext})));if(!_finCtxCurrent(expectedContext))throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});if(decisions.some(d=>d.status==='PAID'))return{stale:true};const latest=intents.map((x,i)=>{const profile=decisions[i].profile||_profiles()[x.studentName]||x.profile;return{...x,profile,settlement:decisions[i].settlement,paidUntil:decisions[i].paidUntil}}),today=getLocalToday(),todayM=today.substring(0,7),transactions=[],profileUpdates=[],audits=[];for(const row of latest){const branch=String(row.profile.branch||'CS1'),date=row.month<todayM?row.month+'-01':today;transactions.push({data:{branch,type:'Học phí',description:row.studentName,amount:row.amount,date,txMonth:row.month,packageMonths:[row.month],timestamp:Date.now()+row.order},reason:'family-pay-student-'+(row.order+1)});profileUpdates.push({studentName:row.studentName,data:{paidUntil:row.paidUntil,paidMonths:FinanceService._arrayUnion(row.month)}});audits.push({studentId:row.studentName,amount:row.amount,date:today,type:'tuition',month:row.paidUntil,months:[row.month],by:window.currentUserEmail||'admin',timestamp:Date.now()+row.order})}const atomic=await FinanceService.commitAtomicWritePlan({expectedContext,transactions,profileUpdates}),postCommitContextCurrent=_finCtxCurrent(expectedContext);if(postCommitContextCurrent)latest.forEach(row=>laneOwner.commitLocalTuitionPaymentState({studentName:row.studentName,paidUntil:row.paidUntil,paidMonths:[row.month],reason:'finance.processCombo'}));return{ok:true,atomic,audits,receiptBranch:String(latest[0]?.profile?.branch||'CS1'),postCommitContextCurrent,primaryCommitted:true}});
+            const result=await laneOwner.runInProfileTuitionMutationLanes({profiles:intents.map(x=>({studentName:x.studentName,profileId:x.profileId})),reason:'finance.processCombo'},async()=>{if(!_finCtxCurrent(expectedContext))throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});const decisions=await Promise.all(intents.map(x=>laneOwner.requireTuitionUnpaidForWrite({profile:_profiles()[x.studentName],studentName:x.studentName,targetMonths:[x.month],reason:'finance.processCombo',expectedContext})));if(!_finCtxCurrent(expectedContext))throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});if(decisions.some(d=>d.status==='PAID'))return{stale:true};const latest=intents.map((x,i)=>{const profile=decisions[i].profile||_profiles()[x.studentName]||x.profile;return{...x,profile,settlement:decisions[i].settlement,paidUntil:decisions[i].paidUntil}}),today=getLocalToday(),todayM=today.substring(0,7),transactions=[],profileUpdates=[],audits=[];for(const row of latest){const branch=String(row.profile.branch||'CS1'),date=row.month<todayM?row.month+'-01':today;transactions.push({data:{branch,type:'Học phí',description:row.studentName,amount:row.amount,date,txMonth:row.month,packageMonths:[row.month],timestamp:Date.now()+row.order},reason:'family-pay-student-'+(row.order+1)});profileUpdates.push({studentName:row.studentName,data:{paidUntil:row.paidUntil,paidMonths:FinanceService._arrayUnion(row.month)}});audits.push({studentId:row.studentName,amount:row.amount,date:today,type:'tuition',month:row.paidUntil,months:[row.month],by:window.currentUserEmail||'admin',timestamp:Date.now()+row.order})}decisions.forEach(decision=>decision.assertEvidenceCurrent?.());const atomic=await FinanceService.commitAtomicWritePlan({expectedContext,transactions,profileUpdates}),postCommitContextCurrent=_finCtxCurrent(expectedContext);if(postCommitContextCurrent)latest.forEach(row=>laneOwner.commitLocalTuitionPaymentState({studentName:row.studentName,paidUntil:row.paidUntil,paidMonths:[row.month],reason:'finance.processCombo'}));return{ok:true,atomic,audits,receiptBranch:String(latest[0]?.profile?.branch||'CS1'),postCommitContextCurrent,primaryCommitted:true}});
             if(result?.stale){window.showToast('⚠️ Dữ liệu học phí vừa thay đổi. Vui lòng xác nhận lại giao dịch gộp.');return false}if(result?.primaryCommitted&&(result.postCommitContextCurrent===false||!_finCtxCurrent(expectedContext))){window.showToast('✅ Khoản thu gộp đã được ghi tại CLB trước. Phiên hiện tại đã thay đổi; không thu lại khoản tiền này.',7000);return true}window.showToast('✅ Đã ghi sổ gộp thành công!');window.exportReceipt?.(combinedNameStr,totalAmt,'Học phí',getLocalToday(),combinedMonthStr,result.receiptBranch,'Gộp gia đình','BIÊN LAI THU TIỀN');for(const audit of result.audits)_detachFeeAudit(audit);const modal=document.getElementById('comboModal');if(modal)modal.style.display='none';return true;
         }catch(error){console.error('[finance.js] processCombo lỗi:',error);if(error?.code==='finance/write-context-stale'){_staleTuitionToast();return false}window.showToast(error?.code==='finance/atomic-plan-too-large'?'⚠️ Thao tác vượt giới hạn an toàn, chưa có dữ liệu nào được ghi.':'❌ Lỗi khi xử lý thu gộp!');return false}finally{window.processCombo.__atomicInFlight=false}
     };
@@ -556,6 +576,7 @@ export function initFinance() {
                         const examDecision = await FinanceService.requireExamUnpaidForWrite({
                             studentName: name,
                             examTitle,
+                            month: txMonth,
                             amount: examAmount,
                             expectedContext: ctx,
                         });
@@ -576,6 +597,7 @@ export function initFinance() {
                         Object.assign(finalTx, { profileId: name, tuitionAmount: amount, examAmount, examTitle,
                             currentBeltAtPayment: belt, examTargetBelt: window.BELT_NEXT?.[belt] || '' });
                     }
+                    tuitionDecision.assertEvidenceCurrent?.();
                     const atomic = await FinanceService.commitAtomicWritePlan({
                         expectedContext: ctx,
                         transactions: [{ data: finalTx, examIntent, reason: 'transaction-form-tuition' }],
@@ -633,7 +655,10 @@ export function initFinance() {
             window.showToast('✅ Đã lưu khoản thu!');
             return true;
         } catch (error) {
-            if (error?.code === 'exam/review-required') return false;
+            if (error?.code === 'exam/review-required') {
+                window.showToast?.(error.message);
+                return false;
+            }
             console.error('[finance.js] transactionForm atomic save failed:', error);
             if (error?.code === 'finance/write-context-stale') {
                 _staleTuitionToast();
@@ -788,7 +813,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-exam-usability-r13-20261202").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -857,8 +882,10 @@ export function initTransactionPagination() {
 
                 // Phase 4K-5H: replace "Tiếp →" label thành rõ ràng hơn
                 html = html.replace(/Tiếp\s*→/g, '⬇ Tải thêm giao dịch');
-                if (pgState._monthComplete === false) {
-                    html += '<div role="status" class="text-xs text-amber-700">Đang xem trước dữ liệu đã tải; thứ tự và tổng tháng chỉ chính thức khi đọc hết ba nguồn.</div>';
+                if (pgState._monthServerConfirmed === false) {
+                    html += '<div role="status" class="text-xs text-amber-700">Đang xem dữ liệu đã lưu hoặc chờ xác nhận từ máy chủ.</div>';
+                } else if (pgState._monthComplete === false) {
+                    html += '<div role="status" class="text-xs text-amber-700">Đang xem trước dữ liệu đã tải. Thứ tự giao dịch chỉ đầy đủ sau khi đọc hết ba nguồn.</div>';
                 }
                 if (pgState._loadError) {
                     html += '<div role="alert" class="text-xs text-red-700">Chưa đọc đủ giao dịch. Hãy thử tải lại; không dùng danh sách này để đối soát.</div>';
@@ -920,6 +947,7 @@ export function initTransactionPagination() {
                         pgState._mergedAllItems  = rawItems;
                         pgState._monthQueryState = snap._monthState;
                         pgState._monthComplete = snap._complete;
+                        pgState._monthServerConfirmed = snap._serverConfirmed;
                         pgState._loadError = false;
                         pgState._mergedPageSize  = PAGE_SIZE;
 
@@ -968,7 +996,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1027,6 +1055,7 @@ export function initTransactionPagination() {
                 pgState._mergedAllItems = null;
                 pgState._monthQueryState = null;
                 pgState._monthComplete = null;
+                pgState._monthServerConfirmed = null;
                 pgState._loadError = false;
                 pgState.currentPage = 1;
                 const result = await _doLoad(null, 'first');
@@ -1082,7 +1111,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-exam-quarter-r4-2e873760f812");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

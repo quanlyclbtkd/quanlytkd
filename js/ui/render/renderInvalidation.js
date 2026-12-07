@@ -71,9 +71,9 @@ import {
     invalidateTabRenders,
 } from './renderRegistry.js';
 
-import { invalidateFinanceRender, isFinanceSemanticSourceFresh } from "./computation/financeRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
-import { invalidateStudentsRender, isStudentsSemanticSourceFresh }  from "./computation/studentsRenderer.js?v=a9r18-debt-render-cache-key-r1";
-import { invalidateInventoryRender } from "./computation/inventoryRenderer.js?v=qr-v11r6-a9r16a-r2-sequential-closure-20261025";
+import { invalidateFinanceRender, isFinanceSemanticSourceFresh } from "./computation/financeRenderer.js?v=a9r18-r15-exam-cancellation-20261205";
+import { invalidateStudentsRender, isStudentsSemanticSourceFresh }  from "./computation/studentsRenderer.js?v=a9r18-r15-1-session-ready-20261207";
+import { invalidateInventoryRender } from "./computation/inventoryRenderer.js?v=a9r18-r15-1-inventory-sync-20261206";
 import {
     invalidateDashboardCache,
     markDashboardCacheDirty,
@@ -87,7 +87,7 @@ import {
     requestListsComputation,
     refreshDashboardComputation,
     getComputationDomainForList,
-} from "./listComputationRefresh.js?v=a9r18-debt-render-cache-key-r1";
+} from "./listComputationRefresh.js?v=a9r18-r15-1-session-ready-20261207";
 
 // ── Dev helper ────────────────────────────────────────────────────────────────
 function _isDev() {
@@ -290,7 +290,7 @@ export function getCurrentActiveTabId() {
  *
  * @param {string} [reason]  — debug label (không ảnh hưởng logic)
  */
-export function invalidateCurrentTab(reason) {
+export function invalidateCurrentTab(reason, options) {
     // [3.5C] metrics
     if (window.__renderLegacyMetrics) {
         window.__renderLegacyMetrics.invalidateCurrentTabCalls++;
@@ -313,7 +313,7 @@ export function invalidateCurrentTab(reason) {
         return;
     }
 
-    invalidateTab(tabId, reason);
+    invalidateTab(tabId, reason, options);
 }
 
 /**
@@ -325,7 +325,7 @@ export function invalidateCurrentTab(reason) {
  * @param {string}  tabId   — id tab panel (vd: 'tx', 'active', 'inventory')
  * @param {string} [reason]
  */
-export function invalidateTab(tabId, reason) {
+export function invalidateTab(tabId, reason, { skipListRefresh = false } = {}) {
     if (!tabId) {
         invalidateByDomain('all', reason || 'invalidateTab-no-id');
         return;
@@ -347,7 +347,7 @@ export function invalidateTab(tabId, reason) {
     // Routing them through full students-domain invalidation cleared the cache and
     // recomputed all student lists again, producing console warning storms.
     const listKeys = TAB_TO_LIST_KEYS[tabId];
-    if (_isListOnlyUiInvalidation(reason) && Array.isArray(listKeys) && listKeys.length > 0) {
+    if (!skipListRefresh && _isListOnlyUiInvalidation(reason) && Array.isArray(listKeys) && listKeys.length > 0) {
         invalidateLists(listKeys, reason || (tabId + '-list-ui-invalidate'));
         return;
     }
@@ -833,7 +833,7 @@ export function invalidateList(key, reason) {
             );
         }
         try {
-            invalidateCurrentTab(reason || ('list-fallback-' + key));
+            invalidateCurrentTab(reason || ('list-fallback-' + key), { skipListRefresh: true });
         } catch (_) {
             invalidateByDomain('all', reason || ('list-fallback-all-' + key));
         }
@@ -851,7 +851,7 @@ export function invalidateList(key, reason) {
             `[renderInvalidation] invalidateList: runRender("${key}") lỗi, fallback.`, err
         );
         try {
-            invalidateCurrentTab(reason || ('list-fallback-' + key));
+            invalidateCurrentTab(reason || ('list-fallback-' + key), { skipListRefresh: true });
         } catch (_) {
             invalidateByDomain('all', reason || ('list-fallback-all-' + key));
         }
@@ -906,7 +906,7 @@ export function invalidateLists(keys, reason) {
             runRender(key);
         } catch (err) {
             console.warn(`[renderInvalidation] invalidateLists: runRender("${key}") lỗi.`, err);
-            try { invalidateCurrentTab(reason || ('lists-fallback-' + key)); } catch (_) {}
+            try { invalidateCurrentTab(reason || ('lists-fallback-' + key), { skipListRefresh: true }); } catch (_) {}
         }
     }
 
@@ -918,9 +918,9 @@ export function invalidateLists(keys, reason) {
                 fallback
             );
         }
-        // Một invalidateCurrentTab() là đủ cho tất cả fallback keys
+        // Reach the tab's domain directly after list computation has failed.
         try {
-            invalidateCurrentTab(reason || 'lists-fallback-batch');
+            invalidateCurrentTab(reason || 'lists-fallback-batch', { skipListRefresh: true });
         } catch (_) {
             invalidateByDomain('all', reason || 'lists-fallback-all');
         }

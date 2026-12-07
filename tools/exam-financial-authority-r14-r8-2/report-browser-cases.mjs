@@ -70,9 +70,33 @@ async function workbook(page, { kind, value, tax = false, year = 2026 }) {
     const started = performance.now();
     try {
         const action = await page.evaluate(async tax => {
-            await (tax ? window.executeTaxExport : window.executeExcelExport)();
+            const timing={started:performance.now(),constructionStart:null,sinkStart:null,sinkEnd:null};
+            const ensure=window.ensureXlsxReady;
+            let restore;
+            window.ensureXlsxReady=async (...args)=>{
+                const value=await ensure(...args), xlsx=window.XLSX;
+                if(!restore && xlsx?.utils?.book_new) {
+                    const make=xlsx.utils.book_new, write=xlsx.writeFile;
+                    xlsx.utils.book_new=function(...params) {
+                        timing.constructionStart ??= performance.now();
+                        return make.apply(this,params);
+                    };
+                    xlsx.writeFile=function(...params) {
+                        timing.sinkStart=performance.now();
+                        try { return write.apply(this,params); } finally { timing.sinkEnd=performance.now(); }
+                    };
+                    restore=()=>{xlsx.utils.book_new=make;xlsx.writeFile=write;};
+                }
+                return value;
+            };
+            try { await (tax ? window.executeTaxExport : window.executeExcelExport)(); }
+            finally { restore?.();window.ensureXlsxReady=ensure; }
+            timing.returned=performance.now();
             return { lastError:window.__reportsModuleMetrics?.lastError || null,
-                toast:window.__examTestToasts?.at(-1) || null };
+                errorCode:window.__reportsModuleMetrics?.lastErrorCode || null,
+                checkpoint:window.__reportsModuleMetrics?.examExportCheckpoint || [],
+                toast:window.__examTestToasts?.at(-1) || null,timing,
+                examAudit:window.__reportsModuleMetrics?.examFinalEvidence || [] };
         }, tax);
         await page.waitForTimeout(120);
         const metrics = await page.evaluate(from => (window.__reportSdkReads || []).slice(from), metricsStart);
@@ -155,6 +179,15 @@ async function largeWorkbookFixture(origin) {
             window.FinanceService.addTransaction({type:'Học phí',amount:90000,date:'2026-04-12',month:'2026-05',
                 description:'Demo gói qua năm',profileId:'quick',branch:'CS1',
                 packageMonths:['2026-12','2027-01','2027-02'],timestamp:1776153600000}));
+        if (process.env.R151_EXCEL_LEGACY_CAP==='1') {
+            const blocked=await workbook(page,{kind:'half',value:'1'});
+            assert.equal(blocked.exported,false);
+            assert.match(blocked.lastError,/vượt giới hạn xác minh 200 phiếu/u);
+            assert(blocked.metrics.some(r=>r.method==='getCountFromServer'&&r.size===201));
+            if (blocked.errorCode) assert.equal(blocked.errorCode,'finance/report-coverage-unverified');
+            proof.noCoverage=blocked;
+            report('5.001 phiếu thiếu dấu độ phủ dừng tại aggregate giới hạn 201, không tải XLSX');
+        }
         const {auditSyntheticFixture}=await import('../r823-financial-closure/coverage-audit.mjs');
         let evidence;
         await env.withSecurityRulesDisabled(async ctx=>{
@@ -172,8 +205,23 @@ async function largeWorkbookFixture(origin) {
                 financialMonthCoverage:audit.proposedMarker,
             },{merge:true});
         });
+        proof.capacity={evidence};
+        // Finish setting up the verified fixture before the measurements.
+        const observed = await page.evaluate(async () => {
+            const { db, clubId } = window.__store, sdk = window._fb_init;
+            const snap = await sdk.getDocFromServer(sdk.doc(db, 'clubs', clubId, 'settings', 'main_config'));
+            const config = snap.data();
+            return { clubId, cache:snap.metadata.fromCache, pending:snap.metadata.hasPendingWrites,
+                version:config?.canonicalTransactionReadVersion, marker:config?.financialMonthCoverage?.revision,
+                months:config?.canonicalTransactionReadMonths, stampedMonths:Object.keys(config?.financialMonthCoverage?.months || {}) };
+        });
+        proof.capacity.serverFixture = observed;
+        assert.deepEqual([observed.clubId,observed.cache,observed.pending,observed.version,observed.marker],
+            [largeClub,false,false,1,'r824-browser-physical']);
+        assert.deepEqual(observed.months,months);
+        assert.deepEqual(observed.stampedMonths.sort(),months);
         const half=await workbook(page,{kind:'half',value:'1'});
-        proof.capacity={evidence,half};
+        proof.capacity.half=half;
         assert.equal(half.exported,true,half.lastError);
         assert.deepEqual([half.cashCount,half.cashDistinct,half.cashTotal,half.other,half.tuition],[5001,5001,5090000,5000000,0]);
         const year=await workbook(page,{kind:'year',value:'1'});

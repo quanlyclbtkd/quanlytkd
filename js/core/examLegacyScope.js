@@ -1,12 +1,10 @@
-import { isExamComponent } from './examPeriod.js?v=a9r18-exam-usability-r13-20261202';
-import { captureProfile } from './examHistoryInventory.js?v=a9r18-exam-usability-r13-20261202';
+import { isExamComponent } from './examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+import { captureProfile } from './examHistoryInventory.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+import { createExamParticipantResolver } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
-const identifiers = ['profileId', 'studentId', 'memberId', 'memberID'];
 const names = ['studentName', 'profileName', 'displayName', 'fullName', 'memberName', 'studentFullName', 'name'];
 const typeEvidence = new Set(['Lệ phí thi', 'Học phí + Lệ phí thi', 'Chi phí kỳ thi']);
 const sampleSize = 6;
-const token = value => typeof value === 'string' && value.trim().length > 0 && !value.includes('/')
-    && !['.', '..'].includes(value.trim()) ? value.trim() : '';
 const nameKey = value => typeof value === 'string' ? value.trim().normalize('NFD')
     .replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLocaleLowerCase('vi').replace(/\s+/gu, ' ') : '';
 const partsOf = data => [...(Array.isArray(data.components) ? data.components : []),
@@ -33,24 +31,21 @@ function receiptNames(row) {
 }
 
 export function legacyScopeLookup(profiles) {
-    const byId = new Map(), byName = new Map();
+    const byName = new Map();
+    const resolveParticipant = createExamParticipantResolver(profiles);
     const add = (map, key, id) => {
         if (!key) return;
         if (!map.has(key)) map.set(key, new Set());
         map.get(key).add(id);
     };
-    for (const profile of profiles) {
-        for (const value of [profile.docId, ...Object.values(profile.fields)]) add(byId, token(value), profile.docId);
-        for (const key of profile.names) add(byName, key, profile.docId);
-    }
+    for (const profile of profiles) for (const key of profile.names || []) add(byName, key, profile.docId);
     return (data, classified) => {
         // A confirmed document ID outranks spelling/name collisions. Names only limit review.
         if (classified.profileDocId) return { candidates: [classified.profileDocId], missingReference: false };
-        const references = [data, ...partsOf(data)].flatMap(part => identifiers.map(key => token(part[key]))).filter(Boolean);
-        const candidates = new Set();
-        for (const value of references) for (const id of byId.get(value) || []) candidates.add(id);
+        const identity = resolveParticipant(data, partsOf(data));
+        const candidates = new Set(identity.candidates);
         for (const value of receiptNames(data)) for (const id of byName.get(value) || []) candidates.add(id);
-        return { candidates: [...candidates].sort(), missingReference: references.length > 0 && candidates.size === 0 };
+        return { candidates: [...candidates].sort(), missingReference: identity.status === 'ORPHAN_PROFILE' && !candidates.size };
     };
 }
 

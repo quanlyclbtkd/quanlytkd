@@ -1,3 +1,4 @@
+import { examParticipantIdentityPin } from './exam-participant-identity-r14/pin.mjs';
 #!/usr/bin/env node
 import { examUsability } from './exam-usability-r13/pin.mjs';
 import { examLegacyScope } from './exam-legacy-scope-r12/pin.mjs';
@@ -139,7 +140,7 @@ check('22. Mobile top-right More trigger is presentation-hidden while Bottom Nav
 check('23. Empty legacy transactionForm shell collapses without removing the form lifecycle', /id="transactionForm"[^>]*data-ui-empty-shell="collapse"/.test(html) && /#transactionForm\[data-ui-empty-shell="collapse"\]:not\(:has\(/.test(css));
 check('24. canonical filterBranch exists exactly once with no mobile proxy/clone', count(/id="filterBranch"/g, html) === 1 && !/mobileFilterBranch|filterBranchProxy|cloneNode\([^)]*filterBranch/.test(html + css));
 if (hasAdjudicatedAuthority(root)) {
-  const historical=![debtFilterRuntime,checkpointRuntimeSHA256,examFeeCheckpoint.runtimeSHA256,examFeeOrderingCheckpoint.runtimeSHA256,examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256].includes(runtimeHash(root));
+  const historical=![debtFilterRuntime,checkpointRuntimeSHA256,examFeeCheckpoint.runtimeSHA256,examFeeOrderingCheckpoint.runtimeSHA256,examQuarterR4.runtimeSHA256,mobileProfileFix.runtimeSHA256,examReadFix.runtimeSHA256,examQuarterRecovery.runtimeSHA256,examGuardedCollection.runtimeSHA256,examActivation.runtimeSHA256,examAutoCollection.runtimeSHA256,examLegacyScope.runtimeSHA256,examUsability.runtimeSHA256,examParticipantIdentityPin.runtimeSHA256].includes(runtimeHash(root));
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'a9r18-ui-contract-'));
   try {
     const out=path.join(scratch,'mobile-filters.json');

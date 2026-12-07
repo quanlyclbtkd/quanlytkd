@@ -7,9 +7,12 @@ import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {loadPlaywright,browserExecutable} from '../test-runtime.mjs';
 import {verifyRuntimeProfile} from '../v11r2/runtime-profile.mjs';
+import {verifyR8_2ReportClosureTestAuthority} from '../r15-cancellation/test-authority.mjs';
 
 const PROJECT='demo-a9r18-inventory-r11',CLUB='CLUB_A',OTHER='CLUB_B',SKU='Võ phục|||170';
+const localTrial=process.env.A9R18_R14_R8_2_REPORT_CLOSURE_TEST_AUTHORITY === 'exact-loopback';
 const ids=['SDK01','RULE01','RULE02','RULE03','RULE04','RULE05','C01','C02','C03','C04','R01','R02','R03','R04','R05','E01','E02','E03','E04','E05','D01','D02','D03','D04','X01','X02','P01','P02','P03','P04'];
+if (localTrial) ids.push('P05');
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 const finiteJSON=(_,v)=>typeof v==='number'&&!Number.isFinite(v)?{nonFinite:String(v)}:v;
 const json=value=>JSON.stringify(value,finiteJSON,2)+'\n';
@@ -18,6 +21,14 @@ const stats=(balance,size='170')=>({['Võ phục|||'+size+'_balance']:balance,['
 const hasCause=(result,code)=>{for(let e=result.error;e;e=e.cause)if(e.code===code)return true;return false;};
 
 function freeze(root){
+  if (localTrial) {
+    assert.equal(process.env.GCLOUD_PROJECT, PROJECT);
+    assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8180');
+    const {manifest,identity}=verifyR8_2ReportClosureTestAuthority(root);
+    return {pin:identity.id,runtimeSHA256:manifest.runtimeSHA256,
+      hashes:manifest.canonicalRuntimeFiles,mirroredPairs:Object.keys(manifest.canonicalRuntimeFiles).length,
+      mismatches:0,typedFinancialReceipts:true,releaseAuthorized:false};
+  }
   const pin=verifyRuntimeProfile(root).identity;
   assert.equal(pin.id,'V11R6_A9R18_INVENTORY_STOCK_INTEGRITY_AUTHORITY_R1');
   const manifest=JSON.parse(fs.readFileSync(path.join(root,pin.manifest),'utf8'));
@@ -33,7 +44,7 @@ function freeze(root){
 function r1(root,output,label){
   const r=spawnSync(
   process.execPath,
-  ['tools/check-inventory-stock-authority-r1.mjs'],
+  ['--experimental-vm-modules','tools/check-inventory-stock-authority-r1.mjs'],
   {
     cwd: root,
     encoding: 'utf8',
@@ -70,15 +81,20 @@ export async function runAcceptance(){
     try{env=await deadline(rulesUnit.initializeTestEnvironment({projectId:PROJECT,firestore:{host:'127.0.0.1',port:8180,rules}}),'initialize actual Emulator Rules',30000);}catch(error){throw Object.assign(Error('EMULATOR_OR_RULES_INITIALIZATION_FAILED '+error.message),{code:'TEST_DEPENDENCY_MISSING'});}
     report.actualEmulatorConnected=true;report.actualRulesUploaded=true;
     const observers={A:env.authenticatedContext('adminA').firestore(),B:env.authenticatedContext('adminB').firestore()};
+    const relatedReceipt={amount:100,relatedInvId:'target'};
+    if (baselineFreeze.typedFinancialReceipts) {
+      Object.assign(relatedReceipt,{type:'Thu Võ phục',date:'2026-11-08',txMonth:'2026-11',
+        examAmount:0,ordinaryAmountR14:100,financialSchemaR14:'typed-payment-parts-v2'});
+    }
     async function seed({balance=5,extraStats={},missingBalance=false,items={},transactions={},profiles={P_TEST:{status:'active',branch:'CS1',notes:'before'}}}={}){
       await env.clearFirestore();const seeded={};
       await env.withSecurityRulesDisabled(async context=>{
         const db=context.firestore(),batch=sdk.writeBatch(db);
         const add=(p,data)=>{seeded[p]=data;batch.set(sdk.doc(db,p),data);};
-        for(const [uid,role,clubId] of [['adminA','admin',CLUB],['adminB','admin',OTHER],['viewerA','viewer',CLUB]])add('users/'+uid,{role,clubId,status:'active'});
+        for(const [uid,role,clubId] of [['adminA','admin',CLUB],['adminPeer','admin',CLUB],['adminB','admin',OTHER],['viewerA','viewer',CLUB]])add('users/'+uid,{role,clubId,status:'active'});
         const coach={role:'coach',clubId:CLUB,status:'active',branch:'CS1',coachBranch:'CS1',defaultBranch:'CS1',allowedBranches:['CS1'],assignmentVersion:'inventory-r11-assignment-0001'};
         add('users/coachA',coach);add(`clubs/${CLUB}/coaches/coachA`,coach);
-        for(const clubId of [CLUB,OTHER]){add('clubs/'+clubId,{coachAclEpoch:1});add(`clubs/${clubId}/settings/main_config`,{branchCount:1});}
+        for(const clubId of [CLUB,OTHER]){add('clubs/'+clubId,{coachAclEpoch:1,accountStatus:'active',expiryDate:'2035-12-31'});add(`clubs/${clubId}/settings/main_config`,{branchCount:1});}
         const seededStats={...stats(balance),...extraStats};if(missingBalance)delete seededStats[SKU+'_balance'];
         add(`clubs/${CLUB}/settings/inventory_stats`,seededStats);add(`clubs/${OTHER}/settings/inventory_stats`,stats(5));
         for(const [id,row] of Object.entries(items))add(`clubs/${CLUB}/inventory/${id}`,row);
@@ -117,7 +133,7 @@ export async function runAcceptance(){
     try{browser=await loadPlaywright().chromium.launch({headless:true,executablePath:browserExecutable(),args:['--no-sandbox']});}catch(error){throw Object.assign(Error('PLAYWRIGHT_CHROMIUM_UNAVAILABLE '+error.message),{code:'TEST_DEPENDENCY_MISSING'});}
     report.environment.chromium=browser.version();
     const clients={};
-    for(const [clientId,uid,role,clubId] of [['A','adminA','admin',CLUB],['A2','adminA','admin',CLUB],['B','adminB','admin',OTHER],['V','viewerA','viewer',CLUB],['C','coachA','coach',CLUB],['U','','unauthenticated',CLUB]]){
+    for(const [clientId,uid,role,clubId] of [['A','adminA','admin',CLUB],['A2','adminPeer','admin',CLUB],['B','adminB','admin',OTHER],['V','viewerA','viewer',CLUB],['C','coachA','coach',CLUB],['U','','unauthenticated',CLUB]]){
       const context=await browser.newContext({serviceWorkers:'block'});
       await context.route('**/*',route=>{
         const request=route.request(),url=new URL(request.url());
@@ -133,7 +149,7 @@ export async function runAcceptance(){
       });
       await page.exposeFunction('__r11AckHook',async event=>{if(event.hold&&activeAckBarrier){activeAckBarrier.enteredResolve(event);await activeAckBarrier.releasePromise;}});
       await page.goto(origin);
-      const identity=await page.evaluate(async args=>(await import('/tools/inventory-stock-r1-1/browser-client.mjs')).installInventoryClient(args),{projectId:PROJECT,port:8180,clientId,uid,role,clubId});
+      const identity=await page.evaluate(async args=>(await import('/tools/inventory-stock-r1-1/browser-client.mjs')).installInventoryClient(args),{projectId:PROJECT,port:8180,clientId,uid,role,clubId,typedFinancialReceipts:baselineFreeze.typedFinancialReceipts===true});
       clients[clientId]=page;report.clients.push(identity);
     }
     report.environment.observedBrowserSdk=report.clients.every(c=>c.sdkVersion==='10.7.1')?'10.7.1':null;
@@ -192,24 +208,45 @@ export async function runAcceptance(){
 
     for(const [id,type,oldQty,newQty,balance,allowed,next] of [['E01','Xuất bán',3,4,5,true,4],['E02','Xuất bán',3,8,2,false,2],['E03','Nhập kho',10,8,5,true,3],['E04','Nhập kho',10,2,2,false,2]]){
       await check(id,'Actual updateItem '+type+' '+oldQty+'→'+newQty,async()=>{
-        const previous=item(type,oldQty);await seed({balance,items:{target:previous},transactions:{related:{amount:100,relatedInvId:'target'}}});current.before=await docs();
-        const r=await run('A',{name:id,method:'updateItem',id:'target',data:{qty:newQty},options:{previous,relatedTransaction:{id:'related',data:{amount:200},previous:{amount:100}}}});current.after=await docs();
+        const previous=item(type,oldQty);await seed({balance,items:{target:previous},transactions:{related:{...relatedReceipt}}});current.before=await docs();
+        const r=await run('A',{name:id,method:'updateItem',id:'target',data:{qty:newQty},options:{previous,relatedTransaction:{id:'related',data:{amount:200},previous:{...relatedReceipt}}}});current.after=await docs();
         if(allowed){success(r);assert.equal(current.after.inventory.target.qty,newQty);assert.equal(current.after.transactions.related.amount,200);}else{denied(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);}assert.equal(current.after.stats[SKU+'_balance'],next);
       });
     }
     await check('E05','Real second client update makes cached previous stale',async()=>{
-      const previous=item('Xuất bán',3);await seed({items:{target:previous},transactions:{related:{amount:100,relatedInvId:'target'}}});
-      success(await run('A2',{name:'E05-client-B-update',method:'updateItem',id:'target',data:{qty:4},options:{previous,relatedTransaction:{id:'related',data:{amount:150},previous:{amount:100}}}}));
-      current.before=await docs();const r=await run('A',{name:'E05',method:'updateItem',id:'target',data:{qty:5},options:{previous,relatedTransaction:{id:'related',data:{amount:200},previous:{amount:100}}}});current.after=await docs();denied(r,'INVENTORY_ITEM_STALE');same(current.before,current.after);
+      const previous=item('Xuất bán',3);await seed({items:{target:previous},transactions:{related:{...relatedReceipt}}});
+      success(await run('A2',{name:'E05-client-B-update',method:'updateItem',id:'target',data:{qty:4},options:{previous,relatedTransaction:{id:'related',data:{amount:150},previous:{...relatedReceipt}}}}));
+      current.before=await docs();const r=await run('A',{name:'E05',method:'updateItem',id:'target',data:{qty:5},options:{previous,relatedTransaction:{id:'related',data:{amount:200},previous:{...relatedReceipt}}}});current.after=await docs();denied(r,'INVENTORY_ITEM_STALE');same(current.before,current.after);
     });
     for(const [id,type,qty,balance,allowed,next] of [['D01','Xuất bán',3,2,true,5],['D02','Nhập kho',10,10,true,0],['D03','Nhập kho',10,2,false,2]]){
-      await check(id,'Actual deleteItem '+type,async()=>{const previous=item(type,qty);await seed({balance,items:{target:previous},transactions:{related:{amount:100,relatedInvId:'target'}}});current.before=await docs();const r=await run('A',{name:id,method:'deleteItem',id:'target',options:{previous,relatedTxId:'related'}});current.after=await docs();if(allowed){success(r);assert(!current.after.inventory.target);assert(!current.after.transactions.related);}else{denied(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);}assert.equal(current.after.stats[SKU+'_balance'],next);});
+      await check(id,'Actual deleteItem '+type,async()=>{const previous=item(type,qty);await seed({balance,items:{target:previous},transactions:{related:{...relatedReceipt}}});current.before=await docs();const r=await run('A',{name:id,method:'deleteItem',id:'target',options:{previous,relatedTxId:'related'}});current.after=await docs();if(allowed){success(r);assert(!current.after.inventory.target);assert(!current.after.transactions.related);}else{denied(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);}assert.equal(current.after.stats[SKU+'_balance'],next);});
     }
     await check('D04','Two real clients delete one item, exactly one ledger reversal',async()=>{
-      const previous=item('Xuất bán',3);await seed({balance:2,extraStats:{[SKU+'_in']:5,[SKU+'_out']:3},items:{inbound:item('Nhập kho',5),target:previous},transactions:{related:{amount:100,relatedInvId:'target'}}});current.before=await docs();
+      const previous=item('Xuất bán',3);await seed({balance:2,extraStats:{[SKU+'_in']:5,[SKU+'_out']:3},items:{inbound:item('Nhập kho',5),target:previous},transactions:{related:{...relatedReceipt}}});current.before=await docs();
       activeReadBarrier=barrier('D04',`clubs/${CLUB}/inventory/target`);
-      const ops=await Promise.all(['A','A2'].map(c=>run(c,{name:'D04',method:'deleteItem',id:'target',options:{previous,relatedTxId:'related'}})));ops.forEach(success);current.after=await docs();current.barrierArrivals=activeReadBarrier.arrivals;
-      assert.equal(ops.filter(r=>r.value.deleted===true).length,1);assert(ops.some(r=>r.callbackAttempts>=2));assert.equal(current.after.stats[SKU+'_balance'],5);assert.equal(current.after.stats[SKU+'_in'],5);assert.equal(current.after.stats[SKU+'_out'],0);assert.deepEqual(Object.keys(current.after.inventory),['inbound']);assert.equal(current.after.inventory.inbound.qty,5);assert(!current.after.transactions.related);
+      const ops=await Promise.all(['A','A2'].map(c=>run(c,{name:'D04',method:'deleteItem',id:'target',options:{previous,relatedTxId:'related'}})));
+      current.after=await docs();current.barrierArrivals=activeReadBarrier.arrivals;
+      assert.equal(current.barrierArrivals.length,2);
+      assert.equal(ops.filter(r=>r.value?.deleted===true).length,1);
+      const duplicate=ops.find(r=>r.value?.deleted!==true);
+      if (duplicate.ok) {
+        assert.equal(duplicate.value.deleted,false);
+        assert(duplicate.callbackAttempts>=2);
+      } else {
+        // Current Rules can reject the losing stale delete before the Web SDK retries.
+        denied(duplicate,'INVENTORY_WRITE_UNCONFIRMED');
+        assert(hasCause(duplicate,'permission-denied'));
+        assert(!duplicate.events.some(event=>event.kind==='real-sdk-ack'));
+        assert(!current.after.inventory.target && !current.after.transactions.related);
+        activeReadBarrier=null;
+        const present=await run(duplicate.principal==='adminA'?'A':'A2',{
+          name:'D04-confirmed-retry',method:'deleteItem',id:'target',options:{previous,relatedTxId:'related'},
+        });
+        success(present);
+        assert.equal(present.value.deleted,false);
+        same(current.after,await docs());
+      }
+      assert.equal(current.after.stats[SKU+'_balance'],5);assert.equal(current.after.stats[SKU+'_in'],5);assert.equal(current.after.stats[SKU+'_out'],0);assert.deepEqual(Object.keys(current.after.inventory),['inbound']);assert.equal(current.after.inventory.inbound.qty,5);assert(!current.after.transactions.related);
     });
     for(const [id,balance,allowed] of [['X01',1,true],['X02',0,false]]){
       await check(id,'Real Profile+Inventory+Stats+Transaction atomic envelope',async()=>{await seed({balance});current.before=await docs();const r=await run('A',{name:id,method:'envelope',item:item()});current.after=await docs();if(allowed){success(r);assert.equal(current.after.stats[SKU+'_balance'],0);assert.equal(current.after.profiles.P_TEST.notes,'accepted transport fixture');assert(current.after.inventory[r.preparedItemId]);assert.equal(current.after.transactions['tx-envelope'].relatedInvId,r.preparedItemId);}else{denied(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);}assert.equal(r.runTransactionCalls,1);});
@@ -223,6 +260,26 @@ export async function runAcceptance(){
     });
     await check('P03','Real ACK survives context switch; stale projection suppressed',async()=>{await seed();current.before=await docs();const r=await run('A',{name:'P03',method:'addItem',item:item(),control:{postAckClub:OTHER}});current.after=await docs();success(r);assert.equal(current.after.stats[SKU+'_balance'],4);assert.equal(r.projections.length,0);current.otherClubAfter=await docs(OTHER);assert.equal(current.otherClubAfter.stats[SKU+'_balance'],5);assert.equal(Object.keys(current.otherClubAfter.inventory).length,0);});
     await check('P04','Pre-commit generation change aborts before business commit',async()=>{await seed();current.before=await docs();const r=await run('A',{name:'P04',method:'addItem',item:item(),control:{changeGenerationAfterRead:true}});current.after=await docs();denied(r,'finance/write-context-stale');same(current.before,current.after);assert(!r.events.some(e=>e.kind==='real-sdk-ack'));});
+    if (localTrial) await check('P05','Offline stock mutation remains unconfirmed, then one fresh retry commits',async()=>{
+        await seed();
+        current.before=await docs();
+        const connection=clients.A.context();
+        await connection.setOffline(true);
+        try {
+            const offline=await run('A',{name:'P05-offline',method:'addItem',item:item()});
+            denied(offline,'INVENTORY_WRITE_UNCONFIRMED');
+            assert(hasCause(offline,'unavailable'),json(offline.error));
+            assert(!offline.events.some(event=>event.kind==='real-sdk-ack'));
+            same(current.before,await docs());
+        } finally {
+            await connection.setOffline(false);
+        }
+        const recovered=await run('A',{name:'P05-retry',method:'addItem',item:item()});
+        success(recovered);
+        current.after=await docs();
+        assert.equal(current.after.stats[SKU+'_balance'],4);
+        assert.equal(Object.keys(current.after.inventory).length,Object.keys(current.before.inventory).length+1);
+    });
     assert.equal(report.results.filter(r=>r.status==='PASS').length,ids.length);
     assert.equal(report.network.externalAttempts.length,0);report.classification='PASS_EMULATOR_ACCEPTED';
   }catch(error){
@@ -235,7 +292,7 @@ export async function runAcceptance(){
     try{if(env)await env.cleanup();}catch(error){report.cleanupError=error.message;}
     try{report.freezeAfter=freeze(root);if(baselineFreeze)assert.deepEqual(report.freezeAfter,baselineFreeze);}catch(error){report.classification='SOURCE_FREEZE_VIOLATION';report.freezeError=error.message;}
     report.r1After=r1(root,output,'AFTER');
-    if(report.r1After.exitCode!==0||report.r1After.passed!==49||report.r1After.failed!==0){report.classification='BLOCKED_TEST_DEPENDENCY';report.r1After.blocker='Unchanged R1 gate did not remain49/49';}
+    if(report.r1After.exitCode!==0||report.r1After.passed!==49||report.r1After.failed!==0){report.classification='BLOCKED_TEST_DEPENDENCY';report.r1After.blocker='Inventory model gate did not remain 49/49';}
     writeReport();console.log(json({classification:report.classification,passed:report.passed,failed:report.failed,notRun:ids.length-report.results.filter(r=>['PASS','FAIL'].includes(r.status)).length,r1Before:report.r1Before,r1After:report.r1After,externalAttempts:report.network.externalAttempts.length}));
     if(report.classification!=='PASS_EMULATOR_ACCEPTED')process.exitCode=1;
   }

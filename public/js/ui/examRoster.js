@@ -1,10 +1,16 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-quarter-proof-20261205";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
 const nameOrder = new Intl.Collator('vi');
 const money = amount => Number(amount).toLocaleString('vi-VN') + ' ₫';
 const branchName = code => String(window.getBranchNameDisplay?.(code) || code);
+const branchCode = value => window.BranchIdentity?.normalize(value, {fallback:''}) || '';
+const selectedBranch = () => {
+    const selected = document.getElementById('filterBranch')?.value;
+    return selected ? (window.BranchIdentity?.normalize(selected, {allowAll:true,fallback:''}) || '') : 'all';
+};
+const profileBranch = profile => branchCode(String(profile?.branch || '').trim() || 'CS1');
 const normalize = value => (window.normalizeVNForSearch || (text => String(text || '').normalize('NFD')
     .replace(/[\u0300-\u036f]/gu, '').replace(/[đĐ]/gu, 'd').toLowerCase().trim().replace(/\s+/gu, ' ')))(value);
 let state;
@@ -57,22 +63,26 @@ function projectProfiles(profiles) {
             const belt = profile.belt || 'Đai trắng - Cấp 10';
             const search = normalize([name,id,profile.name,profile.fullName,profile.studentName,profile.phone,profile.memberId,belt]
                 .filter(Boolean).join(' '));
-            return {id,profile,name,belt,search};
+            return {id,profile,name,belt,search,branch:profileBranch(profile)};
         });
 }
 
-function updateFilters(search, belt, month, quarter, admin) {
-    const key = [state.profiles, search, belt, month, quarter, admin, window.BELT_NEXT?.[belt]];
+function updateFilters(search, belt, month, quarter, admin, branch) {
+    const key = [state.profiles, search, belt, month, quarter, admin, branch, window.BELT_NEXT?.[belt]];
     if (sameInputs(state.filterKey,key)) return;
-    if (state.belt !== belt || state.search !== search) {
+    if (state.belt !== belt || state.search !== search || state.branch !== branch) {
         state.profilePage = 0;
         state.selected.clear();
     }
+    if (state.branch !== branch) state.paidPage = 0;
     state.search = search;
     state.belt = belt;
     state.month = month;
+    state.branch = branch;
     state.filterKey = key;
-    state.filtered = state.profiles.filter(row => search ? row.search.includes(search) : !belt || row.belt === belt);
+    state.filtered = state.profiles.filter(row =>
+        (branch === 'all' || (branch && row.branch === branch)) &&
+        (search ? row.search.includes(search) : !belt || row.belt === belt));
     state.eligible = new Map(state.filtered.filter(row => {
         const from = row.profile.upgradedFrom;
         const alreadyUpgraded = quarter && from && window.BELT_NEXT?.[from] === belt
@@ -203,15 +213,19 @@ function renderSummary(view, profiles, previousEvidence, admin) {
     let message = 'Đang tải chứng từ quý…';
     if (complete) message = 'Đã xác minh đầy đủ dữ liệu quý.';
     else if (view?.accessDenied) message = 'Phiên chưa có quyền đọc chứng từ kỳ thi.';
+    else if (view?.sdkDraining) message = view.readFailureStep === 'exam-period/page'
+        ? 'Chưa xác minh đủ chứng từ. Trang phiếu quá thời gian chờ, đang chờ máy chủ kết thúc lượt đọc.'
+        : 'Chưa xác minh đủ chứng từ quý. Đang chờ lượt đọc máy chủ kết thúc.';
+    else if (view?.refreshingAfterCommit && view.state === 'LOADING') message = 'Đang xác minh lại danh sách đã nộp…';
     else if (view?.retainedEvidence) message = 'Chưa tải đủ chứng từ quý. Đang hiện danh sách lần xác minh trước.';
+    else if (view?.readFailure === 'offline') message = 'Thiết bị đang ngoại tuyến. Kết nối lại và tải lại dữ liệu quý.';
+    else if (view?.readFailure === 'page-limit') message = 'Chưa xác minh đủ: lượt đọc đã chạm giới hạn chứng từ của quý.';
     else if (view?.state === 'PARTIAL') message = view.queryComplete ? 'Quý còn chứng từ cần đối soát.'
         : 'Chưa tải đủ chứng từ quý. Hãy tải lại dữ liệu quý để xác minh.';
     setText('examQuarterEvidenceStatus',message);
     setText('examQuarterWriteStatus',!admin || view?.canCollect || view?.readFailure ? '' : FinanceService.examWriteHoldMessage());
     const exportButton = document.getElementById('examPaidExport');
-    const selectPaidButton = document.getElementById('selectPaidExamStudents');
     if (exportButton) exportButton.disabled = !complete;
-    if (selectPaidButton) selectPaidButton.disabled = !complete;
     setText('examCancellationStatus',admin || window.userRole === 'owner' ? FinanceService.examCancellationHoldMessage(view) : '');
     setText('exam_registered_count_tab',showCount ? ledger.count + ' người' : 'Chưa đủ dữ liệu');
     setText('sum_exam_tab',showRevenue ? money(ledger.revenue) : '—');
@@ -257,20 +271,27 @@ function render(profiles, config) {
     const previousEvidence = !!view?.ledger && (view.state === 'LOADING' || view.retainedEvidence);
     const search = normalize(window.__store?._globalSearchTerm);
     projectProfiles(profiles);
-    updateFilters(search,filter.value,month,quarter,admin);
+    const branch = selectedBranch();
+    updateFilters(search,filter.value,month,quarter,admin,branch);
     if (view?.verifiedComplete) {
         for (const [id,mode] of state.selected) if (mode === 'paid' && !paidMatches(id,state,view)) state.selected.delete(id);
     }
     const presentation = [key,view?.ledger,view?.state,view?.label,view?.retainedEvidence,view?.verifiedComplete,
-        view?.cancellationTrial,view?.accessDenied,view?.canCollect,view?.queryComplete,view?.readFailure,view?.writeStatus?.code,
-        view?.coverageRevision,globalThis.navigator?.onLine,admin,config,window.__store?._settingsVersion];
+        view?.cancellationTrial,view?.accessDenied,view?.canCollect,view?.queryComplete,view?.readFailure,view?.readFailureStep,view?.writeStatus?.code,
+        view?.coverageRevision,view?.sdkDraining,view?.refreshingAfterCommit,globalThis.navigator?.onLine,
+        FinanceService.getExamCancellationCheckpoint().state,admin,config,window.__store?._settingsVersion];
     if (!sameInputs(state.summary,presentation)) {
         renderSummary(view,profiles,previousEvidence,admin);
         state.summary = presentation;
     }
     const receipts = view?.ledger?.receipts || [];
-    const paidRows = pageRows('paid',receipts);
-    const paidKey = [...presentation,state.paidPage];
+    const receiptFilterKey = [receipts,branch];
+    if (!sameInputs(state.receiptFilterKey,receiptFilterKey)) {
+        state.receiptFilterKey = receiptFilterKey;
+        state.filteredReceipts = branch === 'all' ? receipts : receipts.filter(receipt => branch && branchCode(receipt.branch) === branch);
+    }
+    const paidRows = pageRows('paid',state.filteredReceipts);
+    const paidKey = [...presentation,state.paidPage,branch];
     if (!sameInputs(state.paidKey,paidKey) || !paid.firstChild) {
         replaceRows(paid,paidRows.map(row => paidRow(row,view)),view?.verifiedComplete
             ? 'Quý này chưa có đăng ký đã nộp.' : 'Chưa có chứng từ đã xác minh.',6);
@@ -293,7 +314,7 @@ function selectPaid() {
     const view = FinanceService.getExamQuarterView();
     if (!state) return;
     state.selected.clear();
-    if (!view?.verifiedComplete) {
+    if (!view?.verifiedComplete || view.retainedEvidence || view.accessDenied) {
         syncSelection(view);
         return window.showToast('Chưa đủ dữ liệu quý để tự động chọn võ sinh đã nộp phí.');
     }
@@ -315,11 +336,21 @@ function getSelection() {
     const model = state;
     if (!model) return {ids:[],canUse:()=>false};
     const entries = new Map(model.selected);
+    const {belt, search, month, branch} = model;
+    const branches = new Map([...entries.keys()].map(id => [id, model.eligible.get(id)?.branch]));
     return {ids:currentSelection(FinanceService.getExamQuarterView(),model),
         canUse(ids) {
             const view = FinanceService.getExamQuarterView();
-            return state === model && state.scope === scope(view?.period || FinanceService.examQuarterForMonth(state.month))
-                && ids.every(id => entries.get(id) !== 'paid' || paidMatches(id,model,view));
+            const store = window.__store;
+            return ids.length > 0 && state === model && state.belt === belt && state.search === search && state.month === month
+                && selectedBranch() === branch && state.branch === branch
+                && document.getElementById('exam_filter_belt')?.value === belt
+                && normalize(store?._globalSearchTerm) === search
+                && (document.getElementById('filterMonth')?.value || store?.selectedMonth) === month
+                && state.scope === scope(view?.period || FinanceService.examQuarterForMonth(state.month))
+                && ids.every(id => Object.hasOwn(store?.profiles || {}, id) && profileBranch(store.profiles[id]) === branches.get(id))
+                && ids.every(id => entries.has(id) && state.selected.get(id) === entries.get(id) && state.eligible.has(id)
+                    && (entries.get(id) !== 'paid' || paidMatches(id,model,view)));
         }};
 }
 

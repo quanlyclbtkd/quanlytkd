@@ -125,7 +125,19 @@ export function compareFinancialReference(reference,payments,quickPay) {
     verifyReferenceSchema(reference);
     assert.deepEqual(payments.map(row=>row.kind),PAYMENT_KINDS,'FINANCIAL_REFERENCE_COMPARISON_INCOMPLETE');
     for (const [index,actual] of payments.entries()) {
-        assert.deepEqual(actual,reference.payments[index],'FINANCIAL_REFERENCE_PLAN_DRIFT '+actual.kind);
+        const projected = structuredClone(actual);
+        for (const operation of projected.plan) {
+            if (!/^clubs\/[^/]+\/settings\/inventory_stats$/.test(operation.path)
+                || !Object.hasOwn(operation.data || {}, 'inventoryHistoryRevision')) continue;
+            const persisted = projected.appliedDocs.find(([path]) => path === operation.path)?.[1];
+            assert.equal(operation.settings?.merge,true);
+            assert.ok(projected.plan.some(entry => /^clubs\/[^/]+\/inventory\/[^/]+$/.test(entry.path) && entry.kind === 'set'));
+            assert.match(operation.data.inventoryHistoryRevision,/^[\w-]{8,36}$/u);
+            assert.equal(persisted?.inventoryHistoryRevision,operation.data.inventoryHistoryRevision);
+            delete operation.data.inventoryHistoryRevision;
+            delete persisted.inventoryHistoryRevision;
+        }
+        assert.deepEqual(projected,reference.payments[index],'FINANCIAL_REFERENCE_PLAN_DRIFT '+actual.kind);
     }
     assert.deepEqual(quickPay,reference.quickPay,'FINANCIAL_REFERENCE_QUICKPAY_DRIFT');
     return {status:'PASS',required:true,payments:payments.length,quickPay:'PASS',referenceSHA256:REFERENCE_SHA,

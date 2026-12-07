@@ -2,12 +2,32 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {buildImportGraph,rewriteCacheGraph,buildTag} from '../v11r2/import-graph.mjs';
-import {runtimeHash} from '../v11r2/cutover.mjs';
+import {digest,fileDigest,runtimeHash} from '../v11r2/cutover.mjs';
 import {verifySourceIdentity} from '../v11r2/source-identity.mjs';
+import {benchmarkManifestSHA256} from './r151-measurement-pin.mjs';
 export const root=path.resolve(process.env.A9R16_SOURCE_ROOT||process.cwd());
-export const sourceIdentity=verifySourceIdentity(root,runtimeHash(root));
+function verifyMeasurementSource() {
+ const manifest=fs.readFileSync(new URL('./r151-measurement-manifest.json',import.meta.url),'utf8');
+ assert.equal(digest(manifest),benchmarkManifestSHA256,'A9R16_MEASUREMENT_MANIFEST_MISMATCH');
+ const selected=process.env.A9R16_R151_LINEAGE;
+ assert(['baseline','candidate','stock','excel','cutover','finalization','late-profile'].includes(selected),'A9R16_MEASUREMENT_LINEAGE_REQUIRED');
+ const source=JSON.parse(manifest)[selected];
+ assert.equal(runtimeHash(root),source.runtimeSHA256,'SOURCE_RUNTIME_NOT_ACCEPTED');
+ assert.equal(runtimeHash(path.join(root,'public')),source.runtimeSHA256,'PUBLIC_RUNTIME_NOT_ACCEPTED');
+ for(const [name,expected] of Object.entries({'firestore.rules':source.rulesSHA256,'firestore.indexes.json':source.indexesSHA256})) {
+  assert.equal(fileDigest(path.join(root,name)),expected,name);
+ }
+ for(const [name,expected] of Object.entries(source.canonicalRuntimeFiles)) for(const parent of [root,path.join(root,'public')]) {
+  assert.equal(fileDigest(path.join(parent,name)),expected,name);
+ }
+ assert.equal(buildTag(fs.readFileSync(path.join(root,'js/main.js'),'utf8')).tag,source.buildTag);
+ return source;
+}
+export const sourceIdentity=process.env.A9R16_R151_LINEAGE ? verifyMeasurementSource() : verifySourceIdentity(root,runtimeHash(root));
 export const tag=sourceIdentity.buildTag;
-export const canonicalJS=Object.keys(JSON.parse(fs.readFileSync(path.join(root,sourceIdentity.manifest),'utf8')).canonicalRuntimeFiles).filter(f=>f.endsWith('.js'));
+const canonicalFiles=sourceIdentity.canonicalRuntimeFiles ??
+ JSON.parse(fs.readFileSync(path.join(root,sourceIdentity.manifest),'utf8')).canonicalRuntimeFiles;
+export const canonicalJS=Object.keys(canonicalFiles).filter(f=>f.endsWith('.js'));
 export function fullGraph(){return buildImportGraph(root,{},canonicalJS);}
 export function inventory(graph=fullGraph()){
  const groups=new Map();

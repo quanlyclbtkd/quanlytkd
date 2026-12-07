@@ -8,7 +8,7 @@
  *   - Commits local stores and invalidates affected domains once after success.
  *   - Finance / inventory / multi-item writes are intentionally out of scope.
  */
-import { StudentService } from "../services/students.service.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-inventory-sync-20261206";
 
 const BUILD = 'student-status-command-cutover-20260722-v5u1';
 const PHASE = '4K-6V5U-1';

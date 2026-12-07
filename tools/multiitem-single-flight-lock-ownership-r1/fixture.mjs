@@ -46,7 +46,10 @@ export async function loadFixtureAuthority(root) {
     window.userRole='admin';
     await load('js/core/transactionCanonicalBoundary.js');
     await load('js/core/tuitionDebtCanonical.js');
-    const version='?v=a9r18-inventory-stock-authority-r1-20261108';
+    const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+    const typed = html.match(/examFinancialDocument[.]js([?]v=[^'"]+)/u);
+    const version=typed?.[1] || '?v=a9r18-inventory-stock-authority-r1-20261108';
+    const financialDocument = typed ? await load('js/core/examFinancialDocument.js',version) : null;
     const {FinanceService}=await load('js/services/finance.service.js',version);
     const {InventoryService}=await load('js/services/inventory.service.js',version);
     const {TuitionCommandBoundary}=await load('js/core/tuitionCommandBoundary.js',version);
@@ -62,7 +65,7 @@ export async function loadFixtureAuthority(root) {
         source('window.buildMultiItemTuitionPackageMonths =','window.debugMultiItemTuitionPackageCoverage'),
         handler,
     ].join('\n');
-    return {handler,code,FinanceService,InventoryService,TuitionCommandBoundary,format,guard};
+    return {handler,code,FinanceService,InventoryService,TuitionCommandBoundary,format,guard,financialDocument};
 }
 
 let scenarioGeneration=0;
@@ -94,11 +97,27 @@ export function openFixture(auth,id,options={}) {
             sessionEpoch:generation,authGeneration:generation,role:window.userRole};
     };
     context(initialClub,actor,originalGeneration);
+    const supportsMonthProof=typeof FinanceService.getVerifiedFinancialMonthStamp==='function';
+    const alwaysReadsMonth=typeof FinanceService.getCurrentMonthProjection==='function';
+    if (supportsMonthProof) window.getCanonicalTransactionReadMode=()=>options.reads ? 'legacy' : 'canonical';
     const mode=window.getCanonicalTransactionReadMode(initialClub,MONTH);
     window.__store={db,clubId:initialClub,auth:{currentUser:actor},currentUser:actor,profiles,transactions:[],
         allTransactions:[],invRef:{path:'clubs/A/inventory'},colRef:{path:'clubs/A/transactions'},_activeTxReadMode:mode,
         _activeTxProjectionEpoch:originalGeneration,transactionCoverage:{clubId:initialClub,month:MONTH,ready:true,
             complete:!options.reads,pageServerComplete:!options.reads,readMode:mode,pageEvidence:{epoch:originalGeneration}}};
+    if (supportsMonthProof && !options.reads) {
+        const current=window.__verifiedAuthContextState;
+        window.__receiptSettingsAuthority={
+            ready:true, clubId:initialClub,
+            principal:JSON.stringify([current.uid,current.clubId,current.generation,current.role,current.coachBranch,current.ready]),
+            config:{canonicalTransactionReadVersion:1,canonicalTransactionReadMonths:[MONTH],
+                financialMonthCoverage:{schema:'r14-financial-month-coverage-v1',clubId:initialClub,revision:'fixture-r823',
+                    months:{[MONTH]:{receipts:0,unresolved:0,idDigest:'a'.repeat(64),totalsDigest:'b'.repeat(64)}}}},
+        };
+        const evidence=window.__store.transactionCoverage.pageEvidence;
+        evidence.meta={canonical:{trusted:true,financialMonthStamp:FinanceService.getVerifiedFinancialMonthStamp(MONTH)}};
+        evidence.rows={canonical:[]};
+    }
     window.allProfiles=profiles; window.allTransactions=[];
     if (FinanceService.stageExamReceipt) {
         window.__store.clubData = { examQuarterSealV1: { phase:'active', schema:'guarded-receipt-v1', revision:'fixture-r9',
@@ -152,26 +171,52 @@ export function openFixture(auth,id,options={}) {
     const firstRead=options.readBarrier ? barrier() : null;
     const sdk={
         ...sdkBase,
+        ...(supportsMonthProof ? {
+            collection(db,...parts) {
+                const ref=sdkBase.collection(db,...parts);
+                return {...ref,parent:{id:parts[1],path:parts.slice(0,-1).join('/')}};
+            },
+            doc(first,...parts) {
+                return first?.path && parts.length ? sdkBase.doc(db,first.path,...parts) : sdkBase.doc(first,...parts);
+            },
+        } : {}),
         query:(ref,...clauses)=>({ref,clauses}),
         where:(field,op,value)=>({field,op,value}),
+        or:(...clauses)=>({operator:'or',clauses}),
         limit:value=>({limit:value}),
         getDoc:deniedApi('getDoc'),
         getDocFromServer(ref) {
+            if (supportsMonthProof && ref.path === 'clubs/A/settings/main_config') return Promise.resolve({
+                metadata:{fromCache:false,hasPendingWrites:false},data:()=>window.__receiptSettingsAuthority?.config || {},
+            });
             if (ref.path === 'clubs/A') return Promise.resolve({
                 exists: () => true,
                 metadata: { fromCache: false, hasPendingWrites: false },
                 data: () => window.__store.clubData,
             });
+            if (auth.financialDocument && ref.path === 'clubs/A/examObligations/2026-Q4') {
+                // Test only the committed snapshot interface used by the actual FinanceService.
+                return Promise.resolve({
+                    exists: () => true,
+                    metadata: { fromCache: false, hasPendingWrites: false },
+                    data: () => ({
+                        schema: 'trusted-exam-quarter-v2', financialSchema: 'typed-payment-parts-v2',
+                        phase: 'ACTIVE', period: '2026-Q4', revision: 'fixture-r9',
+                        unresolved: 0, blockedProfiles: {}, historyDigest: 'a'.repeat(64),
+                    }),
+                });
+            }
             assert.match(ref.path,/^clubs\/A\/examObligations\/2026-Q4\/participants\//u);
             return sdkBase.getDoc(ref);
         },
         setDoc:deniedApi('setDoc'), updateDoc:deniedApi('updateDoc'), deleteDoc:deniedApi('deleteDoc'),
         onSnapshot:deniedApi('onSnapshot'),
+        getCountFromServer:async()=>({data:()=>({count:0})}),
         async getDocs(query) {
-            assert.ok(options.reads,'Unexpected evidence query');
+            assert.ok(options.reads || alwaysReadsMonth,'Unexpected evidence query');
             emit('evidence-getDocs',{path:query.ref.path,clauses:query.clauses});
             if(firstRead && eventsOf('evidence-getDocs').length===1) await firstRead.promise;
-            return {docs:[],metadata:{fromCache:options.reads==='cache',hasPendingWrites:false}};
+            return {docs:[],empty:true,metadata:{fromCache:options.reads==='cache',hasPendingWrites:false}};
         },
         writeBatch(...args) {
             if(options.failPreparation) {emit('primary-preparation-rejected');throw Error('fixture native preparation exception');}

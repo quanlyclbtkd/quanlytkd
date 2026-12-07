@@ -39,7 +39,7 @@ function guardViewer() {
 
 function _reportActionContext(method) {
   const a=window.__verifiedAuthContextState||{},s=window.__store||{};
-  const controls=method==='exportAttendanceExcel'?['att_month','att_month_branch']:method==='executeExcelExport'?['excel_year','excel_periodType','excel_periodValue','filterMonth']:method==='executeTaxExport'?['taxYear','taxPeriodType','taxPeriodValue']:method==='exportExamPaidList'?['filterMonth']:[];
+  const controls=method==='exportAttendanceExcel'?['att_month','att_month_branch']:method==='executeExcelExport'?['excel_year','excel_periodType','excel_periodValue']:method==='executeTaxExport'?['taxYear','taxPeriodType','taxPeriodValue']:method==='exportExamPaidList'?['filterMonth']:[];
   return JSON.stringify([a.uid,a.role,a.clubId,a.ready,a.generation,a.branchGeneration,a.assignmentVersion,a.allowedBranches,a.activeBranch,a.coachBranch,a.branchSelectionPending,a.sessionEpoch,a.authGeneration,window.userRole,s.currentUser?.uid,s.clubId,controls.map(id=>getEl(id)?.value)]);
 }
 function runActionOnce(key,executor) {
@@ -55,6 +55,10 @@ function runActionOnce(key,executor) {
 
 function showModuleError(label, error) {
   if(error?.code==='reports/stale-context')return;
+  if (['reports/exam-evidence-changed','reports/exam-evidence-unavailable','reports/reload-required','reports/release-unavailable','reports/offline'].includes(error?.code)) {
+    window.showToast?.(error.message, 5000);
+    return;
+  }
   console.error(`[4K-6U] ${label} lazy module failed:`, error);
   const message = `❌ Không thể tải mô-đun ${label}. Vui lòng kiểm tra mạng và thử lại.`;
   if (typeof window.showToast === 'function') window.showToast(message, 5000);
@@ -74,7 +78,7 @@ async function ensureReportsApi() {
   if (reportsApi) return reportsApi;
   if (!reportsModulePromise) {
     // Compatibility marker: ../reports.js?v=release-authority-exam-state-purity-firebase-final-verification-20260829-v5u6h6
-    reportsModulePromise = import("../reports.js?v=a9r18-exam-usability-r13-20261202")
+    reportsModulePromise = import("../reports.js?v=a9r18-r15-1-exam-late-profile-20261207")
       .then((mod) => {
         if (typeof mod.initReports !== 'function') {
           throw new Error('reports.js không export initReports()');

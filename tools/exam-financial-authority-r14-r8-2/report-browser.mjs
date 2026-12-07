@@ -12,14 +12,16 @@ const original = fs.readFileSync(base, 'utf8');
 assert.equal(createHash('sha256').update(original).digest('hex'),
     '9a6a19351b91b103afd17267121bc80bfb4a4f43a7479c35c19b4276ae8171e6');
 let harness = original.slice(0, original.indexOf('async function openExam('));
-harness = harness.replace('        export async function getDocFromServer(ref) {', `        const log = (method, docs, error) => {
-            (window.__reportSdkReads ||= []).push({method, size:docs?.size ?? null,
+harness = harness.replace('        export async function getDocFromServer(ref) {', `        const log = (method, docs, error, started, ref) => {
+            (window.__reportSdkReads ||= []).push({method, size:docs?.size ?? null, started, ended:performance.now(),
+                path:ref?.path || ref?._query?.path?.canonicalString?.() || null,
                 ids:window.__r82BenchmarkIds ? docs?.docs?.map(doc => doc.id) : undefined, cache:docs?.metadata?.fromCache ?? null, pending:docs?.metadata?.hasPendingWrites ?? null,
                 error:error?.code ?? null});
         };
         export async function getDoc(ref) {
-            try { const snap = await sdk.getDoc(ref); log('getDoc', snap); return snap; }
-            catch (error) { log('getDoc', null, error); throw error; }
+            const started=performance.now();
+            try { const snap = await sdk.getDoc(ref); log('getDoc', snap,null,started,ref); return snap; }
+            catch (error) { log('getDoc', null,error,started,ref); throw error; }
         }
         export function onSnapshot(ref, ...args) {
             log('onSnapshot', null);
@@ -31,16 +33,23 @@ harness = harness.replace('        export async function getDocFromServer(ref) {
             return sdk.onSnapshot(ref, ...args);
         }
         export async function getDocs(ref) {
-            try { const snap = await sdk.getDocs(ref); log('getDocs', snap); return snap; }
-            catch (error) { log('getDocs', null, error); throw error; }
+            const started=performance.now();
+            try { const snap = await sdk.getDocs(ref); log('getDocs', snap,null,started,ref); return snap; }
+            catch (error) { log('getDocs', null,error,started,ref); throw error; }
         }
         export async function getDocsFromServer(ref) {
-            try { const snap = await sdk.getDocsFromServer(ref); log('getDocsFromServer', snap); return snap; }
-            catch (error) { log('getDocsFromServer', null, error); throw error; }
+            const started=performance.now();
+            try { const snap = await sdk.getDocsFromServer(ref); log('getDocsFromServer', snap,null,started,ref); return snap; }
+            catch (error) { log('getDocsFromServer', null,error,started,ref); throw error; }
         }
-        export async function getDocFromServer(ref) {`);
+        export async function getCountFromServer(ref) {
+            const started=performance.now();
+            try { const result=await sdk.getCountFromServer(ref); log('getCountFromServer',{size:result.data().count},null,started,ref); return result; }
+            catch (error) { log('getCountFromServer',null,error,started,ref); throw error; }
+        }
+        export async function getDocFromServer(ref) { const measurementStart=performance.now();`);
 harness = harness.replace('            if (trace) (window.__examServerReads ||= []).push({path:ref.path, exists:snap.exists(),',
-    "            log('getDocFromServer', snap);\n            if (trace) (window.__examServerReads ||= []).push({path:ref.path, exists:snap.exists(),");
+    "            log('getDocFromServer',snap,null,measurementStart,ref);\n            if (trace) (window.__examServerReads ||= []).push({path:ref.path, exists:snap.exists(),");
 harness = harness.replace("        if (url.href === xlsxUrl)", `        if (url.href === 'https://cdn.jsdelivr.net/npm/chart.js' && process.env.R82_CHART_JS_PATH) {
             return route.fulfill({ contentType:'application/javascript', path: process.env.R82_CHART_JS_PATH });
         }

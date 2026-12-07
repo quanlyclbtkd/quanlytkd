@@ -15,7 +15,7 @@ const cases = [];
 const record = test => cases.push({test,status:'PASS'});
 const colRef = {parent: {id:'demo-report-contract'}};
 
-function source(getDocs, certificates = [], requireMarker = false) {
+function source(getDocs, certificates = [], requireMarker = false, count = 0) {
     globalThis.window = { _fb_init: {
         getDocs,
         doc:(...parts)=>({parts}),
@@ -25,6 +25,7 @@ function source(getDocs, certificates = [], requireMarker = false) {
                 months:Object.fromEntries(certificates.map(month=>[month,{receipts:1,unresolved:0,idDigest:'a'.repeat(64),totalsDigest:'b'.repeat(64)}]))} : undefined,
         })}),
         getDocsFromServer:getDocs,
+        getCountFromServer:async()=>({data:()=>({count})}),
         query:(ref,...filters)=>({ref,filters}),
         where:(...where)=>({where}),
         startAfter:cursor=>({cursor}),
@@ -128,7 +129,7 @@ const historical = doc('component-only',{...amounts('2026-01',40000), id:'non-au
 const old = doc('without-index', {type:'Học phí',date:'2026-12-01',amount:15000,
     paymentComponents:[{kind:'tuition',month:'2026-01',amount:15000}]});
 const recorded = doc('recorded-only',{type:'Chi phí',date:'2025-12-30',txMonth:'2026-01',amount:30000});
-source(async()=>snapshot([historical,old,recorded]));
+source(async()=>snapshot([historical,old,recorded]),[],false,3);
 const legacy = await period();
 assert.equal(legacy.source,'bounded-legacy');
 assert.deepEqual(legacy.transactions.map(tx=>tx.id),['component-only','without-index','recorded-only']);
@@ -138,7 +139,7 @@ record('small-legacy-covered-by-server-with-physical-ids');
 source(async query=>{
     assert.deepEqual(query.filters[0].where,['accountingMonths','array-contains','2026-01']);
     return snapshot([historical]);
-},['2026-01'],true);
+},['2026-01'],true,1);
 assert.deepEqual((await period()).transactions.map(tx=>tx.id),['component-only']);
 record('canonical-coverage-only-queries-accounting-months');
 
@@ -148,7 +149,7 @@ source(async query=>{
     trace.push(count);
     if (count===1) return snapshot([]);
     return snapshot(Array.from({length:500},(_,i)=>doc(String(i),historical.data())));
-},['2026-01'],true);
+},['2026-01'],true,500);
 const configRead=window._fb_init.getDocFromServer;
 let revision=0;
 window._fb_init.getDocFromServer=async args=>{
@@ -158,15 +159,15 @@ window._fb_init.getDocFromServer=async args=>{
     return {...raw,data:()=>value};
 };
 await assert.rejects(period({maxPages:1}),{code:'finance/coverage-changed'});
-assert.deepEqual(trace,[500,1]);
+assert.deepEqual(trace,[500]);
 assert.equal(revision,2);
-record('marker-changed-after-empty-terminal-witness');
+record('marker-changed-after-count-confirmed-final-page');
 
-source(async()=>snapshot(Array.from({length:201},(_,i)=>doc(String(i),amounts('2026-01',1)))));
+source(async()=>snapshot(Array.from({length:201},(_,i)=>doc(String(i),amounts('2026-01',1)))),[],false,201);
 await assert.rejects(period(),{code:'finance/report-coverage-unverified'});
 record('unindexed-history-beyond-cap-blocked');
 
-source(async()=>snapshot([doc('invalid-calendar',{...amounts('2026-01',40000), date:'2026-02-30', txMonth:'2026-01'})]));
+source(async()=>snapshot([doc('invalid-calendar',{...amounts('2026-01',40000), date:'2026-02-30', txMonth:'2026-01'})]),[],false,1);
 await assert.rejects(period(),{code:'finance/report-reconciliation-required'});
 record('invalid-calendar-blocks-report');
 

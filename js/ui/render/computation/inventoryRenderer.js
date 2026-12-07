@@ -252,7 +252,8 @@ export function computeAndCacheInventory(allInventory, allTransactions, params) 
     const _pg = typeof window.getInventoryHistoryPaginationState === 'function'
         ? window.getInventoryHistoryPaginationState()
         : null;
-    const _pgKey = _pg ? `${_pg.loadedCount || 0}:${_pg.hasMore ? 1 : 0}:${_pg.loading ? 1 : 0}:${_pg.error ? 1 : 0}` : 'none';
+    const _pgKey = _pg ? JSON.stringify([_pg.loadedCount, _pg.hasMore, _pg.loading, _pg.error,
+        _pg.stale, _pg.countStatus, _pg.lastVerifiedCount?.count]) : 'none';
     const paramsKey = `${curTabId}|${search}|admin:${isAdmin ? 1 : 0}|pg:${_pgKey}`;
     const dataVersion = Number(_st._dataVersion || 0); // diagnostics only
     if (
@@ -358,10 +359,17 @@ export function computeAndCacheInventory(allInventory, allTransactions, params) 
                 uniformTxRows += `<tr id="inventoryLoadMoreRow"><td colspan="6" style="${common}color:#64748b;font-weight:700;">⏳ Đang tải 100 giao dịch Kho gần nhất...</td></tr>`;
             } else if (pg.error) {
                 uniformTxRows += `<tr id="inventoryLoadMoreRow"><td colspan="6" style="${common}color:#b45309;"><div style="font-weight:800;margin-bottom:8px;">⚠️ Không tải được lịch sử Kho</div><button type="button" class="btn-sm bg-amber-500 text-white" onclick="window.refreshInventoryHistory?.('inventory-history-retry')">Thử lại</button></td></tr>`;
+            } else if (pg.stale || ['stale','source-unverified','count-mismatch','unavailable'].includes(pg.countStatus)) {
+                const historical = pg.lastVerifiedCount ? ` · Lần đếm server gần nhất: ${pg.lastVerifiedCount.count} phiếu` : '';
+                uniformTxRows += `<tr id="inventoryLoadMoreRow"><td colspan="6" style="${common}color:#92400e;">
+                    <div style="margin-bottom:8px;">Tổng phiếu hiện tại chưa xác minh${historical}</div>
+                    <button type="button" class="btn-sm bg-amber-500 text-white" onclick="window.refreshInventoryHistory?.('inventory-history-retry')" ${pg.loading ? 'disabled' : ''}>Làm mới lịch sử</button>
+                </td></tr>`;
             } else if (pg.hasMore) {
                 uniformTxRows += `<tr id="inventoryLoadMoreRow"><td colspan="6" style="${common}"><button type="button" class="btn-sm bg-blue-600 text-white" style="min-width:210px;padding:10px 16px;" onclick="window.loadMoreInventoryHistory(event)" ${pg.loading ? 'disabled' : ''}>${pg.loading ? '⏳ Đang tải...' : `⬇ Tải thêm ${pg.pageSize} giao dịch`}</button><div style="font-size:0.68rem;color:#64748b;margin-top:6px;">Đã tải ${pg.loadedCount} giao dịch</div></td></tr>`;
             } else if (pg.loaded) {
-                uniformTxRows += `<tr id="inventoryLoadMoreRow"><td colspan="6" style="${common}color:#64748b;font-size:0.72rem;font-weight:700;">✓ Đã tải hết ${pg.loadedCount} giao dịch Kho</td></tr>`;
+                const countLabel = pg.countEvidence ? `✓ Đã xác minh ${pg.loadedCount} phiếu Kho` : `Đã tải ${pg.loadedCount} dòng lịch sử`;
+                uniformTxRows += `<tr id="inventoryLoadMoreRow"><td colspan="6" style="${common}color:#64748b;font-size:0.72rem;font-weight:700;">${countLabel}</td></tr>`;
             }
         }
 

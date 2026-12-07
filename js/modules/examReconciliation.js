@@ -1,6 +1,6 @@
 import { isExamPeriod, quarterFromMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { certifyExamQuarter, pauseExamQuarterCertification } from "../services/examQuarterCertification.js?v=a9r18-r15-exam-cancellation-20261205";
+import { certifyExamQuarter, pauseExamQuarterCertification } from "../services/examQuarterCertification.js?v=a9r18-r15-1-system-sync-20261206";
 import { requireVerifiedHistorySnapshot } from '../services/examHistorySegments.js?v=a9r18-exam-history-r14-r4-20261203';
 
 const decisions = {

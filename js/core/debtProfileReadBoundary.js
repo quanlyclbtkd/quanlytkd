@@ -155,6 +155,7 @@
     const COVERAGE_STATE = Object.freeze({
         FRESH: 'FRESH',
         TRANSIENT_LOCAL_WRITE: 'TRANSIENT_LOCAL_WRITE',
+        STALE_SERVER: 'STALE_SERVER',
         NOT_READY: 'NOT_READY',
     });
 
@@ -167,7 +168,7 @@
             && !!String(auth.uid || '')
             && String(listener.activeOwnerUid || '') === String(auth.uid || '')
             && Number(listener.authoritySessionEpoch) === Number(auth.generation);
-        const transient = isAdminRole(ctx.role)
+        const samePreviousAuthority = isAdminRole(ctx.role)
             && source?.sameClub === true
             && source?.sameSession === true
             && sameOwner
@@ -177,10 +178,10 @@
             && source?.fullAuthorityComplete === true
             && source?.completeStore === true
             && source?.authorityServerConfirmed === true
-            && source?.authorityHasPendingWrites === true
             && source?.authorityFreshness === 'stale'
             && source?.authorityMode === 'full-profiles-authoritative';
-        return transient ? COVERAGE_STATE.TRANSIENT_LOCAL_WRITE : COVERAGE_STATE.NOT_READY;
+        if (!samePreviousAuthority) return COVERAGE_STATE.NOT_READY;
+        return source.authorityHasPendingWrites ? COVERAGE_STATE.TRANSIENT_LOCAL_WRITE : COVERAGE_STATE.STALE_SERVER;
     }
 
     // R2R5.1-SYNC diagnostics live inside the existing Debt coverage owner.

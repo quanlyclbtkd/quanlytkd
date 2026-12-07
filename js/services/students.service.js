@@ -674,12 +674,13 @@ export const StudentService = {
         const base = category + '|||' + size;
         const batch = writeBatch(db);
         batch.set(itemRef, payload);
-        if (size && qty > 0) {
-            batch.set(doc(db, 'clubs', clubId, 'settings', 'inventory_stats'), {
+        batch.set(doc(db, 'clubs', clubId, 'settings', 'inventory_stats'), {
+            inventoryHistoryRevision: doc(invRef).id,
+            ...(size && qty > 0 ? {
                 [base + '_balance']: increment(-qty),
                 [base + '_out']: increment(qty)
-            }, { merge: true });
-        }
+            } : {})
+        }, { merge: true });
         await batch.commit();
         window.mergeInventoryIntoRuntimeStore?.({ id: itemRef.id, ...payload }, 'student-service-add-inventory');
         window.notifyInventoryMutation?.('student-service-add-inventory', { writeThrough: true });

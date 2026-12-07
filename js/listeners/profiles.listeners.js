@@ -46,7 +46,7 @@ import {
     classifyProfileStatus,
 } from '../data/profileStatusConfig.js';
 import { getListenerMetrics } from '../utils/listeners.js';
-import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-exam-usability-r13-20261202";
+import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r15-1-exam-late-profile-20261207";
 
 // ── Backward compat aliases (Phase 3.7B callers dùng tên cũ) ──────────────
 export { getActiveQueryValues as getActiveStatusValues };
@@ -164,6 +164,91 @@ let _quitAuthorityPromise = null;
 let _quitContextRetryArmed = false;
 let _quitContextRetryTimer = null;
 let _quitContextRetryHandlers = [];
+let _profilesReconnectTimer = null;
+let _profilesReconnectPhase = 'idle';
+let _profilesReconnectAttempts = 0;
+let _profilesReconnectLastAt = -Infinity;
+let _profilesReconnectEventsBound = false;
+const PROFILE_SERVER_RESUME_MS = 3500;
+const PROFILE_RECONNECT_DEADLINE_MS = 12000;
+const PROFILE_RECONNECT_COOLDOWN_MS = 30000;
+
+function _clearProfilesReconnectTimer() {
+    clearTimeout(_profilesReconnectTimer);
+    _profilesReconnectTimer = null;
+}
+
+function _profilesReconnectState(phase) {
+    _profilesReconnectPhase = phase;
+    _updateWindowMetrics();
+    window.invalidateByDomain?.('debt', 'profiles-reconnect-' + phase);
+}
+
+function _profilesReconnectOwner() {
+    return _ctx && _state.role === 'admin'
+        && _state.authorityClubId === _ctx.clubId && _state.activeListenerKey
+        && _currentVerifiedOwnerMatches(_ctx, _state.authoritySessionEpoch, _state.activeOwnerUid);
+}
+
+function _waitingForFirstProfilesSnapshot() {
+    return _profilesReconnectOwner() && !_state.authorityServerConfirmed && _state.authorityFreshness === 'pending';
+}
+
+function _canReconnectNow(manual = false) {
+    return _profilesReconnectOwner() && !_state.authorityHasPendingWrites && window.navigator?.onLine !== false
+        && window.document?.visibilityState !== 'hidden' && (
+            (_state.authorityServerConfirmed && _state.authorityFreshness === 'stale')
+            || (manual && _waitingForFirstProfilesSnapshot() && ['first-timeout','first-error'].includes(_profilesReconnectPhase))
+        );
+}
+
+function _watchProfilesServer(generation) {
+    _profilesReconnectTimer = setTimeout(() => {
+        _profilesReconnectTimer = null;
+        if (generation !== _activeMountGeneration || !_profilesReconnectOwner()) return;
+        if (_waitingForFirstProfilesSnapshot()) _profilesReconnectState('first-timeout');
+        else if (_state.authorityFreshness === 'stale') _profilesReconnectState('retry-required');
+    }, PROFILE_RECONNECT_DEADLINE_MS);
+}
+
+export function retryProfilesAuthority(reason = 'manual') {
+    const manual = reason === 'manual';
+    if (!_canReconnectNow(manual) || ['reconnecting','cleanup-blocked'].includes(_profilesReconnectPhase)) return false;
+    const first = _waitingForFirstProfilesSnapshot();
+    const key = _state.activeListenerKey;
+    if (typeof window.hasListener !== 'function' || typeof window.removeListener !== 'function') return false;
+    _clearProfilesReconnectTimer();
+    const now = performance.now();
+    if (now - _profilesReconnectLastAt < (manual ? PROFILE_SERVER_RESUME_MS : PROFILE_RECONNECT_COOLDOWN_MS)) {
+        _profilesReconnectState(first ? 'first-timeout' : 'retry-required');
+        return false;
+    }
+    _profilesReconnectLastAt = now;
+    _profilesReconnectAttempts++;
+    _profilesReconnectState('reconnecting');
+    ++_activeMountGeneration; // Invalidate queued callbacks before disposing the old slot.
+    const failures = getListenerMetrics().unsubscribeErrors;
+    if (window.hasListener(key)) window.removeListener(key, 'profiles-reconnect:' + reason);
+    if (window.hasListener(key) || getListenerMetrics().unsubscribeErrors !== failures) {
+        _profilesReconnectState('cleanup-blocked');
+        return false;
+    }
+    if (!mountActiveProfilesListener({ ..._ctx, reason: 'profiles-reconnect:' + reason })) {
+        _profilesReconnectState(first ? 'first-error' : 'retry-required');
+        return false;
+    }
+    if (_profilesReconnectPhase === 'reconnecting') _watchProfilesServer(_activeMountGeneration);
+    return true;
+}
+
+function _scheduleProfilesReconnect() {
+    if (!_canReconnectNow() || _profilesReconnectTimer || _profilesReconnectPhase !== 'idle') return;
+    const generation = _activeMountGeneration;
+    _profilesReconnectTimer = setTimeout(() => {
+        _profilesReconnectTimer = null;
+        if (generation === _activeMountGeneration) retryProfilesAuthority('server-resume-timeout');
+    }, PROFILE_SERVER_RESUME_MS);
+}
 
 function _currentVerifiedOwnerMatches(context, capturedEpoch, capturedUid) {
     const auth = window.__verifiedAuthContextState;
@@ -478,6 +563,8 @@ function _updateWindowMetrics() {
         fullAuthorityComplete:              _state.fullAuthorityComplete,
         authorityServerConfirmed:           _state.authorityServerConfirmed,
         authorityFreshness:                 _state.authorityFreshness,
+        authorityReconnectPhase:            _profilesReconnectPhase,
+        authorityReconnectAttempts:         _profilesReconnectAttempts,
         authorityHasPendingWrites:          _state.authorityHasPendingWrites,
         authoritySnapshotVersion:           _state.authoritySnapshotVersion,
         authoritySessionEpoch:              _state.authoritySessionEpoch,
@@ -670,6 +757,12 @@ export function mountActiveProfilesListener(context) {
         _currentVerifiedOwnerMatches(context, _state.authoritySessionEpoch, _state.activeOwnerUid) &&
         _normalizeRole(_state.role) === _contextRole(context) &&
         _normalizeBranchForAuthority(_state.coachBranch) === _normalizeBranchForAuthority(coachBranch);
+    if (sameVerifiedListenerOwner && _profilesReconnectPhase === 'cleanup-blocked') return false;
+    if (!isCoach && !_profilesReconnectEventsBound) {
+        _profilesReconnectEventsBound = true;
+        window.addEventListener?.('online', _scheduleProfilesReconnect);
+        window.document?.addEventListener?.('visibilitychange', _scheduleProfilesReconnect);
+    }
     // B6 L01: idempotence requires the complete expected topology, not just
     // the primary key. Reuse the SAME owner/generation to repair only a missing
     // existing slot; never reset a healthy subscription or its active map.
@@ -730,6 +823,7 @@ export function mountActiveProfilesListener(context) {
     // Restored slots have a fresh first snapshot even if the sibling is healthy.
     // Do not let the old slot's metadata latch skip that initial delivery.
     if (repairSameOwnerSlot && !primaryRegistered) {
+        _state.activeListenerFailed = false;
         _state.coachRosterVerifiedInSession = false;
         _state.coachPrimaryServerSeen = false;
         _state.coachCanonicalActiveMap = {};
@@ -741,7 +835,7 @@ export function mountActiveProfilesListener(context) {
         _state.coachLegacyActiveMap = {};
         _state.coachLegacyFailed = false;
     }
-    if (repairSameOwnerSlot) _invalidateAll('coach-listener-slot-repair-pending');
+    if (repairSameOwnerSlot && isCoach) _invalidateAll('coach-listener-slot-repair-pending');
     if (!isCoach && !repairSameOwnerSlot) {
         _state.authorityClubId = clubId;
         _state.fullAuthoritySnapshotSeen = false;
@@ -909,6 +1003,7 @@ export function mountActiveProfilesListener(context) {
                     if (!serverVerified) {
                         _state.authorityFreshness = wasVerified ? 'stale' : 'pending';
                         _updateWindowMetrics();
+                        if (!_state.authorityHasPendingWrites) _scheduleProfilesReconnect();
                         try { window.DebtProfileReadBoundary?.markActiveSyncStage?.('profilePendingSnapshotAt', { clubId }); } catch (_) {}
                         if (typeof window.invalidateByDomain === 'function') window.invalidateByDomain('debt', 'profiles-snapshot-unverified');
                         if (typeof window.invalidateDashboard === 'function') window.invalidateDashboard('profiles-snapshot-unverified');
@@ -926,6 +1021,8 @@ export function mountActiveProfilesListener(context) {
                         return;
                     }
                     _state.authorityServerConfirmed = true;
+                    _clearProfilesReconnectTimer();
+                    _profilesReconnectPhase = 'idle';
                     _state.authorityFreshness = 'fresh';
                     _state.authorityHasPendingWrites = false;
                     _state.authoritySnapshotVersion++;
@@ -963,6 +1060,7 @@ export function mountActiveProfilesListener(context) {
                     // profile authority to the existing Exam presentation owner;
                     // hidden Exam remains zero-DOM-work and tab-entry renders RAM.
                     _routeExamFromProfileAuthority('full-profiles-authoritative-snapshot', clubId);
+                    window.syncClubStatsCache?.schedule?.('profiles-server-confirmed');
 
                     // Initial snapshot is complete even when the club has zero profiles.
                     if (!isCoach && _state.activeSnapshotCount === 1 && !_state.dashboardHydrationReconciled &&
@@ -1012,10 +1110,7 @@ export function mountActiveProfilesListener(context) {
                         !_currentVerifiedOwnerMatches(context, capturedAuthEpoch, capturedAuthUid)) return;
                     _state.activeListenerFailed = true;
                     _state.activeQueryErrorCount++;
-                    console.warn(
-                        '[ProfilesListener] Active query lỗi:', err.code || err.message,
-                        '— fallback'
-                    );
+                    console.warn('[ProfilesListener] Active query lỗi:', err.code || err.message);
                     if (isCoach) {
                         _state.coachRosterVerifiedInSession = false;
                         _state.coachPrimaryServerSeen = false;
@@ -1024,6 +1119,9 @@ export function mountActiveProfilesListener(context) {
                         _updateWindowMetrics();
                         if (err?.code === 'permission-denied') window.invalidateCoachBranchAuthority?.(err.code);
                         if (err?.code !== 'permission-denied') loadCoachBranchProfilesFallback('active-query-error:' + (err.code || 'unknown'));
+                    } else if (_waitingForFirstProfilesSnapshot()) {
+                        _clearProfilesReconnectTimer();
+                        _profilesReconnectState(err?.code?.split('/').at(-1) === 'permission-denied' ? 'first-denied' : 'first-error');
                     } else loadFullProfilesFallback('active-query-error:' + (err.code || 'unknown'));
                 }
             );
@@ -1119,6 +1217,11 @@ export function mountActiveProfilesListener(context) {
             }
         );
     }
+    const mounted = window.hasListener?.(key) === true;
+    if (mounted && _profilesReconnectPhase === 'idle' && !_profilesReconnectTimer && _waitingForFirstProfilesSnapshot()) {
+        _watchProfilesServer(mountGeneration);
+    }
+    return mounted && (!legacyKey || window.hasListener(legacyKey));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1130,6 +1233,7 @@ export function mountActiveProfilesListener(context) {
  * @param {string} [reason]
  */
 export function cleanupActiveProfilesListener(reason) {
+    _clearProfilesReconnectTimer();
     if (_state.activeListenerKey && window.removeListener) {
         window.removeListener(_state.activeListenerKey, reason || 'cleanup-active-profiles');
     }
@@ -1598,9 +1702,10 @@ export async function loadFullProfilesFallback(reason) {
         return true;
     }
 
-    // D1C3B2: a registered listener with no initial snapshot is PENDING,
-    // not failed. An eight-second Debt wait timeout must never dispose it.
-    // Only the existing listener error callback can authorize takeover.
+    // First-snapshot errors and timeouts belong to the existing listener's retry action.
+    // Opening Debt or a report cannot replace that slot with a one-shot read.
+    if (_waitingForFirstProfilesSnapshot()
+        && ['first-error','first-denied','first-timeout','cleanup-blocked'].includes(_profilesReconnectPhase)) return false;
     if (_state.activeListenerKey && !_state.activeListenerFailed) {
         return false;
     }
@@ -1869,6 +1974,10 @@ export function isQuitProfilesLoaded() {
  */
 export function resetProfilesListeners(reason) {
     ++_activeMountGeneration;
+    _clearProfilesReconnectTimer();
+    _profilesReconnectPhase = 'idle';
+    _profilesReconnectAttempts = 0;
+    _profilesReconnectLastAt = -Infinity;
     cleanupActiveProfilesListener(reason || 'reset');
     cleanupQuitProfilesListener(reason   || 'reset');
 
@@ -1974,6 +2083,8 @@ export function getProfilesListenerMetrics() {
         fullAuthorityComplete:              _state.fullAuthorityComplete,
         authorityServerConfirmed:           _state.authorityServerConfirmed,
         authorityFreshness:                 _state.authorityFreshness,
+        authorityReconnectPhase:            _profilesReconnectPhase,
+        authorityReconnectAttempts:         _profilesReconnectAttempts,
         authorityHasPendingWrites:          _state.authorityHasPendingWrites,
         authoritySnapshotVersion:           _state.authoritySnapshotVersion,
         authoritySessionEpoch:              _state.authoritySessionEpoch,

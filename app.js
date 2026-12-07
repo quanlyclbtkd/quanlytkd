@@ -710,7 +710,13 @@ window.invCustomCategories = [];
         // paidUntil is the authoritative displayed paid boundary; stale future paidMonths
         // must not hide debt unless a caller explicitly opts in.
         if (typeof window.computeTuitionDebtCanonical === 'function') {
-            const canonical = window.computeTuitionDebtCanonical(p, selMonth, Object.assign({ reason: 'getChargeableTuitionMonths' }, options || {}));
+            const debtOptions = Object.assign({ reason: 'getChargeableTuitionMonths' }, options || {});
+            // A valid paidUntil anchors this result. Receipt history can add
+            // diagnostics in that case, but cannot alter the chargeable months.
+            if (!Array.isArray(debtOptions.transactions) && window.TuitionDebtCanonical?.normalizeMonth?.(p.paidUntil)) {
+                debtOptions.transactions = [];
+            }
+            const canonical = window.computeTuitionDebtCanonical(p, selMonth, debtOptions);
             return Array.isArray(canonical && canonical.chargeableMonths) ? canonical.chargeableMonths : [];
         }
         if (!selMonth) return [];
@@ -1081,7 +1087,8 @@ window.invCustomCategories = [];
             let configData = { bankId: "", accountNo: "", accountName: "", branchCount: branchCount, location: "Quy Nhơn" };
             if(tempLogoBase64) configData.logoBase64 = tempLogoBase64;
             batch.set(doc(db, "clubs", clubId, "settings", "main_config"), configData);
-            batch.set(doc(db, "clubs", clubId, "settings", "inventory_stats"), {});
+            const inventory = collection(db, "clubs", clubId, "inventory");
+            batch.set(doc(db, "clubs", clubId, "settings", "inventory_stats"), { inventoryHistoryRevision: doc(inventory).id });
             await batch.commit();
             alert(`TẠO CLB THÀNH CÔNG!\n\nClub Name: ${clubName}\nID: ${clubId}\nEmail: ${email}\n\nMật khẩu chỉ được lưu trong Firebase Authentication và không được sao chép vào Firestore.`);
             document.getElementById('newClubModal').style.display = 'none';
@@ -1876,6 +1883,7 @@ window.invCustomCategories = [];
             }
 
             _applyAcceptedClubRootSnapshot(access.data, access);
+            window.syncClubStatsCache?.observeFinancePublication?.(clubId, db, snap);
             window.acceptCoachAclSignal?.(snap,clubId);
             if (_clubAccessBootstrapState.status !== 'ready') {
                 _commitClubAccessBootstrapState({ status: 'ready', ready: true, blockedReason: '', readyAt: Date.now() });
@@ -1893,7 +1901,7 @@ window.invCustomCategories = [];
 
         const register = () => window.safeRegisterSnapshot(
             clubKey,
-            () => onSnapshot(clubRef, handleSnapshot, handleError),
+            () => onSnapshot(clubRef, { includeMetadataChanges:true }, handleSnapshot, handleError),
             { owner: 'club', scope: 'global', clubId, sessionId: String(authGeneration), reason: 'v5u6h5-club-bootstrap-realtime-authority' }
         );
         const failRegistration = (diagnostic, extra = {}) => {
@@ -2246,9 +2254,11 @@ window.invCustomCategories = [];
         // [Phase 3.6C] invStats listener — migrated to safeRegisterSnapshot()
         // No activeListeners.push needed — registry is source of cleanup.
         const _invStatsKey = 'global:invStats:' + clubId;
+        let onInventoryHistorySource;
         const _invStatsCb = (snap) => {
             if (!isCurrentAuthInit()) return;
             if (window.markListenerSnapshot) window.markListenerSnapshot(_invStatsKey);
+            onInventoryHistorySource?.(snap);
             if(snap.exists()) inventoryStats = snap.data();
             else inventoryStats = {};
             // [Phase 3.8A] Sync inventoryStats vào window.__store + inventoryStore
@@ -2295,10 +2305,10 @@ window.invCustomCategories = [];
         };
         if (window.RoleReadBoundary?.canMount?.('inventory.stats', { clubId, reason: 'init-invstats' }) !== false) {
             if (window.safeRegisterSnapshot) {
-                window.safeRegisterSnapshot(_invStatsKey, () => onSnapshot(invStatsRef, _invStatsCb),
+                window.safeRegisterSnapshot(_invStatsKey, () => onSnapshot(invStatsRef, { includeMetadataChanges: true }, _invStatsCb),
                     { owner: 'inventory', scope: 'global', clubId: clubId, reason: 'init-invstats' });
             } else {
-                const _u_invStats = onSnapshot(invStatsRef, _invStatsCb);
+                const _u_invStats = onSnapshot(invStatsRef, { includeMetadataChanges: true }, _invStatsCb);
                 activeListeners.push(_u_invStats);
                 if (window.registerListener) window.registerListener(_invStatsKey, _u_invStats, { owner: 'inventory', scope: 'global', reason: 'init-invstats' });
             }
@@ -2397,6 +2407,7 @@ window.invCustomCategories = [];
         window.__inventoryStockHydration = { ready: false, source: 'club-context-reset', keyCount: 0, updatedAt: Date.now() };
 
         const _INVENTORY_HISTORY_PAGE_SIZE = 100;
+        const historyRef = invRef;
         const _inventoryHistoryState = {
             clubId,
             pageSize: _INVENTORY_HISTORY_PAGE_SIZE,
@@ -2409,7 +2420,77 @@ window.invCustomCategories = [];
             lastLoadedAt: 0,
             error: null,
         };
+        let historyRevision = 0;
+        let serverPages = false;
+        let historySource = null;
+        let serverHistorySource = null;
+        let unwitnessedHistoryRevision = null;
+        let pageSource = null;
+        let countEvidence = null;
+        let lastVerifiedCount = null;
+        let countStatus = 'not-checked';
+        let countInFlight = false;
+        let queuedCount = null;
         let _inventoryHistoryRefreshTimer = null;
+
+        const historyOwner = () => {
+            const a = window.__verifiedAuthContextState;
+            if (!isCurrentAuthInit() || !a?.ready || a.role !== 'admin' || !a.uid || a.clubId !== clubId || currentClubId !== clubId || invRef !== historyRef
+                || window.getInventoryHistoryPaginationState !== paginationState) return null;
+            return {clubId,uid:a.uid,generation:a.generation,sessionEpoch:a.sessionEpoch,authGeneration:a.authGeneration};
+        };
+        const historyOwnerKey = () => JSON.stringify(historyOwner());
+        const invalidateHistoryEvidence = () => {
+            historyRevision++;
+            countEvidence = null;
+            countStatus = lastVerifiedCount ? 'stale' : 'not-checked';
+            serverPages = false;
+            queuedCount = null;
+        };
+        const verifyHistoryCount = async ({ owner, revision, rowCount, source }) => {
+            const ownerKey = JSON.stringify(owner);
+            const current = () => revision === historyRevision && ownerKey === historyOwnerKey()
+                && _isInventoryTabActive() && navigator.onLine !== false;
+            if (!current() || !window.InventoryService?.verifyHistoryCount) return;
+            if (countInFlight) {
+                queuedCount = { owner, revision, rowCount, source };
+                return;
+            }
+            countInFlight = true;
+            countStatus = 'verifying';
+            try {
+                window.__inventoryReadMetrics.historyCountRequests = (window.__inventoryReadMetrics.historyCountRequests || 0) + 1;
+                const result = await window.InventoryService.verifyHistoryCount({
+                    db, clubId, historyRef, source, expectedCount: rowCount, current,
+                });
+                if (ownerKey !== historyOwnerKey()) return;
+                window.__inventoryReadMetrics.lastHistoryVerification = result;
+                if (!current()) return;
+                countStatus = result.status;
+                if (result.status === 'stale') _inventoryHistoryState.stale = true;
+                if (result.count === null) return;
+                lastVerifiedCount = { ...owner, count: result.count, checkedAt: Date.now() };
+                if (result.status === 'published' || result.status === 'already-confirmed') {
+                    countStatus = 'server-confirmed';
+                    countEvidence = { ...lastVerifiedCount, status: countStatus, revision };
+                }
+            } catch (error) {
+                if (current()) {
+                    countStatus = 'unavailable';
+                    window.__inventoryReadMetrics.historyCountFailure = error?.code || 'count-unavailable';
+                }
+            } finally {
+                countInFlight = false;
+                if (revision === historyRevision && ownerKey === historyOwnerKey() && countStatus === 'verifying') {
+                    countStatus = 'stale';
+                    _inventoryHistoryState.stale = true;
+                }
+                const next = queuedCount;
+                queuedCount = null;
+                if (next) void verifyHistoryCount(next);
+                if (current()) window.invalidateInventory?.('inventory-history-count');
+            }
+        };
 
         window.__inventoryReadMetrics = window.__inventoryReadMetrics || {
             historyNetworkFetches: 0,
@@ -2480,6 +2561,7 @@ window.invCustomCategories = [];
         // visible immediately without re-reading the first history page.
         window.mergeInventoryIntoRuntimeStore = function(item, reason = 'inventory-write-through') {
             if (!item || !item.id) return allInventory;
+            invalidateHistoryEvidence();
             const byId = new Map((allInventory || []).map(row => [row.id, row]));
             byId.set(item.id, { ...(byId.get(item.id) || {}), ...item });
             _publishInventoryHistory(Array.from(byId.values()), reason);
@@ -2488,12 +2570,14 @@ window.invCustomCategories = [];
 
         window.removeInventoryFromRuntimeStore = function(invId, reason = 'inventory-delete-through') {
             if (!invId) return allInventory;
+            invalidateHistoryEvidence();
             _publishInventoryHistory((allInventory || []).filter(row => row && row.id !== invId), reason);
             return allInventory;
         };
 
         window.replaceInventoryRuntimeStore = function(items, reason = 'inventory-full-rebuild') {
             const list = Array.isArray(items) ? items : [];
+            invalidateHistoryEvidence();
             _inventoryHistoryState.cursor = null;
             _inventoryHistoryState.loaded = true;
             _inventoryHistoryState.loading = false;
@@ -2505,7 +2589,7 @@ window.invCustomCategories = [];
             return allInventory;
         };
 
-        window.getInventoryHistoryPaginationState = () => ({
+        const paginationState = () => ({
             clubId: _inventoryHistoryState.clubId,
             pageSize: _inventoryHistoryState.pageSize,
             loaded: _inventoryHistoryState.loaded,
@@ -2516,7 +2600,17 @@ window.invCustomCategories = [];
             loadedCount: allInventory.length,
             lastLoadedAt: _inventoryHistoryState.lastLoadedAt,
             error: _inventoryHistoryState.error,
+            sourceRevision: historySource?.revision ?? null,
+            countStatus: navigator.onLine === false && lastVerifiedCount ? 'stale' : countStatus,
+            lastVerifiedCount: lastVerifiedCount && historyOwnerKey() === JSON.stringify(historyIdentity(lastVerifiedCount))
+                ? lastVerifiedCount : null,
+            countEvidence: !countEvidence || navigator.onLine === false || _inventoryHistoryState.stale || historyOwnerKey() !==
+                JSON.stringify(historyIdentity(countEvidence)) ? null : countEvidence,
         });
+        function historyIdentity({clubId,uid,generation,sessionEpoch,authGeneration}) {
+            return {clubId,uid,generation,sessionEpoch,authGeneration};
+        }
+        window.getInventoryHistoryPaginationState = paginationState;
 
         window.resolveInventoryDebtIdentity = function(studentNameOrProfile) {
             const profiles = (window.__store && window.__store.profiles) || allProfiles || {};
@@ -2568,6 +2662,13 @@ window.invCustomCategories = [];
         const _loadInventoryHistoryPage = async function({ reset = false, reason = 'inventory-history' } = {}) {
             if (_inventoryHistoryState.loading) return allInventory;
             if (!reset && _inventoryHistoryState.loaded && !_inventoryHistoryState.hasMore) return allInventory;
+            const owner = historyOwner();
+            if (!owner) return allInventory;
+            if (reset) {
+                invalidateHistoryEvidence();
+                pageSource = historySource?.revision !== unwitnessedHistoryRevision ? historySource : null;
+            }
+            const revision = historyRevision, ownerKey = JSON.stringify(owner);
 
             _inventoryHistoryState.loading = true;
             _inventoryHistoryState.error = null;
@@ -2581,8 +2682,13 @@ window.invCustomCategories = [];
                 if (cursor) constraints.push(startAfter(cursor));
                 constraints.push(limit(_INVENTORY_HISTORY_PAGE_SIZE));
 
-                const snap = await getDocs(query(invRef, ...constraints));
-                const pageItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const snap = await getDocs(query(historyRef, ...constraints));
+                if (ownerKey !== historyOwnerKey()) return [];
+                if (revision !== historyRevision) {
+                    _inventoryHistoryState.loading = false;
+                    return allInventory;
+                }
+                const pageItems = snap.docs.map(d => ({ ...d.data(), id:d.id }));
                 const base = reset ? [] : allInventory.slice();
                 const byId = new Map(base.map(item => [item.id, item]));
                 pageItems.forEach(item => byId.set(item.id, item));
@@ -2619,9 +2725,14 @@ window.invCustomCategories = [];
                     return allInventory;
                 }
 
+                serverPages = (reset || serverPages) && snap.metadata?.fromCache === false && snap.metadata.hasPendingWrites === false;
                 _publishInventoryHistory(Array.from(byId.values()), reset ? 'inventory-history-first-page' : 'inventory-history-next-page');
+                if (serverPages && !_inventoryHistoryState.hasMore) {
+                    void verifyHistoryCount({ owner, revision, rowCount: byId.size, source: pageSource });
+                }
                 return allInventory;
             } catch (err) {
+                if (ownerKey !== historyOwnerKey()) return [];
                 _inventoryHistoryState.loading = false;
                 _inventoryHistoryState.error = (err && err.message) || String(err);
                 console.error('[Phase 4K-6V2] Inventory history page load failed:', err);
@@ -2641,7 +2752,7 @@ window.invCustomCategories = [];
 
         window.loadMoreInventoryHistory = async function(event) {
             if (event && typeof event.preventDefault === 'function') event.preventDefault();
-            if (!_isInventoryTabActive() || _inventoryHistoryState.loading || !_inventoryHistoryState.hasMore) return;
+            if (!_isInventoryTabActive() || _inventoryHistoryState.loading || _inventoryHistoryState.stale || !_inventoryHistoryState.hasMore) return;
             window.__inventoryReadMetrics.historyLoadMoreCalls++;
             const wrapper = document.querySelector('#tab_inventory .table-wrapper');
             const previousScrollTop = wrapper ? wrapper.scrollTop : 0;
@@ -2657,6 +2768,7 @@ window.invCustomCategories = [];
         window.refreshInventoryHistory = async function(reason = 'inventory-history-refresh') {
             if (!_isInventoryTabActive()) {
                 _inventoryHistoryState.stale = true;
+                invalidateHistoryEvidence();
                 return allInventory;
             }
             return _loadInventoryHistoryPage({ reset: true, reason });
@@ -2664,8 +2776,28 @@ window.invCustomCategories = [];
 
         window.markInventoryHistoryStale = function(reason = 'inventory-mutated') {
             _inventoryHistoryState.stale = true;
+            invalidateHistoryEvidence();
             window.__inventoryReadMetrics.lastReason = reason;
             window.__inventoryReadMetrics.lastUpdatedAt = Date.now();
+        };
+
+        onInventoryHistorySource = snapshot => {
+            const service = window.InventoryService;
+            if (!service) return;
+            const next = service.historySource(snapshot);
+            if (historySource === null && next === null) return;
+            if (service.sameHistorySource(serverHistorySource, next)) {
+                historySource = next;
+                return;
+            }
+            const previous = serverHistorySource;
+            historySource = next;
+            if (next) {
+                if (previous?.revision && next.revision === previous.revision) unwitnessedHistoryRevision = next.revision;
+                if (next.revision !== previous?.revision) unwitnessedHistoryRevision = null;
+                serverHistorySource = next;
+            }
+            if (previous) window.markInventoryHistoryStale('inventory-stock-source-changed');
         };
 
         window.notifyInventoryMutation = function(reason = 'inventory-mutated', options = {}) {
@@ -2971,8 +3103,11 @@ window.invCustomCategories = [];
                     const cid   = docSnap.id;
                     const cdata = docSnap.data();
                     const cname = cdata.clubName || cid;
-                    const _unknownRevenue = () => ({ cid, cname, total: null, txCount: null, source: 'finance-unverified' });
-                    if (String(cdata.cacheCoverage?.month || '').replace('_','-') === selMonth && cdata.cacheCoverage.financeComplete !== true) return _unknownRevenue();
+                    const _unknownRevenue = (needsReview = false) => ({ cid, cname, total: null, txCount: null, needsReview });
+                    if (String(cdata.cacheCoverage?.month || '').replace('_','-') === selMonth
+                        && !window.syncClubStatsCache?.hasVerifiedFinanceCacheCoverage?.(cdata.cacheCoverage, selMonth)) {
+                        return _unknownRevenue(!!cdata.cacheCoverage.integrityReview);
+                    }
                     try {
                         // Ưu tiên A: stats doc (O(1)) — tránh scan tx hoàn toàn
                         const _statsDocRef = doc(db, "clubs", cid, "stats", selMonth.replace('-', '_'));
@@ -2980,7 +3115,9 @@ window.invCustomCategories = [];
                         try { _statsSnap = await getDoc(_statsDocRef); } catch(_) { /* fallback */ }
                         if (_statsSnap && _statsSnap.exists()) {
                             const _sd = _statsSnap.data();
-                            if (_sd.cacheCoverage && _sd.cacheCoverage.financeComplete !== true) return _unknownRevenue();
+                            if (_sd.cacheCoverage && !window.syncClubStatsCache?.hasVerifiedFinanceCacheCoverage?.(_sd.cacheCoverage, selMonth)) {
+                                return _unknownRevenue(!!_sd.cacheCoverage.integrityReview);
+                            }
                             // [Phase 4K-FIX Lỗi 1] _readStatsIncomeTotal — đọc tương thích nhiều format stats:
                             //   income.total nested (ghi bởi Cloud Functions FieldValue.increment),
                             //   'income.total' flat key, totalIncome, totalRevenue, revenue
@@ -3016,9 +3153,10 @@ window.invCustomCategories = [];
                             },
                             { pageSize: 400, reason: 'sa-revenue-' + cid, domain: 'transactions' }
                         );
+                        const rows = _allTxDocs.map(tx => tx.data());
+                        if (rows.some(t => t.financialIntegrityR14)) return _unknownRevenue(true);
                         let total = 0;
-                        _allTxDocs.forEach(tx => {
-                            const t = tx.data();
+                        rows.forEach(t => {
                             if (!EXPENSE_TYPES.includes(t.type)) {
                                 // [SỬA ĐỒNG BỘ] Phân tích số tiền linh hoạt
                                 const _rawAmt = t.amount;
@@ -3055,7 +3193,7 @@ window.invCustomCategories = [];
                     + '<div style="text-align:right;">'
                     // [SỬA ĐỒNG BỘ] Hiển thị "0" (màu vàng) thay vì "—" khi có giao dịch nhưng doanh thu = 0
                     // Giúp SuperAdmin phân biệt "không có dữ liệu" (—) với "có GD nhưng đều là chi phí" (0)
-                    + '<div style="font-size:0.9rem;font-weight:900;color:' + (r.total > 0 ? '#16a34a' : r.txCount > 0 ? '#f59e0b' : '#94a3b8') + ';">' + (r.total === null ? '—' : r.total > 0 ? '+' + r.total.toLocaleString() : '0') + '</div>'
+                    + '<div style="font-size:0.9rem;font-weight:900;color:' + (r.total > 0 ? '#16a34a' : r.txCount > 0 ? '#f59e0b' : '#94a3b8') + ';">' + (r.total === null ? (r.needsReview ? 'Cần đối soát' : '—') : r.total > 0 ? '+' + r.total.toLocaleString() : '0') + '</div>'
                     + '<div style="font-size:0.65rem;color:#94a3b8;">₫</div>'
                     + '</div></div>';
             }).join('');
@@ -4116,23 +4254,31 @@ window.invCustomCategories = [];
             });
         }
 
-        // Three existing sources cover collection date, tuition month and package months.
+        // The existing month source covers the ledger month and the tuition month.
         let _byDate = [], _byTxMonth = [], _byPackageMonth = []; // Phase 4K-4F: packageMonths array-contains query
         const _txSourceSnapshotSeen = { byDate: false, byTxMonth: false, byPackageMonth: false, canonical: false, principal: _txPrincipal() }; window.__store._activeTxProjectionEpoch = _txSourceSnapshotSeen;
         const _txSourceServerVerified = { byDate: false, byTxMonth: false, byPackageMonth: false, canonical: false };
         const _recordTxSourceSnapshot = (sourceKey, snap) => {
             const initial = !_txSourceSnapshotSeen[sourceKey];
-            let metadataOnly = false;
-            try { metadataOnly = !initial && typeof snap.docChanges === 'function' && snap.docChanges({ includeMetadataChanges: false }).length === 0; } catch (_) { /* Unknown transport: use the full data path. */ }
+            let changes = null;
+            try { changes = snap.docChanges({ includeMetadataChanges:false }); } catch (_) { /* Unknown transport: use the full data path. */ }
+            const metadataOnly = !initial && changes?.length === 0;
             _txSourceSnapshotSeen[sourceKey] = true;
-            _txSourceServerVerified[sourceKey] = { trusted: snap.metadata?.fromCache === false && snap.metadata?.hasPendingWrites === false, revision: (_txSourceServerVerified[sourceKey]?.revision || 0) + 1 };
+            const trusted = snap.metadata?.fromCache === false && snap.metadata?.hasPendingWrites === false;
+            const financialMonthStamp = trusted && sourceKey === 'canonical'
+                ? window.FinanceService?.getVerifiedFinancialMonthStamp?.(monthStr) || '' : '';
+            _txSourceServerVerified[sourceKey] = { trusted, financialMonthStamp, revision: (_txSourceServerVerified[sourceKey]?.revision || 0) + 1 };
             if (typeof window.recordFirestoreSnapshotAttribution === 'function') {
                 window.recordFirestoreSnapshotAttribution('transactions.listener.' + sourceKey, snap, {
                     initial,
                     reason: 'month=' + monthStr
                 });
             }
-            return { initial, sourceKey, metadataOnly };
+            const observation = sourceKey === 'canonical' ? { trusted, fromCache:snap.metadata?.fromCache === true,
+                pending:snap.metadata?.hasPendingWrites === true,
+                changes:(changes || []).filter(change => change.doc?.id).map(change => [change.doc.id, change.type]),
+            } : null;
+            return { initial, sourceKey, metadataOnly, observation };
         };
         const _isTxInitialHydrationComplete = () => _desiredTxReadMode === 'canonical'
             ? _txSourceSnapshotSeen.canonical
@@ -4150,7 +4296,7 @@ window.invCustomCategories = [];
                 String(st._activeTxListenerMonth || '') === String(monthStr || '') &&
                 String(st._activeTxReadMode || 'legacy') === String(_desiredTxReadMode || 'legacy');
         };
-        const _publishTransactionCoverage = (reason) => {
+        const _publishTransactionCoverage = (reason, observation) => {
             if (!_isCurrentTxListenerContext()) return null;
             const sourceCounts = _desiredTxReadMode === 'canonical'
                 ? { canonical: _byDate.length }
@@ -4169,11 +4315,18 @@ window.invCustomCategories = [];
                 mergedCount: allTransactions.length,
                 reason: reason || 'transactions-snapshot',
             });
+            const integrityIssues = allTransactions.filter(tx => tx?.financialIntegrityR14)
+                .map(tx => ({ id: tx.id, ...tx.financialIntegrityR14 }));
+            if (integrityIssues.length) {
+                coverage.complete = false;
+                coverage.reason = 'financial-integrity-review';
+                coverage.financialIntegrityIssues = integrityIssues;
+            }
             coverage.pageEvidence = { epoch: _txSourceSnapshotSeen, mode: _desiredTxReadMode, meta: { ..._txSourceServerVerified }, rows: { byDate: _byDate, byTxMonth: _byTxMonth, byPackageMonth: _byPackageMonth, canonical: _byDate }, limit: _txListLim };
             coverage.pageServerComplete = coverage.complete && (_desiredTxReadMode === 'canonical' ? _txSourceServerVerified.canonical?.trusted
                 : ['byDate', 'byTxMonth', 'byPackageMonth'].every(key => _txSourceServerVerified[key]?.trusted));
             window.__store.transactionCoverage = coverage;
-            window.syncClubStatsCache?.notifyFinanceCoverage?.(coverage);
+            window.syncClubStatsCache?.notifyFinanceCoverage?.(coverage, observation);
             return coverage;
         };
         const _invalidateDashboardCoalesced = (reason) => {
@@ -4187,7 +4340,7 @@ window.invCustomCategories = [];
             if (!_isCurrentTxListenerContext()) return;
             if (snapshotMeta.metadataOnly === true) {
                 // Metadata updates evidence; unchanged data needs no domain render.
-                _publishTransactionCoverage('transactions-metadata');
+                _publishTransactionCoverage('transactions-metadata', snapshotMeta.observation);
                 try {
                     const page = window.__store?.pagination?.transactions, revision = page?.projectionRevision;
                     page?.reconcile?.({ rows: allTransactions, month: monthStr, complete: window.__store.transactionCoverage?.pageServerComplete === true, source: 'snapshot', evidence: window.__store.transactionCoverage?.pageEvidence, metadataOnly: true });
@@ -4219,7 +4372,7 @@ window.invCustomCategories = [];
             if (window.__store) window.__store.transactions = allTransactions; // [Phase 2e] sync cho finance.js
             _publishTransactionCoverage(snapshotMeta.initial === true
                 ? 'transactions-initial-hydration'
-                : 'transactions-live-snapshot');
+                : 'transactions-live-snapshot', snapshotMeta.observation);
             try {
                 const page = window.__store?.pagination?.transactions;
                 page?.reconcile?.({ rows: allTransactions, month: monthStr, complete: window.__store.transactionCoverage?.pageServerComplete === true, source: 'snapshot', evidence: window.__store.transactionCoverage?.pageEvidence });
@@ -4308,21 +4461,26 @@ window.invCustomCategories = [];
             window.warnUnsafeLimit('transactions:byDate+byTxMonth:' + monthStr, 'listenToData:init', { uiOnly: true });
         }
         const qByDate    = query(colRef, where("date", ">=", start), where("date", "<=", end), orderBy("date", "desc"), limit(_txListLim));
-        const qByTxMonth = query(colRef, where("txMonth", "==", monthStr), limit(_txListLim));
+        const qByTxMonth = query(colRef, window._fb_init.or(
+            where("txMonth", "==", monthStr),
+            where("paymentMonth", "==", monthStr),
+            where("month", "==", monthStr),
+        ), limit(_txListLim));
         // Phase 4K-4F: 3rd query — giao dịch gói nhiều tháng có tháng giữa (2026-07 trong gói 06-08)
         // Không orderBy để tránh cần composite index — client sort sau khi merge
-        const qByPackageMonth = query(colRef, where("packageMonths", "array-contains", monthStr), limit(_txListLim));
+        const qByPackageMonth = query(colRef, window._fb_init.or(where("packageMonths", "array-contains", monthStr),
+            where("accountingMonths", "array-contains", monthStr)), limit(_txListLim));
         // Phase 4K-6V3B/C: activated only after in-memory backfill + ID/count/amount parity.
         const qCanonical = query(colRef, where("accountingMonths", "array-contains", monthStr), limit(_txListLim));
 
         const _attachTxSnapshots = () => {
             if (_desiredTxReadMode === 'canonical') {
-                const canonicalUnsub = onSnapshot(qCanonical, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('canonical', snap); if (!meta.metadataOnly) _byDate = snap.docs.map(d => ({id: d.id, ...d.data()})); _byTxMonth = []; _byPackageMonth = []; _mergeAndRender(meta); });
+                const canonicalUnsub = onSnapshot(qCanonical, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('canonical', snap); if (!meta.metadataOnly) _byDate = snap.docs.map(d => ({...d.data(), id: d.id})); _byTxMonth = []; _byPackageMonth = []; _mergeAndRender(meta); });
                 currentTxUnsub = canonicalUnsub; return canonicalUnsub;
             }
-            const u1 = onSnapshot(qByDate, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('byDate', snap); if (!meta.metadataOnly) _byDate = snap.docs.map(d => ({id: d.id, ...d.data()})); _mergeAndRender(meta); });
-            const u2 = onSnapshot(qByTxMonth, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('byTxMonth', snap); if (!meta.metadataOnly) _byTxMonth = snap.docs.map(d => ({id: d.id, ...d.data()})); _mergeAndRender(meta); });
-            const u3 = onSnapshot(qByPackageMonth, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('byPackageMonth', snap); if (!meta.metadataOnly) _byPackageMonth = snap.docs.map(d => ({id: d.id, ...d.data()})); _mergeAndRender(meta); });
+            const u1 = onSnapshot(qByDate, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('byDate', snap); if (!meta.metadataOnly) _byDate = snap.docs.map(d => ({...d.data(), id: d.id})); _mergeAndRender(meta); });
+            const u2 = onSnapshot(qByTxMonth, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('byTxMonth', snap); if (!meta.metadataOnly) _byTxMonth = snap.docs.map(d => ({...d.data(), id: d.id})); _mergeAndRender(meta); });
+            const u3 = onSnapshot(qByPackageMonth, { includeMetadataChanges: true }, (snap) => { const meta = _recordTxSourceSnapshot('byPackageMonth', snap); if (!meta.metadataOnly) _byPackageMonth = snap.docs.map(d => ({...d.data(), id: d.id})); _mergeAndRender(meta); });
             const combinedUnsub = () => { try { u1(); } catch(_) {} try { u2(); } catch(_) {} try { u3(); } catch(_) {} };
             currentTxUnsub = combinedUnsub;
             return combinedUnsub;
@@ -5821,13 +5979,17 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             if (window.InventoryService && typeof window.InventoryService.addItem === 'function') {
                 _invDocId = await window.InventoryService.addItem(_admissionInvPayload);
             } else {
-                const invDoc = await addDoc(invRef, _admissionInvPayload);
+                const invDoc = doc(invRef);
                 _invDocId = invDoc.id;
                 const _base = 'Võ phục|||' + uniformSize;
-                await setDoc(doc(db, "clubs", currentClubId, "settings", "inventory_stats"), {
+                const inventoryBatch = writeBatch(db);
+                inventoryBatch.set(invDoc, _admissionInvPayload);
+                inventoryBatch.set(doc(db, "clubs", currentClubId, "settings", "inventory_stats"), {
                     [_base + '_balance']: increment(-1),
-                    [_base + '_out']: increment(1)
+                    [_base + '_out']: increment(1),
+                    inventoryHistoryRevision: doc(invRef).id
                 }, { merge: true });
+                await inventoryBatch.commit();
                 window.mergeInventoryIntoRuntimeStore?.({ id: _invDocId, ..._admissionInvPayload }, 'admission-uniform-created-legacy');
             }
             if(isGift) {
@@ -6073,7 +6235,8 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             return window.showToast("⏳ Hệ thống đang xác nhận thăng đai, vui lòng chờ!");
         }
 
-        const selected = Array.from(document.querySelectorAll('.exam-check:checked')).map(cb => cb.value);
+        const selection = window.ExamRoster?.getSelection();
+        const selected = selection?.ids || Array.from(document.querySelectorAll('.exam-check:checked')).map(cb => cb.value);
         if(selected.length === 0) return alert("Chọn ít nhất 1 võ sinh!");
 
         const currentBeltEl = document.getElementById('exam_filter_belt');
@@ -6087,27 +6250,40 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             const actor = st?.auth?.currentUser || st?.currentUser;
             if (!auth?.ready || auth.role !== 'admin' || window.userRole !== auth.role || auth.clubId !== currentClubId
                 || st?.clubId !== currentClubId || actor?.uid !== auth.uid) return '';
-            return JSON.stringify([auth.clubId, auth.uid, auth.generation, auth.sessionEpoch, auth.authGeneration]);
+            if (auth.branchSelectionPending) return '';
+            return JSON.stringify([auth.clubId, auth.uid, auth.generation, auth.sessionEpoch, auth.authGeneration,
+                auth.branchGeneration, auth.assignmentVersion]);
         };
         const selectedMonth = () => document.getElementById('filterMonth')?.value || getLocalToday().substring(0, 7);
         const currentMonth = selectedMonth();
         const quarterForMonth = window.examQuarterForMonth || (() => '');
         const quarter = quarterForMonth(currentMonth);
         const expected = authKey(), targetClub = currentClubId, expectedDb = db;
+        const branchControl = () => {
+            const value = document.getElementById('filterBranch')?.value || 'all';
+            return window.BranchIdentity?.normalize(value, {allowAll:true,fallback:''});
+        };
+        const profileBranch = profile => window.BranchIdentity?.normalize(String(profile?.branch || '').trim() || 'CS1', {fallback:''});
+        const branch = branchControl(), search = window.__store?._globalSearchTerm;
+        const profilesToUpgrade = Array.from(new Set(selected));
+        const branches = new Map(profilesToUpgrade.map(name => [name,profileBranch((window.__store?.profiles || allProfiles)[name])]));
         const eligible = name => {
             const profile = (window.__store?.profiles || allProfiles)[name];
             return typeof name === 'string' && !!name && !name.includes('/') && Object.hasOwn(window.__store?.profiles || allProfiles, name)
                 && (window.classifyProfileStatus?.(profile) ?? profile?.status) === 'active'
+                && profileBranch(profile) === branches.get(name)
+                && (branch === 'all' || (branch && profileBranch(profile) === branch))
                 && (profile.belt || 'Đai trắng - Cấp 10') === currentBelt
                 && !(quarter && profile.upgradedFrom && window.BELT_NEXT[profile.upgradedFrom] === currentBelt
                     && quarterForMonth(String(profile.upgradedAt || '').slice(0, 7)) === quarter);
         };
         const current = () => expected && expected === authKey() && db === expectedDb
+            && branchControl() === branch && window.__store?._globalSearchTerm === search
             && currentBeltEl.value === currentBelt && window.BELT_NEXT[currentBelt] === newBelt
             && (quarter ? quarterForMonth(selectedMonth()) === quarter : selectedMonth() === currentMonth);
-        const profilesToUpgrade = Array.from(new Set(selected));
         if (!current() || !profilesToUpgrade.every(eligible)
-            || Array.from(document.querySelectorAll('.exam-check:checked')).some(cb => cb.disabled)) {
+            || (selection ? !selection.canUse(profilesToUpgrade)
+                : Array.from(document.querySelectorAll('.exam-check:checked')).some(cb => cb.disabled))) {
             return window.showToast("⚠️ Danh sách đã thay đổi. Vui lòng chọn lại võ sinh cùng cấp đai.");
         }
 
@@ -6133,7 +6309,8 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             let committed = 0;
             for (let offset = 0; offset < profilesToUpgrade.length; offset += EXAM_CHUNK_SIZE) {
                 const chunk = profilesToUpgrade.slice(offset, offset + EXAM_CHUNK_SIZE);
-                if (!current() || !profilesToUpgrade.slice(offset).every(eligible)) {
+                const remaining = profilesToUpgrade.slice(offset);
+                if (!current() || !remaining.every(eligible) || (selection && !selection.canUse(remaining))) {
                     const stale = new Error('Lựa chọn hoặc phiên đăng nhập đã thay đổi.');
                     stale.examCommitted = committed;
                     stale.examPending = profilesToUpgrade.length - committed;
@@ -6177,6 +6354,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             window.showToast(`✅ Đã thăng đai thành công cho ${profilesToUpgrade.length} võ sinh!`);
             const checkAll = document.getElementById('checkAllExam');
             if(checkAll) checkAll.checked = false;
+            window.ExamRoster?.invalidateProfiles();
             renderExamList();
         } catch (error) {
             console.error('[exam-upgrade] Không thể xác nhận thăng đai:', error);
@@ -6184,6 +6362,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             const _pending = Number(error && error.examPending) || profilesToUpgrade.length;
             if (_done > 0) {
                 window.showToast(`⚠️ Đã thăng ${_done} võ sinh; còn ${_pending} chưa commit. Có thể thử lại an toàn.`);
+                window.ExamRoster?.invalidateProfiles();
                 renderExamList();
             } else {
                 window.showToast("❌ Không thể xác nhận thăng đai. Chưa có võ sinh nào được commit.");
@@ -7911,170 +8090,13 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         return `<span class="badge shadow-sm" style="background:${bg}; color:${col}; border:${border}; min-width: 90px; text-align:center;${extra}">${safeBelt}</span>`;
     }
 
-    window.renderExamList = () => {
-        const tbody = document.getElementById('examList');
-        const beltFilter = document.getElementById('exam_filter_belt');
-        if (!tbody || !beltFilter) return;
-        const filterBelt = beltFilter.value;
-        const isSingleBranch = clubConfig.branchCount === 1;
-        const normalize = window.normalizeVNForSearch || (value => String(value || '').normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim().replace(/\s+/g, ' '));
-        const search = normalize(window.__store?._globalSearchTerm);
-        const view = window.FinanceService?.getExamQuarterView?.();
-        const ledger = view?.ledger;
-        const quarter = view?.period;
-        const isAdmin = window.userRole === 'admin';
-        const profiles = window.__store?.profiles || allProfiles || {};
-        const complete = view?.verifiedComplete === true;
-        const previousEvidence = !!ledger && (view.state === 'LOADING' || view.retainedEvidence);
-        const current = ledger && !previousEvidence;
-        const showRevenue = complete || (current && ledger.receipts.length > 0);
-        const showExpense = complete || (current && ledger.expenses.length > 0);
-        const showCount = complete || (current && ledger.count > 0);
-        const money = value => Number(value).toLocaleString('vi-VN') + ' ₫';
-        const branchName = code => String(window.getBranchNameDisplay(code) || code);
-        const cell = (row, text) => {
-            const td = row.insertCell();
-            td.textContent = text ?? '';
-            return td;
-        };
-        const empty = (body, message, cols) => {
-            const row = document.createElement('tr');
-            const td = cell(row, message);
-            td.colSpan = cols;
-            td.className = 'text-center text-slate-500 py-4';
-            body.replaceChildren(row);
-        };
-        const setText = (id, text) => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = text;
-        };
-        setText('examQuarterLabel', view?.label || 'Chưa xác định quý');
-        setText('examProfitCaption', complete ? 'Lợi nhuận kỳ thi' : 'Chênh lệch đã xác minh');
-        setText('examQuarterPaidHeading', previousEvidence ? 'Đã nộp · lần xác minh trước' : 'Đã nộp trong quý');
-        let message = 'Đang tải chứng từ quý…';
-        if (complete) message = 'Đã xác minh đầy đủ dữ liệu quý.';
-        else if (view?.accessDenied) message = 'Phiên chưa có quyền đọc chứng từ kỳ thi.';
-        else if (view?.retainedEvidence) message = 'Danh sách từ lần xác minh trước.';
-        else if (view?.state === 'PARTIAL') {
-            message = view.queryComplete ? 'Số liệu đã xác minh. Quý còn cần đối soát.'
-                : 'Chưa tải đủ chứng từ quý. Chỉ hiện số liệu đã xác minh.';
-        }
-        setText('examQuarterEvidenceStatus', message);
-        setText('examQuarterWriteStatus', !isAdmin || view?.canCollect ? '' : window.FinanceService?.examWriteHoldMessage?.());
-        setText('exam_registered_count_tab', showCount ? ledger.count + ' người' : 'Chưa đủ dữ liệu');
-        setText('sum_exam_tab', showRevenue ? money(ledger.revenue) : '—');
-        setText('sum_exam_expense_tab', showExpense ? money(ledger.expenseTotal) : '—');
-        setText('sum_exam_profit_tab', showRevenue && showExpense ? money(ledger.profit) : '—');
-        const branches = showRevenue ? Object.fromEntries(Object.values(ledger.branchMap).map(b => [b.branch, b.revenue])) : {};
-        window.renderExamBranchFees?.(branches, showRevenue ? ledger.revenue : 0);
-        const paidBody = document.getElementById('examQuarterPaidRoster');
-        if (paidBody && (paidBody.__examLedger !== ledger || !paidBody.firstChild)) {
-            paidBody.__examLedger = ledger;
-            const paid = document.createDocumentFragment();
-            for (const receipt of ledger?.receipts || []) {
-                const primary = ledger.byProfile[receipt.profileId];
-                const row = document.createElement('tr');
-                row.dataset.examReceiptId = receipt.id;
-                row.dataset.examProfileId = receipt.profileId;
-                cell(row, String(receipt.displayName));
-                cell(row, branchName(receipt.branch));
-                cell(row, receipt.targetBelt || receipt.beltAtPayment || 'Chưa đủ dữ liệu');
-                cell(row, String(receipt.date || '—'));
-                cell(row, money(receipt.amount));
-                cell(row, !primary ? 'Cần xác minh nghĩa vụ' : primary.id !== receipt.id ? 'Phiếu trùng cần đối soát' : 'Đã nộp');
-                paid.append(row);
-            }
-            if (paid.childNodes.length) paidBody.replaceChildren(paid);
-            else empty(paidBody, complete ? 'Quý này chưa có đăng ký đã nộp.' : 'Chưa có chứng từ đã xác minh.', 6);
-        }
-        const expenseBody = document.getElementById('examExpenseList');
-        if (expenseBody && (expenseBody.__examLedger !== ledger || !expenseBody.firstChild)) {
-            expenseBody.__examLedger = ledger;
-            const expenses = document.createDocumentFragment();
-            for (const expense of ledger?.expenses || []) {
-                const row = document.createElement('tr');
-                row.dataset.examExpenseId = expense.id;
-                cell(row, expense.date || '—');
-                cell(row, expense.description);
-                cell(row, money(expense.amount));
-                cell(row);
-                expenses.append(row);
-            }
-            if (expenses.childNodes.length) expenseBody.replaceChildren(expenses);
-            else empty(expenseBody, complete ? 'Quý này chưa ghi chi phí kỳ thi.' : 'Chưa có chứng từ chi đã xác minh.', 4);
-        }
-
-        const output = document.createDocumentFragment();
-        for (const [id, profile] of Object.entries(profiles).sort(([a], [b]) => a.localeCompare(b, 'vi'))) {
-            const belt = profile.belt || 'Đai trắng - Cấp 10';
-            const active = (window.classifyProfileStatus?.(profile) ?? profile.status) === 'active';
-            if (!active || (!search && filterBelt && belt !== filterBelt)) continue;
-            const name = window.ProfileCanonicalStore?.resolveDisplayName?.(id, profile)
-                || String(profile.displayName || profile.name || profile.fullName || profile.studentName || id).trim();
-            const searchable = [name, id, profile.name, profile.fullName, profile.studentName,
-                profile.phone, profile.memberId, belt].filter(Boolean).join(' ');
-            if (search && !normalize(searchable).includes(search)) continue;
-            const payment = ledger?.byProfile?.[id];
-            const row = document.createElement('tr');
-            row.dataset.examProfileId = id;
-            row.dataset.examPaymentState = payment ? (previousEvidence ? 'PREVIOUSLY_PAID' : 'PAID')
-                : complete ? 'VERIFIED_UNPAID' : 'UNKNOWN';
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.className = 'exam-check w-4 h-4 accent-orange-500 rounded';
-            checkbox.value = id;
-            checkbox.setAttribute('aria-label', `Chọn thăng đai cho ${name}`);
-            checkbox.disabled = !isAdmin || belt !== filterBelt || !window.BELT_NEXT?.[filterBelt];
-            cell(row).append(checkbox);
-            const nameButton = document.createElement('button');
-            nameButton.type = 'button';
-            nameButton.className = 'name-link text-left text-[0.95rem]';
-            nameButton.textContent = name;
-            nameButton.addEventListener('click', () => window.openProfile?.(id));
-            const nameCell = cell(row);
-            nameCell.className = 'name-link';
-            nameCell.append(nameButton);
-            if (window.isNewlyUpgradedExamStudent?.(id, profile, document.getElementById('filterMonth')?.value, quarter)) {
-                const badge = document.createElement('span');
-                badge.className = 'ml-1 text-xs font-bold text-amber-800';
-                badge.textContent = ' ↑ Mới lên';
-                nameButton.after(badge);
-            }
-            if (!isSingleBranch) cell(row, branchName(profile.branch || 'CS1')).className = 'col-branch';
-            cell(row, belt);
-            cell(row, payment ? `Đã nộp (${money(payment.amount)})${previousEvidence ? ' · lần xác minh trước' : ''}`
-                : window.FinanceService?.examUnpaidLabel?.(id, view) || 'Chưa ghi nhận đóng phí');
-            const action = cell(row);
-            if (isAdmin) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'btn-sm bg-blue-50 text-blue-700';
-                button.textContent = payment ? 'Hủy' : '💰 Thu phí';
-                button.disabled = !!payment || !view?.canCollect;
-                button.addEventListener('click', () => window.quickCollectExam(id, profile.branch));
-                action.append(button);
-            }
-            output.append(row);
-        }
-        if (output.childNodes.length) tbody.replaceChildren(output);
-        else {
-            const profilesReady = window.getProfilesListenerMetrics?.()?.fullAuthorityComplete;
-            const message = !Object.keys(profiles).length && profilesReady === false
-                ? 'Đang tải danh sách võ sinh…'
-                : search ? 'Không tìm thấy võ sinh phù hợp'
-                : filterBelt ? 'Không có võ sinh nào ở cấp đai này' : 'Không có võ sinh đang tập';
-            empty(tbody, message, isSingleBranch ? 5 : 6);
-        }
-        const master = document.getElementById('checkAllExam');
-        if (master) {
-            master.checked = false;
-            master.disabled = !tbody.querySelector('.exam-check:enabled');
-        }
-    };
+    window.renderExamList = () => window.ExamRoster?.render(
+        window.__store?.profiles || allProfiles || {}, window.__store?.clubConfig || clubConfig
+    );
 
     // ─── Phase 4K-4H: cancelExamPayment ─────────────────────────────────────
-    window.cancelExamPayment = async function(txId, studentName) {
+    window.cancelExamPayment = async function(txId, profileId, button) {
+        if (window.ExamCancellationView) return window.ExamCancellationView.confirm(txId, profileId, button);
         if (window.userRole === 'admin') window.showToast(window.FinanceService?.examCancellationMessage?.());
         return false;
     };
@@ -8091,7 +8113,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         const canonicalCounts = {};
         txs.forEach(t => {
             if (!(t.type === 'Lệ phí thi' || t.type === 'Học phí + Lệ phí thi')) return;
-            if (t.examPaidCancelled === true) return;
+            if (window.FinanceService?.isExamPaymentCancelled?.(t) ?? t.examPaidCancelled === true) return;
             const rawN = window.extractExamStudentName ? window.extractExamStudentName(t) : (t.description || '');
             const canN = window.getCanonicalStudentName ? window.getCanonicalStudentName(rawN, profiles) : rawN;
             if (canN) canonicalCounts[canN] = (canonicalCounts[canN] || 0) + 1;
@@ -8175,7 +8197,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
         txs.forEach(t => {
             if (!(t.type === 'Lệ phí thi' || t.type === 'Học phí + Lệ phí thi')) return;
-            if (t.examPaidCancelled === true) return;
+            if (window.FinanceService?.isExamPaymentCancelled?.(t) ?? t.examPaidCancelled === true) return;
 
             const amount = t.type === 'Học phí + Lệ phí thi'
                 ? Number(t.examAmount || 0)
@@ -8379,55 +8401,15 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         const el = document.getElementById('nextBeltPreview');
         if (el) el.textContent = next ? `→ Thăng lên: ${next}`
             : cur ? '→ Đã là cấp cao nhất' : 'Chọn một cấp đai để thực hiện thăng đai';
-        for (const id of ['btnBatchUpgrade','selectPaidExamStudents']) {
-            const button = document.getElementById(id);
-            if (button) button.disabled = !next || !!window.__examUpgradeInFlight;
-        }
+        const blocked = !next || !!window.__examUpgradeInFlight;
+        const upgrade = document.getElementById('btnBatchUpgrade');
+        const paid = document.getElementById('selectPaidExamStudents');
+        if (upgrade) upgrade.disabled = blocked;
+        if (paid) paid.disabled = blocked || window.FinanceService?.getExamQuarterView()?.verifiedComplete !== true;
     };
 
-    // Phase 4K-5R: selectPaidStudents dùng canonical ledger
-    function canSelectExamUpgrade(checkbox, selectedBelt) {
-        const profile = (window.__store?.profiles || allProfiles || {})[checkbox.value];
-        return !checkbox.disabled && window.userRole === 'admin' && !!profile
-            && (window.classifyProfileStatus?.(profile) ?? profile.status) === 'active'
-            && (profile.belt || 'Đai trắng - Cấp 10') === selectedBelt && !!window.BELT_NEXT?.[selectedBelt];
-    }
-
-    window.selectPaidStudents = () => {
-        const month = document.getElementById('filterMonth')?.value;
-        const belt = document.getElementById('exam_filter_belt')?.value;
-        const view = window.FinanceService?.getExamQuarterView?.();
-        const paid = view?.ledger?.byProfile;
-        const checkboxes = document.querySelectorAll('.exam-check');
-        for (const checkbox of checkboxes) checkbox.checked = false;
-        if (!view?.verifiedComplete || !paid) {
-            return window.showToast('Chưa đủ dữ liệu quý để tự động chọn võ sinh đã nộp phí.');
-        }
-        const profiles = window.__store?.profiles || allProfiles || {};
-        let selected = 0;
-        for (const checkbox of checkboxes) {
-            const id = checkbox.value;
-            if (!canSelectExamUpgrade(checkbox, belt) || !paid[id]) continue;
-            const receipt = paid[id];
-            const profile = profiles[id];
-            // A matching receipt must attest the transition, even if the profile had earlier promotions.
-            const knownBelt = receipt.beltAtPayment || '';
-            const targetBelt = receipt.targetBelt || '';
-            if (knownBelt !== belt || targetBelt !== window.BELT_NEXT[belt]
-                || window.isNewlyUpgradedExamStudent(id, profile, month, view.period)) continue;
-            checkbox.checked = true;
-            selected++;
-        }
-        window.showToast(selected ? `Đã chọn ${selected} võ sinh đủ điều kiện trong đai đang lọc.`
-            : 'Chưa có chứng từ xác minh đúng lượt thăng của võ sinh trong đai đang lọc.');
-    };
-
-    window.toggleAllExam = source => {
-        const belt = document.getElementById('exam_filter_belt')?.value;
-        for (const checkbox of document.querySelectorAll('.exam-check')) {
-            checkbox.checked = !!source.checked && canSelectExamUpgrade(checkbox, belt);
-        }
-    };
+    window.selectPaidStudents = () => window.ExamRoster?.selectPaid();
+    window.toggleAllExam = source => window.ExamRoster?.toggleAll(source.checked);
 
 // ═══ THU GỘP NHIỀU KHOẢN (Multi-Item Receipt) ═══════════════
 
@@ -9338,37 +9320,7 @@ window.buildPaymentBundleTransaction = function(payload) {
 
 // Phase 12: expandTransactionComponentsForAccounting
 window.expandTransactionComponentsForAccounting = function(tx) {
-    if (!tx) return [];
-    if (Array.isArray(tx.components) && tx.components.length) {
-        return tx.components.map(function(c) {
-            return {
-                sourceTxId: tx.id || tx.txId || '',
-                studentName: tx.studentName || tx.description || '',
-                kind: c.kind,
-                type: c.type || c.label || '',
-                amount: Number(c.amount || 0),
-                packageMonths: c.packageMonths || [],
-                month: c.month || tx.paymentMonth || tx.txMonth || '',
-                txMonth: tx.txMonth,
-                date: tx.date,
-                branch: tx.branch,
-                category: c.category || '',
-                size: c.size || '',
-                examTitle: c.examTitle || tx.examTitle || '',
-                examTargetBelt: c.examTargetBelt || tx.examTargetBelt || ''
-            };
-        });
-    }
-    const type = tx.type || '';
-    if (type === 'Học phí') return [{ kind:'tuition', type:'Học phí', amount:Number(tx.amount||0), packageMonths:tx.packageMonths||[], month:tx.paymentMonth||tx.txMonth||'', date:tx.date, branch:tx.branch, studentName:tx.description }];
-    if (type === 'Lệ phí thi') return [{ kind:'exam', type:'Lệ phí thi', amount:Number(tx.amount||0), month:tx.txMonth||'', date:tx.date, branch:tx.branch, studentName:tx.studentName||tx.description, examTitle:tx.examTitle, examTargetBelt:tx.examTargetBelt }];
-    if (type === 'Học phí + Lệ phí thi') {
-        const arr = [];
-        if (Number(tx.tuitionAmount||0) > 0) arr.push({ kind:'tuition', type:'Học phí', amount:Number(tx.tuitionAmount||0), packageMonths:tx.packageMonths||[], month:tx.paymentMonth||tx.txMonth||'', date:tx.date, branch:tx.branch, studentName:tx.description });
-        if (Number(tx.examAmount||0) > 0) arr.push({ kind:'exam', type:'Lệ phí thi', amount:Number(tx.examAmount||0), month:tx.txMonth||'', date:tx.date, branch:tx.branch, studentName:tx.description, examTitle:tx.examTitle, examTargetBelt:tx.examTargetBelt });
-        return arr;
-    }
-    return [{ kind:'other', type:type, amount:Number(tx.amount||0), month:tx.txMonth||'', date:tx.date, branch:tx.branch, studentName:tx.description }];
+    return window._fb_init?.accountingComponents?.(tx) || [];
 };
 
 // Phase 4K-5E: getAccountingComponents — dùng components làm nguồn chính
@@ -9714,6 +9666,14 @@ window.debugMultiItemSkippedMonth = function(name) {
 };
 
 window.processMultiItem = async (action) => {
+    const paymentModal = document.getElementById('multiItemModal');
+    const draftEpoch = paymentModal?.dataset?.reportEpoch;
+    const draftWasOpen = paymentModal?.style?.display === 'flex';
+    const assertPaymentDraftOpen = () => {
+        if (draftWasOpen && (paymentModal.style.display !== 'flex' || paymentModal.dataset?.reportEpoch !== draftEpoch)) {
+            throw Object.assign(new Error('Bản nháp đã đóng hoặc đã đổi. Khoản thu chưa được ghi.'), { code:'multiitem/stale-draft' });
+        }
+    };
     const name = document.getElementById('mi_name').value.trim();
     if(!name) return alert('Vui lòng nhập tên võ sinh!');
     // H8R2.1 R3 — MultiItem identity must already exist in the canonical RAM
@@ -9874,10 +9834,12 @@ window.processMultiItem = async (action) => {
             _miOwnsAtomicLock = true;
             const today = getLocalToday();
             const _runMultiItemPrimary = async () => {
+                let assertTuitionEvidenceCurrent;
                 if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
                 if (hasExam) {
                     const decision = await window.FinanceService.requireExamUnpaidForWrite({
-                        studentName: name, examTitle, amount: examFee, expectedContext: _miExpectedContext, reviewModal: 'multiItemModal',
+                        studentName: name, examTitle, month: document.getElementById('filterMonth')?.value || undefined,
+                        amount: examFee, expectedContext: _miExpectedContext, reviewModal: 'multiItemModal',
                     });
                     if (decision.status === 'PAID') return { examAlreadyPaid: true };
                     _miExamIntent = decision.intent;
@@ -9890,11 +9852,12 @@ window.processMultiItem = async (action) => {
                     const canonical=window.TuitionDebtCanonical; if(!canonical?.areTuitionMonthsSettled||!canonical?.reconcilePaidUntilFromMonthEvidence)throw new Error('Tuition canonical settlement helper chưa sẵn sàng.');
                     const evidenceOwner=window.TuitionCommandBoundary;if(!evidenceOwner?.resolveTuitionSettlementForWrite)throw new Error('Tuition write-evidence owner chưa sẵn sàng.');
                     const tuitionDecision=await evidenceOwner.resolveTuitionSettlementForWrite({profile:latestProfile,studentName:name,targetMonths:latestMonths,reason:'processMultiItem.tuition',expectedContext:_miExpectedContext});if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
-                    if(tuitionDecision?.status==='UNKNOWN'){const e=new Error('Chưa xác minh đủ dữ liệu giao dịch. Khoản thu chưa được thực hiện. Vui lòng thử lại khi kết nối ổn định.');e.code=tuitionDecision.code||'TUITION_SETTLEMENT_UNVERIFIED';throw e;}
+                    if(tuitionDecision?.status==='UNKNOWN') throw evidenceOwner.tuitionWriteDecisionError(tuitionDecision);
                     if(tuitionDecision?.status==='PARTIAL_SETTLED'){const e=new Error('Gói học phí đã được thanh toán một phần. Vui lòng chọn lại kỳ học phí hợp lệ.');e.code='multiitem/partial-settlement-changed';throw e;}
                     if(tuitionDecision?.status==='NON_CHARGEABLE'){const e=new Error(tuitionDecision.reason==='FEE_EXEMPT'?'Võ sinh đang được miễn học phí.':'Gói học phí có tháng được bỏ qua. Vui lòng chọn lại kỳ học phí hợp lệ.');e.code=tuitionDecision.code||'multiitem/non-chargeable';throw e;}
                     if(tuitionDecision?.status==='PAID'){if(hasExam||hasInv||hasInvDebt||hasOther){const e=new Error('Học phí đã được ghi nhận. Vui lòng tách khoản thu còn lại khỏi giao dịch này.');e.code='multiitem/stale-mixed-bundle';throw e;}return{alreadySettled:true,primaryWritePerformed:false};}
                     if(tuitionDecision?.status!=='VERIFIED_UNPAID'){const e=new Error('Trạng thái học phí chưa cho phép ghi khoản thu.');e.code='multiitem/tuition-state-blocked';throw e;}
+                    assertTuitionEvidenceCurrent = tuitionDecision.assertEvidenceCurrent;
                     profile=tuitionDecision.profile||latestProfile;if(!_miSameBranch(branch,profile.branch||branch)){const e=new Error('Cơ sở của võ sinh vừa thay đổi. Vui lòng xác nhận lại khoản thu.');e.code='multiitem/stale-profile-branch';throw e;}packageMonths=latestMonths;lastMonth=packageMonths.length?packageMonths[packageMonths.length-1]:refMonth;_previousPaidUntil=normalizeYYYYMM(profile.paidUntil||'');_candidatePaidUntil=packageMonths.length?normalizeYYYYMM(lastMonth):'';
                     _resultPaidUntil=canonical.reconcilePaidUntilFromMonthEvidence(profile,(Array.isArray(profile.paidMonths)?profile.paidMonths:[]).concat(packageMonths),{allowRegression:false})||_previousPaidUntil;Object.assign(_miAuditPayload,{packageMonths:packageMonths.slice(),paidUntil:_resultPaidUntil,previousPaidUntil:_previousPaidUntil,candidatePaidUntil:_candidatePaidUntil,resultPaidUntil:_resultPaidUntil});
                 }
@@ -9914,6 +9877,8 @@ window.processMultiItem = async (action) => {
 
             // Bind the whole pay bundle to the original verified club context.
             if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
+            assertPaymentDraftOpen();
+            assertTuitionEvidenceCurrent?.();
             const _miClubId=_miExpectedContext.clubId;
             const _bundleDocRef = doc(collection(db,'clubs',_miClubId,'transactions'));
             let _preparedInventory = null;
@@ -10004,7 +9969,11 @@ window.processMultiItem = async (action) => {
             const _batch = _preparedInventory ? window.InventoryService.createStockMutationBatch({
                 mutations: [{ item: _preparedInventory.payload, direction: 1 }],
                 writeClubId: _miClubId, projectionScope: _preparedInventory.projectionScope,
-                beforeCommit: () => {if(!_miContextCurrent())throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});},
+                beforeCommit: () => {
+                    if(!_miContextCurrent())throw Object.assign(new Error('Financial write context stale'),{code:'finance/write-context-stale'});
+                    assertPaymentDraftOpen();
+                    assertTuitionEvidenceCurrent?.();
+                },
             }) : writeBatch(db);
             if(hasTuition && packageMonths.length > 0) {
                 _batch.update(doc(db, 'clubs', _miClubId, 'profiles', name), {
@@ -10031,11 +10000,19 @@ window.processMultiItem = async (action) => {
                 _batch.update(doc(db, 'clubs', _miClubId, 'inventory', id), _inventoryDebtPaidPatch);
             });
             if(!_miContextCurrent()){const e=new Error('Financial write context stale');e.code='finance/write-context-stale';throw e;}
+            assertPaymentDraftOpen();
+            assertTuitionEvidenceCurrent?.();
             const _payment = _canonicalTxPayload(_bundleTx, 'payment-bundle-atomic');
             if (_miExamIntent) Object.assign(_bundleTx, window.FinanceService.stageExamReceipt(_batch, _bundleDocRef, _payment, _miExamIntent));
             else _batch.set(_bundleDocRef, _payment);
+            window.FinanceService?.invalidateMonthProjection?.();
             try { await _batch.commit(); }
-            catch (error) { throw _miExamIntent ? await window.FinanceService.examCommitError(error, _miExamIntent) : error; }
+            catch (error) {
+                if (error?.code === 'INVENTORY_WRITE_UNCONFIRMED'
+                    && (error.cause?.code === 'multiitem/stale-draft' || error.cause?.verification)) throw error.cause;
+                const recovered = await window.FinanceService.confirmReceiptAfterCommitError?.(error, _bundleDocRef, _miExpectedContext);
+                if (!recovered) throw _miExamIntent ? await window.FinanceService.examCommitError(error, _miExamIntent) : error;
+            }
             if (_miExamIntent) window.FinanceService.refreshExamAfterCollection(_miExamIntent);
             const _postCommitContextCurrent=_miContextCurrent();
             if(_postCommitContextCurrent){
@@ -10063,9 +10040,14 @@ window.processMultiItem = async (action) => {
         document.getElementById('multiItemModal').style.display = 'none';
         if (action === 'report') return _miReceiptResult;
     } catch(err) {
-        if(err?.code==='exam/review-required')return;
         if (action === 'pay' && typeof window.recordFinancialActionAudit === 'function') window.recordFinancialActionAudit('multiitem.pay', 'error', Object.assign({}, _miAuditPayload, { error: err && err.message || String(err) }), { intent: _miAuditIntent });
-        console.error(err); alert(err?.code==='finance/write-context-stale'||err?.code==='multiitem/stale-profile-branch'?'CLB hoặc dữ liệu thanh toán đã thay đổi. Khoản thu chưa được ghi. Vui lòng mở lại thao tác Thu.':'Lỗi: ' + err.message);
+        if (err?.verification) console.error(err.verification);
+        if (err?.code === 'exam/review-required') {
+            window.showToast?.(err.message);
+            return;
+        }
+        if (!err?.verification) console.error(err);
+        alert(err?.code==='finance/write-context-stale'||err?.code==='multiitem/stale-profile-branch'?'CLB hoặc dữ liệu thanh toán đã thay đổi. Khoản thu chưa được ghi. Vui lòng mở lại thao tác Thu.':err.message);
     } finally {
         if (action === 'pay' && _miOwnsAtomicLock) {
             window.processMultiItem.__atomicInFlight = false;
@@ -11056,7 +11038,7 @@ window.buildCanonicalExamPaymentLedger = function(options) {
             t.paymentKind === 'bundle';
 
         if (!isExamTx) return;
-        if (t.examPaidCancelled === true) return;
+        if (window.FinanceService?.isExamPaymentCancelled?.(t) ?? t.examPaidCancelled === true) return;
 
         var matchMonth =
             !month ||
@@ -11392,7 +11374,7 @@ window.debugExamCanonicalLedger = function() {
             _txList.forEach(function(t) {
                 if (!t) return;
                 if (!(t.type === 'Lệ phí thi' || t.type === 'Học phí + Lệ phí thi')) return;
-                if (t.examPaidCancelled === true) return;
+                if (window.FinanceService?.isExamPaymentCancelled?.(t) ?? t.examPaidCancelled === true) return;
                 var rawN = typeof window.extractExamStudentName === 'function'
                     ? window.extractExamStudentName(t)
                     : String(t.studentName || t.profileName || t.description || '').trim();

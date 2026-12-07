@@ -3,26 +3,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import * as sdk from 'firebase/firestore';
-import { EXAM_CANCELLATION_FIELD, matchingExamCancellation } from '../../js/core/examCancellation.js';
+import { EXAM_CANCELLATION_FIELD, EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA,
+    matchingExamCancellation } from '../../js/core/examCancellation.js';
 import { encodeFinancialDocument } from '../../js/core/examFinancialDocument.js';
 import { commitExamCancellation } from '../../js/services/examCancellationTransaction.js';
 import { runtimeHash, fileDigest } from '../v11r2/cutover.mjs';
 
 const projectId='demo-a9r18-r15-rules';
 assert.equal(process.env.GCLOUD_PROJECT,projectId);
-assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8180');
-assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
+const firestorePort = Number(/^127\.0\.0\.1:(\d{1,5})$/u.exec(process.env.FIRESTORE_EMULATOR_HOST || '')?.[1]);
+assert(Number.isSafeInteger(firestorePort) && firestorePort > 0 && firestorePort <= 65535);
+assert.match(process.env.FIREBASE_AUTH_EMULATOR_HOST || '', /^127\.0\.0\.1:\d{1,5}$/u);
 const output=process.argv[2];
 assert(output);
 const rules=fs.readFileSync('firestore.rules','utf8');
-const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8180,rules}});
+const env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:firestorePort,rules}});
 const clubId='demo-r15';
 const period='2026-Q4';
 const revision='demo-current-r14-revision';
 const amount=250000;
 const field=EXAM_CANCELLATION_FIELD;
 const proof={projectId,status:'RUNNING',runtimeSHA256:runtimeHash(process.cwd()),rulesSHA256:fileDigest('firestore.rules'),
-    sdk:'12.15.0',emulator:'127.0.0.1:8180',cases:[]};
+    sdk:'12.15.0',emulator:process.env.FIRESTORE_EMULATOR_HOST,cases:[]};
 const roles={first:['admin',clubId,'active'],second:['admin',clubId,'active'],owner:['owner',clubId,'active'],
     coach:['coach',clubId,'active'],viewer:['viewer',clubId,'active'],other:['admin','demo-other','active'],
     disabled:['admin',clubId,'disabled'],platform:['super_admin','','active']};
@@ -37,6 +39,8 @@ const paidRow=id=>encodeFinancialDocument({type:'Học phí + Lệ phí thi',dat
     tuitionAmount:300000,packageMonths:['2026-10','2026-11','2026-12'],paymentMonth:'2026-10',
     amount:550000,examAmount:amount,examPeriod:id.period,examWriteRevision:revision,profileId:id.profileId,examTitle:'Thi Quý 4/2026'});
 const unchanged=({[field]: removed,...rest})=>rest;
+const checkpoint=(db,cid=clubId)=>sdk.doc(db,'clubs',cid,'settings',EXAM_EXPORT_CHECKPOINT_ID);
+const baseline=()=>({schema:EXAM_EXPORT_CHECKPOINT_SCHEMA,period:'',receiptId:'',at:sdk.serverTimestamp()});
 async function writeFixture(fn) {
     let result;
     await env.withSecurityRulesDisabled(async ctx=>{result=await fn(ctx.firestore());});
@@ -48,6 +52,7 @@ async function state(id) {
         return Object.fromEntries(await Promise.all(Object.entries(refs).map(async ([key,doc])=>[key,(await sdk.getDocFromServer(doc)).data()])));
     });
 }
+const checkpointState=(cid=clubId)=>writeFixture(async db=>(await sdk.getDocFromServer(checkpoint(db,cid))).data());
 async function seed() {
     await writeFixture(async db=>{
         const batch=sdk.writeBatch(db);
@@ -67,14 +72,15 @@ async function seed() {
 }
 
 function dbFor(uid) { return uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore(); }
-function adapter(uid,{lost=false, afterRead, stats={reads:0,attempts:0,readback:0}}={}) {
+function adapter(uid,{lost=false, afterRead, stats={reads:0,attempts:0,readback:0,staged:0}}={}) {
     return { db:dbFor(uid),stats, sdk:{...sdk, async runTransaction(db,callback,opts) {
         stats.maxAttempts=opts.maxAttempts;
         const value=await sdk.runTransaction(db,async tx=>{
             stats.attempts++;
             let readCount=0;
             return callback({get:async ref=>{ stats.reads++; const value=await tx.get(ref); if (++readCount===5) await afterRead?.(); return value; },
-                update:(...args)=>tx.update(...args),set:(...args)=>tx.set(...args)});
+                update:(...args)=>{stats.staged++;return tx.update(...args);},
+                set:(...args)=>{stats.staged++;return tx.set(...args);}});
         },opts);
         if (lost && value.status==='CANCELLED') throw Object.assign(Error('Demo transport ACK lost'),{code:'unavailable'});
         return value;
@@ -95,9 +101,11 @@ function record(label, data={}) {
 }
 async function deny(label,uid,id,code) {
     const before=await state(id);
+    const prior=await checkpointState();
     const operation=request(uid,id);
     await assert.rejects(operation.result,{code});
     assert.deepEqual(await state(id),before);
+    assert.deepEqual(await checkpointState(),prior);
     record(label,{code,transport:operation.stats,noWrites:true});
 }
 async function valid(label,uid,id,options={}) {
@@ -112,20 +120,56 @@ async function valid(label,uid,id,options={}) {
     assert(matchingExamCancellation(after.receipt[field],after.audit));
     assert.equal(after.audit.actorUid,uid);
     assert.equal(after.audit.amount,amount);
+    assert.deepEqual(await checkpointState(),{
+        schema:EXAM_EXPORT_CHECKPOINT_SCHEMA,period:id.period,receiptId:id.receiptId,at:after.audit.at,
+    });
     assert.equal(stats.reads,5);
     assert.equal(stats.readback,options.lost?3:0);
+    assert.equal(stats.staged,4);
     record(label,{ended,transport:stats,verifiedFromSeparateSession:true});
 }
 
 try {
     await seed();
-    await valid('Admin allowed and all three records agree','first',idFor('admin-case'));
+    const admin=dbFor('first'),platform=dbFor('platform');
+    const detached=dbFor('other');
+    const firstId=idFor('admin-case');
+    await deny('No checkpoint gates a new cancellation','first',firstId,'permission-denied');
+    await assert.rejects(sdk.setDoc(checkpoint(admin),baseline()),{code:'permission-denied'});
+    await assert.rejects(sdk.setDoc(checkpoint(detached),baseline()),{code:'permission-denied'});
+    await sdk.setDoc(checkpoint(platform),baseline());
+    const active=await checkpointState();
+    assert.equal(active.schema,EXAM_EXPORT_CHECKPOINT_SCHEMA);
+    assert.deepEqual([active.period,active.receiptId],['','']);
+    await assert.rejects(sdk.setDoc(checkpoint(platform),baseline()),{code:'permission-denied'});
+    await assert.rejects(sdk.deleteDoc(checkpoint(platform)),{code:'permission-denied'});
+    await assert.rejects(sdk.updateDoc(checkpoint(admin),{
+        period:firstId.period,receiptId:firstId.receiptId,at:sdk.serverTimestamp(),
+    }),{code:'permission-denied'});
+    assert.deepEqual(await checkpointState(),active);
+    record('Only the cutover operator activates an opted-in club and the checkpoint cannot be reset',{active});
+
+    const legacy='demo-r15-legacy-rules';
+    await writeFixture(async db=>{
+        await sdk.setDoc(sdk.doc(db,'clubs',legacy),{...rootState,examCancellationR15:''});
+        await sdk.setDoc(checkpoint(db,legacy),{...baseline(),schema:'exam-cancellation-checkpoint-v1'});
+    });
+    await assert.rejects(sdk.setDoc(checkpoint(platform,legacy),baseline()),{code:'permission-denied'});
+    await writeFixture(db=>sdk.updateDoc(sdk.doc(db,'clubs',legacy),{examCancellationR15:'test-only'}));
+    await sdk.setDoc(checkpoint(platform,legacy),baseline());
+    assert.equal((await checkpointState(legacy)).schema,EXAM_EXPORT_CHECKPOINT_SCHEMA);
+    assert.deepEqual(await checkpointState(),active);
+    record('Opt-in and activation are scoped per club and replace legacy v1 once',{legacy});
+
+    await valid('Admin allowed and all four records agree','first',firstId);
     await valid('Owner allowed under exactly the same Rules','owner',idFor('owner-case'));
     const protectedId=idFor('admin-case');
     const saved=await state(protectedId);
+    const savedCheckpoint=await checkpointState();
     const retry=request('second',protectedId);
     assert.equal((await retry.result).status,'ALREADY_CANCELLED');
     assert.deepEqual(await state(protectedId),saved);
+    assert.deepEqual(await checkpointState(),savedCheckpoint);
     record('Retry by second Admin confirms original actor and marker',{transport:retry.stats});
 
     for (const uid of ['viewer','coach','other','disabled','platform','']) {
@@ -174,7 +218,6 @@ try {
     assert.deepEqual(await state(scopeCase),beforeScope);
     record('Change after reading evidence, before transaction writes',{transport:stale.stats,noWrites:true});
 
-    const admin=dbFor('first');
     const after=docs(admin,protectedId);
     await assert.rejects(sdk.updateDoc(after.receipt,{description:'Demo edit'}),{code:'permission-denied'});
     await assert.rejects(sdk.deleteDoc(after.receipt),{code:'permission-denied'});
@@ -185,21 +228,37 @@ try {
 
     const incomplete=idFor('partial-rule-case');
     const preserved=await state(incomplete);
+    const preservedCheckpoint=await checkpointState();
     const partial=docs(admin,incomplete);
     const marker={...incomplete,actorUid:'first',reason:'Demo đối soát',at:sdk.serverTimestamp()};
     const writes={
         receipt:batch=>batch.update(partial.receipt,{[field]:marker}),
         claim:batch=>batch.update(partial.claim,{[field]:marker}),
         audit:batch=>batch.set(partial.audit,marker),
+        checkpoint:batch=>batch.update(checkpoint(admin),{
+            period:incomplete.period,receiptId:incomplete.receiptId,at:marker.at,
+        }),
     };
-    const attempted=[['receipt'],['claim'],['audit'],['receipt','claim'],['receipt','audit'],['claim','audit']];
+    const keys=Object.keys(writes);
+    const attempted=Array.from({length:14},(_,i)=>keys.filter((_,bit)=>(i+1)&(1<<bit)));
     for (const selection of attempted) {
         const batch=sdk.writeBatch(admin);
         for (const key of selection) writes[key](batch);
         await assert.rejects(batch.commit(),{code:'permission-denied'});
         assert.deepEqual(await state(incomplete),preserved);
+        assert.deepEqual(await checkpointState(),preservedCheckpoint);
     }
-    record('Every proper subset of the three cancellation writes is denied by Rules',{attempted,noWrites:true});
+    record('Every proper subset of four cancellation writes is denied, including legacy three-write cancellation',{attempted,noWrites:true});
+
+    for(const damage of [{receiptId:'demo-other-receipt'},{period:'2026-Q3'},{schema:'exam-cancellation-checkpoint-v1'}]) {
+        const batch=sdk.writeBatch(admin);
+        for(const name of ['receipt','claim','audit']) writes[name](batch);
+        batch.update(checkpoint(admin),{period:incomplete.period,receiptId:incomplete.receiptId,at:marker.at,...damage});
+        await assert.rejects(batch.commit(),{code:'permission-denied'});
+        assert.deepEqual(await checkpointState(),preservedCheckpoint);
+        assert.deepEqual(await state(incomplete),preserved);
+    }
+    record('Wrong receipt, quarter or checkpoint schema prevents every write',{noWrites:true});
 
     const repeatReceipt=docs(admin,{...protectedId,receiptId:'txn-new-id'}).receipt;
     const duplicate=sdk.writeBatch(admin);
@@ -210,7 +269,7 @@ try {
     assert.deepEqual(await state(protectedId),saved);
     record('Retained R14 claim prevents another supported two-record collection commit');
 
-    const metrics=await fetch('http://127.0.0.1:8180/emulator/v1/projects/'+projectId+':ruleCoverage');
+    const metrics=await fetch('http://'+process.env.FIRESTORE_EMULATOR_HOST+'/emulator/v1/projects/'+projectId+':ruleCoverage');
     if (metrics.ok) fs.writeFileSync(path.join(path.dirname(output),'rule-coverage.json'),await metrics.text());
     proof.status='PASS';
 } catch(error) {

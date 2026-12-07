@@ -1,7 +1,5 @@
-import {verifySourceIdentity} from './v11r2/source-identity.mjs';
-import {runtimeHash} from './v11r2/cutover.mjs';
 import {assertReviewedA9R1CacheScope} from './a9/reviewed-cache-scope.mjs';
-import {verifyRuntimeProfile} from './v11r2/runtime-profile.mjs';
+import {checkerRuntimeProfile,checkerSourceIdentity} from './r15-cancellation/test-authority.mjs';
 /** Phase 4K-6V4B — Security-Enforced Coach Boundary + Canonical Branch Identity */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +34,7 @@ const appPos = index.lastIndexOf('app.js?v=');
 check('Canonical branch identity loads before role boundary and app kernel',
   branchPos >= 0 && rolePos > branchPos && appPos > rolePos);
 check('Pinned runtime entry assets share the verified cache graph and public mirror',
-  (()=>{const p=verifySourceIdentity(root,runtimeHash(root));if(['V11R6_A9R1_COACH_REPAIR_UI_TEST_ONLY','V11R6_A9R3_MIRROR_VERSION_CAS_TEST_ONLY','V11R6_A9R4_COACH_ONBOARDING_QR_DIAGNOSTICS_TEST_ONLY'].includes(p.id))return assertReviewedA9R1CacheScope(root);return !!verifyRuntimeProfile(root)})());
+  (()=>{const p=checkerSourceIdentity(root);if(['V11R6_A9R1_COACH_REPAIR_UI_TEST_ONLY','V11R6_A9R3_MIRROR_VERSION_CAS_TEST_ONLY','V11R6_A9R4_COACH_ONBOARDING_QR_DIAGNOSTICS_TEST_ONLY'].includes(p.id))return assertReviewedA9R1CacheScope(root);return !!checkerRuntimeProfile(root)})());
 check('Coach account selector has no unrestricted/all-branch option',
   /id="coach_branch"[\s\S]{0,600}<option value="CS1">/.test(index) &&
   !/id="coach_branch"[\s\S]{0,600}Tất cả cơ sở \(không giới hạn\)/.test(index));

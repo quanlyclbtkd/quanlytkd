@@ -23,7 +23,7 @@ export function verifyR15Authority(root) {
     const input = path.resolve(process.env.A9R18_R15_BASE_ROOT);
     const base = parent.verifyR8_2ReportClosureTestAuthority(input);
     assert.equal(base.manifest.runtimeSHA256, '4d5b965039e5bb478621c45f9c92cf06eb41e4e9586f94a0030bf7052fa4473d');
-    const id = 'A9R18_R15_1_QUARTER_COMPLETENESS_TEST_ONLY';
+    const id = 'A9R18_R15_1_R14_COMPAT_EXAM_EXPORT_TEST_ONLY';
     const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     const sha = file => fileDigest(path.join(root, file));
     const raw = read('tools/r15-cancellation/TEST_AUTHORITY.json');
@@ -40,14 +40,17 @@ export function verifyR15Authority(root) {
     assert.equal(manifest.parentR15RuntimeSHA256, '9b45cd25a677c09af11fce50bc8d8426a94d9e298ddcc90f883adb66c3d1d1c6');
     assert.equal(runtimeHash(r15), manifest.parentR15RuntimeSHA256);
     assert.equal(runtimeHash(path.join(r15,'public')), manifest.parentR15RuntimeSHA256);
-    assert.equal(fileDigest(path.join(r15,'firestore.rules')), manifest.rulesSHA256);
+    const beforeCheckpointRules = manifest.checkpointParentRulesSHA256 ?? manifest.rulesSHA256;
+    assert.equal(fileDigest(path.join(r15,'firestore.rules')), beforeCheckpointRules);
     assert.equal(fileDigest(path.join(r15,'firestore.indexes.json')), manifest.indexesSHA256);
     assert(process.env.A9R18_R15_1_HOLD_ROOT, 'R15_1_EXACT_HOLD_BASE_REQUIRED');
     const hold = path.resolve(process.env.A9R18_R15_1_HOLD_ROOT);
     assert.equal(manifest.parentR15_1HoldRuntimeSHA256, 'ba3160af2cfe14c527411f96b87b9ccb6af494bbdaa0ad161fc760319c5e3c26');
     for (const dir of [hold,path.join(hold,'public')]) assert.equal(runtimeHash(dir),manifest.parentR15_1HoldRuntimeSHA256);
-    assert.equal(fileDigest(path.join(hold,'firestore.rules')),manifest.rulesSHA256);
+    assert.equal(fileDigest(path.join(hold,'firestore.rules')),beforeCheckpointRules);
     assert.equal(fileDigest(path.join(hold,'firestore.indexes.json')),manifest.indexesSHA256);
+    assert.equal(manifest.publicationGuardParentRuntimeSHA256, '6aa3af834e592aa1ea1b2bb5155854081bc4f1c8595afa269a5b6ccaf084abd2');
+    assert.equal(manifest.compatibilityParentRuntimeSHA256, '2d925933fc046331bd7a2d84011ce9f1722184116bfa3cbecd416b02a003afbc');
     assert.equal(manifest.runtimeSHA256, runtimeHash(root));
     assert.equal(manifest.runtimeSHA256, runtimeHash(path.join(root,'public')));
     assert.equal(manifest.rulesSHA256, sha('firestore.rules'));

@@ -28,6 +28,9 @@ async function seedCancellationFixtures(first,second,closenessUsers) {
         }
         batch.set(root,{clubName:'CLB Demo R15',expiryDate:'2030-12-31',accountStatus:'active',examEnabled:true,examCancellationR15:'test-only'});
         batch.set(sdk.doc(root,'settings','main_config'),{branchCount:2});
+        batch.set(sdk.doc(root,'settings','exam_export_checkpoint_r15'),{
+            schema:'exam-cancellation-checkpoint-v2',period:'',receiptId:'',at:sdk.serverTimestamp(),
+        });
         batch.set(sdk.doc(root,'settings','general'),{examFee:fee});
         batch.set(sdk.doc(root,'settings','inventory_stats'),{'Võ phục|||M_balance':7,'Võ phục|||M_out':3});
         batch.set(sdk.doc(root,'inventory','r15-sale'),{desc:'Demo stock link',category:'Võ phục',size:'M',type:'Xuất bán',
@@ -195,7 +198,9 @@ try {
     browser=await loadPlaywright().chromium.launch({executablePath:browserExecutable(),args:['--no-sandbox',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
         '--disable-background-networking','--disable-renderer-backgrounding','--disable-background-timer-throttling']});
-    const origin=await serve(process.cwd());
+    let predecessorRoot = process.env.R15_PREDECESSOR;
+    const origin=await serve(process.cwd(), request => request.headers['x-demo-r14-tab']==='yes' && predecessorRoot
+        ? predecessorRoot : process.cwd());
     const desktop=await enter(origin,first,measureCount?390:1280);
     devices.push(desktop);
     await desktop.page.bringToFront();
@@ -245,13 +250,23 @@ try {
         await verified(mobile.page);
         let oldUi;
         if (process.env.R15_PREDECESSOR) {
-            const predecessorOrigin=await serve(process.env.R15_PREDECESSOR);
-            oldUi=await enter(predecessorOrigin,first,1280);
+            oldUi=await enter(origin,first,1280,{predecessor:true});
             devices.push(oldUi);
             await oldUi.page.bringToFront();
             await openExam(oldUi);
             await verified(oldUi.page);
+            assert.equal(new URL(oldUi.page.url()).origin,new URL(desktop.page.url()).origin);
             assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'PAID');
+            const [sheet]=await Promise.all([oldUi.page.waitForEvent('download'),oldUi.page.evaluate(()=>window.exportExamPaidList())]);
+            const beforeBook=await openWorkbook(sheet,'r14-before-cancel.xlsx');
+            assert.equal(beforeBook.DS_ToanBo.filter(r=>r.includes('Demo Tên Trùng')).length,2);
+            await oldUi.page.evaluate(async () => {
+                const write=window.XLSX.writeFile;
+                window.XLSX.writeFile=(...args)=>{ window.__finishOldWorkbook=()=>write(...args); };
+                try { await window.exportExamPaidList(); }
+                finally { window.XLSX.writeFile=write; }
+            });
+            assert.equal(await oldUi.page.evaluate(()=>typeof window.__finishOldWorkbook),'function');
         }
         await desktop.page.bringToFront();
         const openCancel = (device,id)=>row(device.page,id).getByRole('button',{name:'Hủy ghi nhận',exact:true});
@@ -277,6 +292,9 @@ try {
 
         if (oldUi) {
             await oldUi.page.bringToFront();
+            const [pendingDownload]=await Promise.all([oldUi.page.waitForEvent('download'),oldUi.page.evaluate(()=>window.__finishOldWorkbook())]);
+            const pendingList=await openWorkbook(pendingDownload,'r14-workbook-started-before-cancel.xlsx');
+            assert.equal(pendingList.DS_ToanBo.filter(r=>r.includes('Demo Tên Trùng')).length,2);
             assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'PAID');
             const status=await oldUi.page.evaluate(()=>window.FinanceService.requireExamUnpaidForWrite({studentName:'quick',examTitle:'Thi Quý 4/2026',amount:250000}));
             assert.equal(status.status,'PAID');
@@ -291,7 +309,36 @@ try {
             assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'PAID');
             report('R14 opened before cancellation still exports the original receipt as paid when online',{
                 openedBeforeCancel:true,collectionState:status.status,rowsWithDuplicateName:2,
-                cacheShowsOldPaid:true,offlineDownloads,releaseHold:true});
+                sameOrigin:true,workbookPreparedBeforeCancelRowsWithDuplicateName:2,profileId:'quick',receiptId:receiptIds.quick,
+                oldWorkbookTotals:oldList.DS_ToanBo[2][0],cacheShowsOldPaid:true,offlineDownloads,releaseHold:true,
+                predecessorSHA256:process.env.R15_PREDECESSOR_SHA});
+            predecessorRoot = process.cwd();
+            await oldUi.context.setOffline(false);
+            await oldUi.page.reload();
+            await oldUi.page.waitForFunction(()=>window.__verifiedAuthContextState?.ready && window.__store?.profiles?.quick);
+            const release = JSON.parse(fs.readFileSync('public/js/core/exam-export-release.json','utf8')).release;
+            assert.equal(await oldUi.page.locator('meta[name="a9r18-exam-export-release"]').getAttribute('content'),release);
+            const newEntry = await oldUi.page.locator('script[src*="js/main.js"]').getAttribute('src');
+            assert.equal(new URL(newEntry,origin).searchParams.get('v'),release);
+            await openExam(oldUi);
+            await verified(oldUi.page);
+            assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'CANCELLED');
+            const [newDownload]=await Promise.all([oldUi.page.waitForEvent('download'),oldUi.page.evaluate(()=>window.exportExamPaidList())]);
+            const currentList=await openWorkbook(newDownload,'r151-reloaded-after-cancel.xlsx');
+            assert.equal(currentList.DS_ToanBo.filter(r=>r.includes('Demo Tên Trùng')).length,1);
+            report('Reload at the same origin on the updated runtime excludes the cancelled receipt',{
+                runtimeSHA256:proof.runtimeSHA256,rowsWithDuplicateName:1,state:'CANCELLED',receiptId:receiptIds.quick,
+                newWorkbookTotals:currentList.DS_ToanBo[2][0]});
+            await oldUi.page.evaluate(()=>window.switchTab('tx'));
+            await oldUi.page.waitForFunction(()=>!document.getElementById('tab_exam').classList.contains('active'));
+            await openExam(oldUi);
+            await verified(oldUi.page);
+            const [reopenedDownload]=await Promise.all([oldUi.page.waitForEvent('download'),oldUi.page.evaluate(()=>window.exportExamPaidList())]);
+            const reopenedList=await openWorkbook(reopenedDownload,'r151-reopened-after-cancel.xlsx');
+            assert.deepEqual(reopenedList.DS_ToanBo,currentList.DS_ToanBo);
+            assert.equal(await row(oldUi.page,'quick').getAttribute('data-exam-payment-state'),'CANCELLED');
+            report('Reopening Exam on the updated runtime preserves the four valid registrations',{
+                profileId:'quick',receiptId:receiptIds.quick,workbookTotals:reopenedList.DS_ToanBo[2][0]});
             await oldUi.context.close();
         }
 

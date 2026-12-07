@@ -1,0 +1,110 @@
+        function financialSource(ref) {
+            const query = ref._query;
+            if (query?.path?.canonicalString?.() !== 'clubs/exam-ui/transactions') return '';
+            if (query.filters.some(filter => filter.field?.canonicalString?.() === 'accountingMonths')) return 'canonical';
+            return !query.filters.length && query.limit === 201 ? 'legacy' : '';
+        }
+        export async function getCountFromServer(ref) {
+            const source = financialSource(ref);
+            const snap = await sdk.getCountFromServer(ref);
+            if (source && window.__payProbe) window.__payProbe.reads.push({kind:'count',source,size:snap.data().count});
+            return snap;
+        }
+        export async function getDocsFromServer(ref) {
+            const source = financialSource(ref), probe = window.__payProbe;
+            if (source && probe?.waitForPage) {
+                probe.waitForPage = false;
+                await new Promise(resolve => { probe.releasePage = resolve; });
+            }
+            const raw = await sdk.getDocsFromServer(ref);
+            if (!source || !probe) return raw;
+            const docs = probe.dropReceipt ? raw.docs.filter(doc => doc.id !== probe.dropReceipt) : raw.docs;
+            probe.reads.push({kind:'page',source,raw:raw.size,returned:docs.length});
+            return docs.length === raw.size ? raw : {docs, size:docs.length, empty:!docs.length, metadata:raw.metadata};
+        }
+        function recordReceiptWrite(ref, receiptWrites) {
+            if (ref.path.startsWith('clubs/exam-ui/transactions/') && ref.path.split('/').length === 4) receiptWrites.push(ref.id);
+        }
+        function acknowledgeReceiptWrites(receiptWrites) {
+            const probe = window.__payProbe;
+            if (!probe || !receiptWrites.length) return;
+            probe.writes.push(receiptWrites.length);
+            if (probe.loseAck) {
+                probe.loseAck = false;
+                throw Object.assign(new Error('Fixture interrupted response after real commit'), {code:'unavailable'});
+            }
+        }
+        function recordPublicationWrite(ref, payload, kind) {
+            if (window.__payProbe?.publications && (ref.path==='clubs/exam-ui' || ref.path.startsWith('clubs/exam-ui/stats/'))) {
+                window.__payProbe.publications.push({kind,path:ref.path,keys:Object.keys(payload),coverage:payload.cacheCoverage || null});
+            }
+        }
+        export function writeBatch(...args) {
+            const batch = sdk.writeBatch(...args), commit = batch.commit.bind(batch), set = batch.set.bind(batch);
+            const receiptWrites = [];
+            batch.set = (ref, ...values) => {
+                recordReceiptWrite(ref, receiptWrites);
+                recordPublicationWrite(ref, values[0], "batch");
+                return set(ref, ...values);
+            };
+            batch.commit = async () => {
+                await commit();
+                acknowledgeReceiptWrites(receiptWrites);
+            };
+            return batch;
+        }
+        export function onSnapshot(...args) {
+            const [ref, options, next, error] = args;
+            if (window.__payProbe) {
+                window.__payProbe.listeners++;
+                (window.__payProbe.listenerPaths ||= []).push(ref.path || ref._query?.path?.canonicalString?.() || 'unknown');
+            }
+            if (ref.path === 'clubs/exam-ui/profiles' && typeof next === 'function' && window.__payProbe) {
+                const probe = window.__payProbe;
+                const slot = probe.profileSlots = (probe.profileSlots || 0) + 1;
+                (probe.profileStreams ||= []).push({slot,at:performance.now()});
+                probe.activeProfileSlots = (probe.activeProfileSlots || 0) + 1;
+                probe.maxProfileSlots = Math.max(probe.maxProfileSlots || 0, probe.activeProfileSlots);
+                window.__debtProbeNetwork = enabled => enabled ? sdk.enableNetwork(ref.firestore) : sdk.disableNetwork(ref.firestore);
+                const stop = sdk.onSnapshot(ref, options, raw => {
+                    const pending = raw.metadata.hasPendingWrites, cache = raw.metadata.fromCache;
+                    const holdFirst = probe.holdFirstProfileServer && slot === 1 && !cache && !pending;
+                    const held = holdFirst || ((probe.holdProfileSlot === slot || slot <= (probe.holdProfileThroughSlot || 0))
+                        && !cache && !pending);
+                    (probe.profileSnapshots ||= []).push({ at:performance.now(), slot, size:raw.size, pending, cache,
+                        held, visibility:document.visibilityState,
+                        months:raw.docs.find(doc => doc.id === 'quick')?.data()?.paidUntil });
+                    if (probe.firstProfileMode === 'error' && slot === 1 && !cache && !pending) {
+                        probe.firstProfileErrorAt=performance.now();
+                        stop();
+                        error(Object.assign(Error('fixture first Profiles callback error'),{code:'unavailable'}));
+                        return;
+                    }
+                    if (holdFirst) window.__releaseFirstProfileSnapshot = () => {
+                        probe.holdFirstProfileServer = false;
+                        delete window.__releaseFirstProfileSnapshot;
+                        (probe.profileDelivered ||= []).push({slot,at:performance.now(),released:true});
+                        next(raw);
+                    };
+                    if (!held) {
+                        (probe.profileDelivered ||= []).push({slot,at:performance.now(),cache,pending});
+                        next(raw);
+                    }
+                }, error);
+                return () => { stop(); probe.activeProfileSlots--; };
+            }
+            if (financialSource(ref) === 'canonical' && typeof next === 'function') {
+                return sdk.onSnapshot(ref, options, (raw) => {
+                    if (raw.metadata?.fromCache === false && !raw.metadata.hasPendingWrites && raw.size === 2
+                        && raw.docs.some(doc => doc.id === 'listener-tuition-fixture')) {
+                        window.__replayTuitionListener = (drop, pending = false) => {
+                            const docs = drop ? raw.docs.filter(doc => doc.id !== 'listener-tuition-fixture') : raw.docs;
+                            next({ docs, size:docs.length, empty:!docs.length, metadata:{fromCache:false,hasPendingWrites:pending},
+                                docChanges: () => docs.map(doc => ({type:'modified',doc})) });
+                        };
+                    }
+                    next(raw);
+                }, error);
+            }
+            return sdk.onSnapshot(...args);
+        }

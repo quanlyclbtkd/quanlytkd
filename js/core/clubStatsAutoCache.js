@@ -6,14 +6,24 @@
 // - This module computes lightweight cached summary fields and writes them to clubs/{clubId}.
 // - SuperAdmin then reads O(1) club root cache fields without runAggregationQuery storms.
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
+import { getFinancialBookingMonth } from "./examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
+
+const FINANCE_CACHE_PROOF = 'server-count-and-rows-v1';
+function hasVerifiedFinanceCacheCoverage(coverage, month) {
+  return coverage?.month === month && coverage.financeComplete === true
+    && coverage.financialProof === FINANCE_CACHE_PROOF && !coverage.integrityReview;
+}
 const BOOTSTRAP_ATTEMPTS = 8;
 const BOOTSTRAP_DELAY_MS = 3500;
+const REVIEW_RETRY_DELAY_MS = 1000;
 
 let _started = false;
 let _timer = null;
 let _lastSyncAt = 0;
 let _lastFingerprint = '';
+let _lastMemberWrite = null;
+let _bootstrap = null;
 let _lastResult = null;
 let _syncInFlight = null;
 
@@ -71,16 +81,16 @@ function _clientStatsWriterAllowed() {
   return !!(policy && policy.mode === 'client-only' && policy.statsWriter === 'client');
 }
 
-function _transactionFinanceCoverage(monthKey, clubId) {
+function _transactionFinanceCoverage(monthKey, clubId, projection = window.FinanceService?.getCurrentMonthProjection?.({month:monthKey})) {
   const coverage = window.__store?.transactionCoverage;
   const sameClub = !!coverage && String(coverage.clubId || '') === String(clubId || '');
   const sameMonth = !!coverage && String(coverage.month || '') === String(monthKey || '');
-  const financeComplete = sameClub && sameMonth && coverage.ready === true && coverage.complete === true &&
-    coverage.pageServerComplete === true && coverage.pageEvidence?.epoch === window.__store?._activeTxProjectionEpoch &&
-    String(coverage.readMode || '') === String(window.__store?._activeTxReadMode || '');
+  const proof = sameClub && sameMonth && projection;
+  const financeComplete = proof?.complete === true && proof.context?.clubId === clubId;
   return {
     month: monthKey,
     financeComplete,
+    coverageStamp: financeComplete ? proof.coverageStamp : '',
     transactionReadMode: String(coverage?.readMode || 'unknown'),
     transactionHitLimit: coverage?.hitLimit === true,
     transactionObservedCount: Math.max(0, Number(coverage?.mergedCount) || 0),
@@ -94,11 +104,12 @@ function _transactionFinanceCoverage(monthKey, clubId) {
   };
 }
 
-function _inventoryArray() {
-  const st = window.__store || {};
-  return Array.isArray(st.inventory) ? st.inventory :
-         Array.isArray(st.allInventory) ? st.allInventory :
-         Array.isArray(window.allInventory) ? window.allInventory : [];
+function _confirmedMembers(context, count) {
+  const m = window.getProfilesListenerMetrics?.();
+  return !!context && m?.fullAuthorityComplete === true && m.authorityServerConfirmed === true
+    && m.authorityFreshness === 'fresh' && m.authorityHasPendingWrites === false
+    && m.fullAuthoritySnapshotCount === count && m.authorityClubId === context.clubId
+    && m.activeOwnerUid === context.uid && m.authoritySessionEpoch === context.generation ? m : null;
 }
 
 function _normalizeStatus(p) {
@@ -110,22 +121,6 @@ function _normalizeStatus(p) {
   if (s === 'quit' || s === 'nghi' || s === 'nghỉ' || s === 'inactive' || p.active === false || p.isActive === false) return 'quit';
   if (s === 'trial') return 'trial';
   return 'active';
-}
-
-function _txMonth(tx) {
-  if (!tx || typeof tx !== 'object') return '';
-  const candidates = [tx.txMonth, tx.month, tx.revenueMonth, tx.periodMonth, tx.billingMonth, tx.date, tx.createdAt];
-  for (const c of candidates) {
-    if (!c) continue;
-    const s = String(c);
-    const m = s.match(/(20\d{2})[-_/](0[1-9]|1[0-2])/);
-    if (m) return `${m[1]}-${m[2]}`;
-  }
-  if (tx.timestamp) {
-    const d = new Date(Number(tx.timestamp));
-    if (!Number.isNaN(d.getTime())) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  }
-  return '';
 }
 
 function _isExpenseTx(tx) {
@@ -146,11 +141,34 @@ function _isIncomeTx(tx) {
   return true;
 }
 
+function _monthlyFinance(txs, monthKey) {
+  let monthlyIncome = 0;
+  let monthlyExpense = 0;
+  let monthlyTxCount = 0;
+  for (const tx of txs) {
+    if (tx?.financialIntegrityR14 || getFinancialBookingMonth(tx) !== monthKey) continue;
+    monthlyTxCount++;
+    const amt = Number(tx.amount || tx.total || tx.value || 0);
+    if (!Number.isFinite(amt)) continue;
+    if (_isExpenseTx(tx)) monthlyExpense += Math.abs(amt);
+    else if (_isIncomeTx(tx)) monthlyIncome += amt;
+  }
+  return { monthlyIncome, monthlyExpense, monthlyTxCount };
+}
+
 function computeClubStatsCache(monthKey = getCurrentMonthVN()) {
   const profiles = _profilesMap();
   const txs = _transactionsArray();
-  const inv = _inventoryArray();
   const profileEntries = Object.entries(profiles || {});
+  const context = _financeContext(monthKey);
+  const memberProof = _confirmedMembers(context, profileEntries.length);
+  const coverage = window.getInventoryHistoryPaginationState?.();
+  const inventoryProof = coverage?.countEvidence;
+  const inventoryCount = context && !coverage?.stale && inventoryProof?.status === 'server-confirmed'
+    && inventoryProof.clubId === context.clubId
+    && inventoryProof.uid === context.uid && inventoryProof.generation === context.generation
+    && inventoryProof.sessionEpoch === context.sessionEpoch && inventoryProof.authGeneration === context.authGeneration
+    && Number.isSafeInteger(inventoryProof.count) && inventoryProof.count >= 0 ? inventoryProof.count : null;
   let activeCount = 0;
   let trialCount = 0;
   let quitCount = 0;
@@ -161,21 +179,13 @@ function computeClubStatsCache(monthKey = getCurrentMonthVN()) {
     else activeCount++;
   }
 
-  let monthlyIncome = 0;
-  let monthlyExpense = 0;
-  let monthlyTxCount = 0;
-  const monthTxs = [];
-  for (const tx of txs) {
-    if (_txMonth(tx) !== monthKey) continue;
-    monthTxs.push(tx);
-    monthlyTxCount++;
-    const amt = Number(tx.amount || tx.total || tx.value || 0);
-    if (!Number.isFinite(amt)) continue;
-    if (_isExpenseTx(tx)) monthlyExpense += Math.abs(amt);
-    else if (_isIncomeTx(tx)) monthlyIncome += amt;
-  }
-
-  const transactionCoverage = _transactionFinanceCoverage(monthKey, _clubId());
+  const monthProjection = window.FinanceService?.getCurrentMonthProjection?.({month:monthKey});
+  const transactionCoverage = _transactionFinanceCoverage(monthKey, _clubId(), monthProjection);
+  const proofRows = transactionCoverage.financeComplete ? monthProjection.rows : [];
+  const { monthlyIncome, monthlyExpense, monthlyTxCount } = transactionCoverage.financeComplete
+    ? _monthlyFinance(proofRows, monthKey) : { monthlyIncome:null, monthlyExpense:null, monthlyTxCount:null };
+  const allocation = transactionCoverage.financeComplete
+    ? computeMonthlyFinanceHistory(proofRows,[monthKey])[monthKey] : null;
   return {
     month: monthKey,
     statsDocId: _statsDocId(monthKey),
@@ -184,27 +194,35 @@ function computeClubStatsCache(monthKey = getCurrentMonthVN()) {
     quitCount,
     profileCount: profileEntries.length,
     txCount: txs.length,
-    inventoryCount: inv.length,
+    inventoryCount,
+    inventoryCountCheckedAt: inventoryCount === null ? null : inventoryProof.checkedAt,
+    memberSnapshotVersion: memberProof?.authoritySnapshotVersion ?? null,
+    membersKnown: !!memberProof,
     monthlyIncome,
     monthlyExpense,
-    monthlyProfit: monthlyIncome - monthlyExpense,
+    monthlyProfit: transactionCoverage.financeComplete ? monthlyIncome - monthlyExpense : null,
     monthlyTxCount,
     transactionCoverage,
+    financialAllocation: allocation,
     financeComplete: transactionCoverage.financeComplete,
     source: 'admin-client-auto-cache',
     computedAt: Date.now(),
-    ready: transactionCoverage.financeComplete || profileEntries.length > 0 || txs.length > 0 || inv.length > 0,
+    ready: transactionCoverage.financeComplete || !!memberProof || inventoryCount !== null,
   };
-}
-
-function _fingerprint(stats) {
-  return [stats.month, stats.activeCount, stats.profileCount, stats.txCount, stats.inventoryCount, stats.monthlyIncome, stats.monthlyExpense, stats.monthlyTxCount, stats.financeComplete, stats.transactionCoverage?.transactionReadMode, stats.transactionCoverage?.transactionHitLimit].join('|');
 }
 
 // Inserted into the existing clubStatsAutoCache owner; no independent writer.
 let _pendingRequiredState = null;
+let _pendingReviewState = null;
 let _financeTransition = null;
 let _publishedFinancialScope = '';
+let _pendingInvalidation = null;
+let _observedRootPublication = null;
+let _observedMonthPublication = null;
+let _confirmedReceipts = null;
+let _integrityReview = null;
+let _unsuccessfulRecovery = null;
+let _verifiedRecovery = null;
 const _hydratedFinanceScopes = new Set();
 
 function _financeContext(month) {
@@ -220,11 +238,132 @@ function _financeContext(month) {
 function _financeIdentity(c) {
   return c ? JSON.stringify([c.uid,c.role,c.clubId,c.month,c.generation,c.sessionEpoch,c.authGeneration]) : '';
 }
-function _financeContextCurrent(c) { return !!c && _financeIdentity(c) === _financeIdentity(_financeContext(c.month)) && _financeSelectedMonth() === c.month; }
+function _financeContextCurrent(c) {
+  const current = c && _financeContext(c.month);
+  return !!current && current.db === c.db && _financeIdentity(c) === _financeIdentity(current) && _financeSelectedMonth() === c.month;
+}
 function _financeSelectedMonth() {
   return String(window.__store?._activeTxListenerMonth || window.__store?.transactionCoverage?.month || '');
 }
 function _financeScope(c, mode) { return _financeIdentity(c) + '|' + String(mode || 'unknown'); }
+function _financeProjection(context) {
+  const st = window.__store, coverage = st?.transactionCoverage;
+  if (!coverage?.pageEvidence?.epoch || coverage.clubId !== context.clubId || coverage.month !== context.month
+      || coverage.readMode !== st._activeTxReadMode || coverage.pageEvidence?.epoch !== st._activeTxProjectionEpoch) return null;
+  const revision = Object.values(coverage.pageEvidence.meta || {}).map(source => source?.revision || 0).join('.');
+  return { epoch: st._activeTxProjectionEpoch, mode: coverage.readMode, revision };
+}
+function _sameFinanceOwner(left, right) {
+  return !!left && !!right && left.db === right.db
+    && _financeIdentity({ ...left, month:right.month }) === _financeIdentity(right);
+}
+
+function _hasPublicationWitness(cover, month) {
+  return hasVerifiedFinanceCacheCoverage(cover, month) && cover.transactionReadMode === 'canonical'
+    && typeof cover.financialMonthStamp === 'string' && !!cover.financialMonthStamp
+    && typeof cover.financialPublicationId === 'string'
+    && /^[a-f0-9-]{36}$/.test(cover.financialPublicationId)
+    && typeof cover.financialReceiptDigest === 'string' && /^[a-f0-9]{64}$/.test(cover.financialReceiptDigest);
+}
+
+function _matchesPublication(cover, target, month) {
+  return _hasPublicationWitness(cover, month) && cover.financialPublicationId === target.financialPublicationId
+    && cover.financialReceiptDigest === target.financialReceiptDigest
+    && cover.financialMonthStamp === target.financialMonthStamp;
+}
+
+async function _digestReceipts(signatures) {
+  const ordered = [...signatures].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+  const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(ordered)));
+  return Array.from(new Uint8Array(bytes), octet => octet.toString(16).padStart(2, '0')).join('');
+}
+
+// Both inputs come from existing Firestore owners. Cache and pending snapshots never select a publication.
+function observeFinancePublication(clubId, db, snap, month = '') {
+  const context = _financeContext(month);
+  if (!context || context.clubId !== clubId || context.db !== db
+      || snap.metadata?.fromCache !== false || snap.metadata?.hasPendingWrites !== false) return;
+  const coverage = snap.data()?.cacheCoverage || null;
+  if (month) {
+    if (_financeContextCurrent(context)) _observedMonthPublication = { context, coverage };
+  } else {
+    _observedRootPublication = { context, coverage };
+  }
+}
+
+function getObservedRootCoverage(clubId, month) {
+  const context = _financeContext(month), root = _observedRootPublication;
+  return context?.clubId === clubId && _sameFinanceOwner(root?.context, context) && root.coverage?.month === month
+    ? root.coverage : null;
+}
+
+function _observedPublication(context) {
+  const root = getObservedRootCoverage(context.clubId, context.month);
+  if (root) return root;
+  return _sameFinanceOwner(_observedMonthPublication?.context, context)
+    && _observedMonthPublication.context.month === context.month ? _observedMonthPublication.coverage : null;
+}
+
+function _observeConfirmedReceipts(context, projection, coverage, snapshot) {
+  if (projection.mode !== 'canonical' || !snapshot) return;
+  const previous = _confirmedReceipts;
+  const same = _sameFinanceOwner(previous?.context, context) && previous.context.month === context.month
+    && previous.projection.epoch === projection.epoch;
+  if (!snapshot.trusted) {
+    if (same && snapshot.fromCache && !snapshot.pending) previous.changes.clear();
+    else if (same && snapshot.pending) {
+      for (const [id, type] of snapshot.changes) {
+        if (previous.changes.size >= 2 * coverage.limit) { previous.changes.clear(); break; }
+        previous.changes.set(id, type);
+      }
+    }
+    return;
+  }
+
+  const rows = coverage.pageEvidence.rows.canonical;
+  if (same && previous.rows === rows && !previous.changes.size && !snapshot.changes.length) return;
+  const current = window.FinanceService?.getReceiptSignatures?.(rows);
+  if (!current) { _confirmedReceipts = null; return; }
+  if (!same) {
+    _confirmedReceipts = { context, projection, rows, current, changes:new Map() };
+    return;
+  }
+
+  // A native document delta, or confirmation of a pending delta, must explain
+  // the whole change from the last confirmed set. A short unexplained page is not a deletion.
+  const changes = new Map([...previous.changes, ...snapshot.changes]);
+  const before = previous.current;
+  const removed = [...before.keys()].filter(id => !current.has(id));
+  const addedOrEdited = [...current].filter(([id, signature]) => before.get(id) !== signature);
+  if ([...removed, ...addedOrEdited.map(([id]) => id)].some(id => window.FinanceService?.isReceiptEditPending?.(id))) {
+    // An optimistic edit can remove a receipt from a query without reporting pending writes.
+    previous.changes = changes;
+    return;
+  }
+  previous.changes.clear();
+  if (removed.some(id => changes.get(id) !== 'removed')
+      || addedOrEdited.some(([id]) => !['added','modified'].includes(changes.get(id)))) return;
+  _confirmedReceipts = { context, projection, rows, current, changes:new Map() };
+  if (!removed.length && !addedOrEdited.length) return;
+  const target = _observedPublication(context);
+  if (!_hasPublicationWitness(target, context.month)) return;
+  const receiptId = addedOrEdited[0]?.[0] || removed[0];
+  _enqueueClubStatsState({kind:'invalidate', context, projection, target, before, receiptId, reason:'confirmed-receipt-change'});
+}
+
+function notifyReceiptEditAcknowledged() {
+  const coverage = window.__store?.transactionCoverage;
+  if (coverage?.pageEvidence?.meta?.canonical?.trusted !== true) return;
+  notifyFinanceCoverage(coverage, {trusted:true, changes:[]});
+}
+
+function _sameFinanceProjection(left, right) {
+  return !!left && !!right && left.epoch === right.epoch && left.mode === right.mode;
+}
+function _reviewCurrent(review, context, projection) {
+  return !!review && _financeIdentity(review.context) === _financeIdentity(context)
+    && _sameFinanceProjection(review.projection, projection);
+}
 function _transitionCurrent(t) {
   return !!t && _financeTransition === t && _financeContextCurrent(t.context) &&
     _financeSelectedMonth() === t.context.month && (!t.targetEpoch ||
@@ -274,14 +413,36 @@ function _acceptFinanceBarrier(t, result) {
 }
 function _enqueueClubStatsState(request) {
   const pending = _pendingRequiredState;
-  if (!(request.kind === 'regular' && pending && pending.kind !== 'regular')) _pendingRequiredState = request;
-  if (_syncInFlight) return _syncInFlight;
+  if (request.verifyFinance) {
+    if (pending?.completion && pending.kind === request.kind && pending.token === request.token
+        && pending.context.db === request.context.db && _financeIdentity(pending.context) === _financeIdentity(request.context)) {
+      return pending.completion.promise;
+    }
+    let settle;
+    const promise = new Promise(resolve => { settle = resolve; });
+    request.completion = { promise, settle };
+  }
+  if (request.kind === 'review') _pendingReviewState = request;
+  else if (request.kind === 'invalidate') {
+    if (_pendingInvalidation?.target.financialPublicationId !== request.target.financialPublicationId) _pendingInvalidation = request;
+  }
+  else if (request.kind === 'regular' && pending && (pending.kind !== 'regular'
+      || (pending.verifyFinance && !request.verifyFinance))) {
+    request.completion?.settle({ok:false,skipped:true,reason:'finance-transition-pending'});
+  } else {
+    pending?.completion?.settle({ok:false,skipped:true,reason:'finance-request-superseded'});
+    _pendingRequiredState = request;
+  }
+  if (_syncInFlight) return request.completion?.promise || _syncInFlight;
   let resolveFlight;
   _syncInFlight = new Promise(r => { resolveFlight = r; });
   const flight = _syncInFlight;
   (async () => {
-    while (_pendingRequiredState) {
-      const req = _pendingRequiredState; _pendingRequiredState = null;
+    while (_pendingReviewState || _pendingInvalidation || _pendingRequiredState) {
+      const req = _pendingReviewState || _pendingInvalidation || _pendingRequiredState;
+      if (req.kind === 'review') _pendingReviewState = null;
+      else if (req.kind === 'invalidate') _pendingInvalidation = null;
+      else _pendingRequiredState = null;
       let result;
       if (!_financeContextCurrent(req.context) || (req.token && !_transitionCurrent(req.token))) {
         result = { ok: false, stale: true, reason: 'DROP_STALE' };
@@ -290,6 +451,13 @@ function _enqueueClubStatsState(request) {
         catch (error) { result = { ok: false, reason: error?.code || error?.message || 'cache-write-failed' }; }
       }
       _lastResult = result;
+      // A scheduled member-only no-op may run next on this same owner. The
+      // Dashboard button still receives the result of its own verification.
+      req.completion?.settle(result);
+      if (req.kind === 'review' && _integrityReview === req.review) {
+        req.review.status = result.ok ? 'acknowledged' : 'failed';
+        if (!result.ok) req.review.retryAfter = Date.now() + REVIEW_RETRY_DELAY_MS;
+      }
       if (req.kind === 'barrier') _acceptFinanceBarrier(req.token, result);
       if (req.kind === 'complete') {
         req.token.completeQueued = false;
@@ -304,9 +472,13 @@ function _enqueueClubStatsState(request) {
     // may swallow a request which joined the previous flight.
     _syncInFlight = null; resolveFlight(_lastResult);
   })().catch(error => {
-    _syncInFlight = null; resolveFlight({ ok: false, reason: error?.message || 'cache-queue-failed' });
+    const failure={ok:false,reason:error?.message || 'cache-queue-failed'};
+    request.completion?.settle(failure);
+    _pendingRequiredState?.completion?.settle(failure);
+    _syncInFlight = null;
+    resolveFlight(failure);
   });
-  return flight;
+  return request.completion?.promise || flight;
 }
 function beginFinanceTransition(input = {}) {
   const context = _financeContext(input.month), fromMode = String(input.fromMode || ''), toMode = String(input.toMode || '');
@@ -353,26 +525,40 @@ function _financeSourcesServerSettled(coverage) {
   return coverage?.ready === true && coverage.pageEvidence?.epoch === window.__store?._activeTxProjectionEpoch &&
     keys.every(key => coverage.pageEvidence?.meta?.[key]?.trusted === true);
 }
-function notifyFinanceCoverage(coverage) {
+function _notifyFinancialReview(context, projection, coverage) {
+  const key = JSON.stringify(coverage.financialIntegrityIssues.map(({ id, code }) => [id, code]).sort());
+  const prior = _integrityReview;
+  if (_reviewCurrent(prior, context, projection) && prior.key === key) {
+    if (prior.status !== 'failed' || Date.now() < prior.retryAfter || prior.attemptedRevision === projection.revision) return;
+  }
+  const review = { context, projection, key, attemptedRevision: projection.revision, status: 'queued' };
+  _integrityReview = review;
+  _publishedFinancialScope = '';
+  _hydratedFinanceScopes.delete(_financeScope(context, projection.mode));
+  _enqueueClubStatsState({ kind: 'review', context, review, reason: 'financial-integrity-review' });
+}
+function notifyFinanceCoverage(coverage, snapshot) {
   if (!coverage || coverage !== window.__store?.transactionCoverage) return;
-  if (coverage.hitLimit === true && _financeSourcesServerSettled(coverage)) {
-    const context = _financeContext(coverage.month), old = _financeTransition;
-    if (context && (!_transitionCurrent(old) || old.phase === 'complete')) {
-      const t = _newFinanceTransition(context, coverage.readMode, coverage.readMode);
-      t.targetEpoch = window.__store._activeTxProjectionEpoch;
-      _replaceFinanceTransition(t); _markFinanceTransitionDirty(t);
-      _enqueueClubStatsState({ kind: 'barrier', token: t, context, reason: 'finance-server-coverage-hit-limit' });
-    }
+  const context = _financeContext(coverage.month);
+  const projection = context && _financeProjection(context);
+  if (!projection || !_financeContextCurrent(context)) return;
+  if (coverage.reason === 'financial-integrity-review' && coverage.financialIntegrityIssues?.length
+      && _financeSourcesServerSettled(coverage)) {
+    _notifyFinancialReview(context, projection, coverage);
     return;
   }
+  _observeConfirmedReceipts(context, projection, coverage, snapshot);
+  if (coverage.hitLimit || !_transactionFinanceCoverage(context.month, context.clubId).financeComplete) return;
   if (coverage.pageServerComplete !== true) return;
-  const context = _financeContext(coverage.month);
-  if (!context || !_transactionFinanceCoverage(context.month, context.clubId).financeComplete) return;
   const t = _financeTransition;
   if (_transitionCurrent(t) && t.toMode === coverage.readMode && t.phase !== 'complete') {
     t.ready = true; _markFinanceTransitionDirty(t); _queueFinanceComplete(t); return;
   }
   const scope = _financeScope(context, coverage.readMode);
+  if (_reviewCurrent(_integrityReview, context, projection)) {
+    _enqueueClubStatsState({ kind: 'regular', context, reason: 'finance-integrity-recovered-evidence' });
+    return;
+  }
   if (_hydratedFinanceScopes.has(scope)) return;
   _hydratedFinanceScopes.add(scope);
   if (_publishedFinancialScope !== scope) _enqueueClubStatsState({ kind: 'regular', context, reason: 'finance-initial-server-complete' });
@@ -381,26 +567,134 @@ function isFinanceTransitionPending(clubId, month) {
   const t = _financeTransition;
   return _transitionCurrent(t) && t.context.clubId === clubId && t.context.month === month && t.phase !== 'complete';
 }
-function syncClubStatsCache(reason = 'manual') {
+function syncClubStatsCache(reason = 'manual', month = getCurrentMonthVN()) {
   if (window.RoleReadBoundary?.canMount?.('club.stats-cache', { reason }) === false) {
     return Promise.resolve({ ok: false, skipped: true, reason: 'coach-attendance-only' });
   }
   if (!_clientStatsWriterAllowed()) return Promise.resolve({ ok: false, skipped: true, reason: 'production-policy-stats-writer-disabled' });
   const coverage = window.__store?.transactionCoverage;
-  if (coverage?.hitLimit === true && _financeSourcesServerSettled(coverage)) notifyFinanceCoverage(coverage);
-  const context = _financeContext(getCurrentMonthVN());
+  if (coverage?.reason === 'financial-integrity-review' && _financeSourcesServerSettled(coverage)) {
+    if (_integrityReview?.status === 'failed') _integrityReview.attemptedRevision = null;
+    notifyFinanceCoverage(coverage);
+    if (coverage.reason === 'financial-integrity-review' && coverage.month === _financeSelectedMonth()) {
+      return _syncInFlight || Promise.resolve({ ok: true, skipped: true, reason: 'finance-review-state-retained' });
+    }
+  }
+  const context = _financeContext(month);
   if (!context) return Promise.resolve({ ok: false, skipped: true, reason: 'finance-cache-context-unverified' });
+  const verifyFinance = reason === 'manual' || reason === 'dashboard-manual-verification';
   if (_transitionCurrent(_financeTransition) && _financeTransition.phase !== 'complete') {
+    if (verifyFinance && _financeTransition.barrierAck && _financeTransition.context.month === month) {
+      return _enqueueClubStatsState({ kind:'complete', token:_financeTransition, context, reason, verifyFinance });
+    }
     return _syncInFlight || Promise.resolve({ ok: false, skipped: true, reason: 'finance-transition-pending' });
   }
-  return _enqueueClubStatsState({ kind: 'regular', context, reason });
+  return _enqueueClubStatsState({ kind:'regular', context, reason, verifyFinance });
+}
+
+async function _commitFinanceCache({ sdk, db, statsRef, rootRef, writeCache, stats, context, projection, review,
+    invalidation, current, transport }) {
+  if (typeof sdk.runTransaction !== 'function') throw new Error('finance-cache-transaction-unavailable');
+  let reviewMarker;
+  if (review) {
+    const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(review.key));
+    reviewMarker = { witness: Array.from(new Uint8Array(bytes), octet => octet.toString(16).padStart(2, '0')).join(''),
+      revision: globalThis.crypto.randomUUID() };
+  }
+
+  const publish = proof => sdk.runTransaction(db, async tx => {
+    transport.attempts++;
+    if (!current()) return { stale: true, reason: 'DROP_STALE' };
+    transport.pointReads++;
+    const snap = await tx.get(statsRef);
+    if (!current()) return { stale: true, reason: 'DROP_STALE' };
+    const cover = snap.data()?.cacheCoverage;
+    const coverage = cover?.month === context.month ? cover : null;
+    if (invalidation) {
+      if (!_matchesPublication(coverage, invalidation.target, context.month)) return { reason:'publication-replaced' };
+      transport.pointReads++;
+      const rootCoverage = (await tx.get(rootRef)).data()?.cacheCoverage;
+      if (!current()) return { stale:true, reason:'DROP_STALE' };
+      const sameMonth = rootCoverage?.month === context.month;
+      if (sameMonth && !_matchesPublication(rootCoverage, invalidation.target, context.month)) return { reason:'root-publication-replaced' };
+      transport.pointReads++;
+      const {receiptId, before} = invalidation;
+      const receipt = (await tx.get(sdk.doc(rootRef, 'transactions', receiptId))).data();
+      if (!current()) return { stale:true, reason:'DROP_STALE' };
+      const actual = receipt?.accountingMonths?.includes(context.month)
+        ? window.FinanceService.getReceiptSignatures([{...receipt, id:receiptId}])?.get(receiptId) : null;
+      if (actual === undefined || actual === (before.get(receiptId) ?? null)) return {reason:'receipt-change-unconfirmed'};
+
+      const value = {cacheCoverage:{financeComplete:false, financeState:'FINANCIAL_COVERAGE_UNVERIFIED', checkedAt:Date.now()}};
+      tx.set(statsRef, value, {merge:true});
+      if (sameMonth) tx.set(rootRef, value, {merge:true});
+      return { committed:true, rootWritten:sameMonth };
+    }
+    const held = coverage?.integrityReview;
+    if (reviewMarker && held?.witness === reviewMarker.witness && cover.financeComplete === false) {
+      return { coalesced: true };
+    }
+    const requiredRevision = held ? held.revision : coverage?.financialRecoveryRevision;
+    if (!reviewMarker) {
+      if (proof && requiredRevision !== proof.revision) return { reason: 'finance-review-revision-changed' };
+      const locallyVerified = !held && _verifiedRecovery?.revision === requiredRevision
+        && _reviewCurrent(_verifiedRecovery, context, projection);
+      if (held || (requiredRevision && !locallyVerified)) {
+        if (!proof) return { needsProof: true, revision: requiredRevision };
+      }
+    }
+    writeCache(tx, reviewMarker || null, !!held && !reviewMarker, requiredRevision);
+    return { committed: true, recoveredRevision: !reviewMarker ? requiredRevision : null };
+  }, { maxAttempts: 3 });
+
+  const first = await publish(null);
+  if (!first.needsProof || !current()) return first;
+  const { revision } = first;
+  if (typeof revision !== 'string' || !revision) return { reason: 'finance-review-authority-unverified' };
+  const previous = _unsuccessfulRecovery;
+  const attempt = { context, projection, revision };
+  if (previous?.revision === revision && _reviewCurrent(previous, context, projection)
+      && previous.projection.revision === projection.revision) return { reason: 'finance-review-recovery-await-evidence' };
+  const proof = await window.FinanceService?.verifyCurrentMonthProjection?.({ month:context.month, serverReviewRevision:revision });
+  transport.pointReads += proof?.pointReadCount || 0;
+  transport.countCalls += proof?.countQueryCount || 0;
+  transport.queries += proof?.pageCount || 0;
+  transport.queryDocumentResults += proof?.sources?.reduce((count, source) => count + source.documentCount, 0) || 0;
+  if (!current()) return { stale: true, reason: 'DROP_STALE' };
+  const totals = proof?.complete && _monthlyFinance(proof.rows, context.month);
+  if (!totals || Object.keys(totals).some(key => totals[key] !== stats[key])) {
+    _unsuccessfulRecovery = attempt;
+    return { reason: 'finance-review-recovery-await-evidence' };
+  }
+  return publish({ revision });
+}
+
+async function _invalidateFinancePublication(request, sdk) {
+  const { context, projection, target, before } = request;
+  const current = () => _financeContextCurrent(context) && _sameFinanceProjection(projection, _financeProjection(context));
+  if (await _digestReceipts(before) !== target.financialReceiptDigest) return { ok:true, skipped:true, reason:'publication-rows-differ' };
+  if (!current()) return { ok:false, stale:true, reason:'DROP_STALE' };
+
+  const { db, clubId, month } = context;
+  const transport = {pointReads:0, attempts:0, acknowledgedWrites:0};
+  const result = await _commitFinanceCache({sdk, db, context, current, transport, invalidation:request,
+    rootRef:sdk.doc(db, 'clubs', clubId), statsRef:sdk.doc(db, 'clubs', clubId, 'stats', _statsDocId(month))});
+  if (result.committed) {
+    transport.acknowledgedWrites = result.rootWritten ? 2 : 1;
+    if (current()) {
+      _publishedFinancialScope = '';
+      window._moduleDashboard?.markStatsDirty?.(month, 'finance-publication-invalidated', 'finance');
+      window.invalidateDashboard?.('finance-publication-invalidated');
+    }
+  }
+  return { ok:result.committed === true || !result.stale, skipped:!result.committed, stale:result.stale === true,
+    reason:result.committed ? request.reason : result.reason, transport };
 }
 
 async function _writeClubStatsState(request) {
     const reason = request.reason, cid = request.context.clubId;
     const fb = window._fb_init || {};
-    const c = _ctx('club-stats-sync');
-    const db = c.db || (window.__store && window.__store.db);
+    const db = request.context.db;
     const writeBatch = fb.writeBatch;
     const doc = fb.doc;
 
@@ -415,53 +709,77 @@ async function _writeClubStatsState(request) {
       return _lastResult;
     }
 
+    if (request.kind === 'invalidate') return _invalidateFinancePublication(request, fb);
+
     const monthKey = request.context.month;
+    const barrier = request.kind === 'barrier';
+    const review = request.review;
+    let verification = null;
+    if (request.verifyFinance && _financeContextCurrent(request.context)) {
+      verification = await window.FinanceService?.verifyCurrentMonthProjection?.({ month:monthKey });
+    }
+    if (!_financeContextCurrent(request.context)) return { ok:false, stale:true, reason:'DROP_STALE' };
+    const projection = _financeProjection(request.context);
+    // Only the explicit reconciliation may publish finance. Scheduled updates can still maintain member counts and barriers.
     const stats = computeClubStatsCache(monthKey);
-    if (!stats.ready && request.kind !== 'barrier') {
+    const financeComplete = !!request.verifyFinance && verification?.complete === true && !barrier && !review && stats.financeComplete;
+    if (!stats.ready && !barrier && !review) {
       _lastResult = { ok: false, reason: 'data-not-ready', clubId: cid, stats, at: Date.now() };
       return _lastResult;
     }
 
-    if (request.kind === 'complete' && (!request.token.barrierAck || !stats.financeComplete)) {
+    if (request.kind === 'complete' && (!request.token.barrierAck || !financeComplete)) {
       return { ok: false, skipped: true, reason: 'target-not-server-confirmed' };
     }
-    if (request.kind === 'regular' && !stats.financeComplete &&
-        (stats.transactionCoverage.sameMonth || !window.__store?.transactionCoverage?.month)) {
-      return { ok: false, skipped: true, reason: 'finance-await-server' };
-    }
-    const memberMetrics = window.getProfilesListenerMetrics?.();
-    const membersKnown = memberMetrics ? memberMetrics.fullAuthorityComplete === true && memberMetrics.authorityServerConfirmed === true : stats.profileCount > 0;
-    const fp = _financeIdentity(request.context) + '|' + membersKnown + '|' + _fingerprint(stats);
-    const now = Date.now();
-    if (request.kind !== 'barrier' && fp === _lastFingerprint && now - _lastSyncAt < CACHE_TTL_MS) {
-      _lastResult = { ok: true, skipped: true, reason: 'unchanged-ttl', clubId: cid, stats, at: now };
-      return _lastResult;
-    }
-
-    const statsDocId = stats.statsDocId;
-    const financeComplete = request.kind !== 'barrier' && stats.financeComplete === true;
-    const coveragePayload = {
-      month: monthKey,
-      financeComplete,
-      transactionReadMode: request.kind === 'barrier' ? request.token.toMode : stats.transactionCoverage.transactionReadMode,
-      transactionHitLimit: stats.transactionCoverage.transactionHitLimit,
-      transactionObservedCount: request.kind === 'barrier' ? 0 : stats.transactionCoverage.transactionObservedCount,
-      transactionSourceCounts: request.kind === 'barrier' ? {} : stats.transactionCoverage.transactionSourceCounts,
-      transactionLimit: stats.transactionCoverage.transactionLimit,
-      checkedAt: now,
-    };
-    // Member/root cache remains independently useful. Financial fields are added
-    // only when the listener proves full coverage for this exact club + month.
-    const payload = membersKnown ? {
+    const isRootMonth = monthKey === getCurrentMonthVN();
+    const membersKnown = stats.membersKnown;
+    if (!membersKnown && !financeComplete && !barrier && !review) return { ok:false, skipped:true, reason:'data-not-ready' };
+    const rootMembers = membersKnown ? {
       cachedActiveCount: stats.activeCount,
       cachedStudentCount: stats.activeCount,
       activeStudentCount: stats.activeCount,
       totalStudents: stats.profileCount,
       cachedProfileCount: stats.profileCount,
-      cachedInvCount: stats.inventoryCount,
-      cachedCountUpdatedAt: now,
     } : {};
-    if (financeComplete || request.kind === 'barrier') payload.cacheCoverage = coveragePayload;
+    const monthMembers = membersKnown ? {
+      activeCount: stats.activeCount,
+      profileCount: stats.profileCount,
+      totalStudents: stats.profileCount,
+    } : {};
+    const wantedRoot = isRootMonth ? rootMembers : {};
+    const wantedMonth = { month:monthKey, ...monthMembers };
+    const owner = _financeIdentity(request.context);
+    const acknowledged = _lastMemberWrite?.owner === owner && _lastMemberWrite.db === db ? _lastMemberWrite : null;
+    const unchanged = (wanted, saved) => Object.entries(wanted).every(([key,value]) => saved?.[key] === value);
+    const now = Date.now();
+    if (!request.verifyFinance && !barrier && !review && acknowledged
+        && unchanged(wantedRoot, acknowledged.root) && unchanged(wantedMonth, acknowledged.month)) {
+      _lastResult = { ok: true, skipped: true, reason: 'unchanged-payload', clubId: cid, stats, at: now };
+      return _lastResult;
+    }
+
+    const statsDocId = stats.statsDocId;
+    const coveragePayload = {
+      month: monthKey,
+      financialMonthStamp: financeComplete ? stats.transactionCoverage.coverageStamp : '',
+      financeComplete,
+      transactionReadMode: barrier ? request.token.toMode : review?.projection.mode || stats.transactionCoverage.transactionReadMode,
+      transactionHitLimit: stats.transactionCoverage.transactionHitLimit,
+      transactionObservedCount: barrier ? 0 : stats.transactionCoverage.transactionObservedCount,
+      transactionSourceCounts: barrier ? {} : stats.transactionCoverage.transactionSourceCounts,
+      transactionLimit: stats.transactionCoverage.transactionLimit,
+      financialEvidenceRevision: (review?.projection || projection)?.revision || '',
+      checkedAt: now,
+    };
+    if (financeComplete) {
+      const signatures = window.FinanceService.getReceiptSignatures(verification.rows);
+      if (!signatures) return { ok:false, skipped:true, reason:'finance/publication-rows-invalid' };
+      coveragePayload.financialProof = FINANCE_CACHE_PROOF;
+      coveragePayload.financialReceiptDigest = await _digestReceipts(signatures);
+      coveragePayload.financialPublicationId = globalThis.crypto.randomUUID();
+    }
+    // Member counts and verified cash/allocation use the same atomic cache writer.
+    const payload = {};
     if (financeComplete) {
       Object.assign(payload, {
         cachedTxCount: stats.txCount,
@@ -477,10 +795,7 @@ async function _writeClubStatsState(request) {
         },
         superAdminStats: {
           month: monthKey,
-          activeCount: stats.activeCount,
-          profileCount: stats.profileCount,
           txCount: stats.txCount,
-          inventoryCount: stats.inventoryCount,
           revenueTotal: stats.monthlyIncome,
           expenseTotal: stats.monthlyExpense,
           profit: stats.monthlyProfit,
@@ -493,18 +808,10 @@ async function _writeClubStatsState(request) {
       });
     }
 
-    if (financeComplete && !membersKnown) { delete payload.superAdminStats.activeCount; delete payload.superAdminStats.profileCount; }
-
-    const statsPayload = membersKnown ? {
-      month: monthKey,
-      activeCount: stats.activeCount,
-      profileCount: stats.profileCount,
-      totalStudents: stats.profileCount,
-      memberUpdatedAt: now,
-    } : { month: monthKey };
-    if (financeComplete || request.kind === 'barrier') statsPayload.cacheCoverage = coveragePayload;
+    const statsPayload = { month: monthKey };
     if (financeComplete) {
       Object.assign(statsPayload, {
+        financialAllocation: stats.financialAllocation,
         income: { total: stats.monthlyIncome },
         expense: { total: stats.monthlyExpense },
         profit: stats.monthlyProfit,
@@ -514,36 +821,98 @@ async function _writeClubStatsState(request) {
       });
     }
 
-    if (!_financeContextCurrent(request.context) || (request.token && !_transitionCurrent(request.token))) {
+    const current = () => {
+      if (!_financeContextCurrent(request.context) || (request.token && !_transitionCurrent(request.token))) return false;
+      const active = _financeProjection(request.context);
+      if (review) return _integrityReview === review && _sameFinanceProjection(review.projection, active);
+      if (!financeComplete) return true;
+      const currentProof = _transactionFinanceCoverage(monthKey, cid);
+      return _sameFinanceProjection(projection, active) && projection.revision === active.revision
+        && currentProof.financeComplete && currentProof.coverageStamp === stats.transactionCoverage.coverageStamp;
+    };
+    if (!current()) {
       return { ok: false, stale: true, reason: 'DROP_STALE' };
     }
     // Both documents have active Finance consumers. One canonical batch avoids
     // a root-incomplete / old-stats-complete window and preserves write order.
+    const rootRef = isRootMonth ? doc(db, 'clubs', cid) : null;
+    const statsRef = doc(db, 'clubs', cid, 'stats', statsDocId);
+    const transport = { pointReads:verification?.pointReadCount || 0, countCalls:verification?.countQueryCount || 0,
+      queries:verification?.pageCount || 0, queryDocumentResults:verification?.rawDocsRead || 0, attempts:0, acknowledgedWrites:0 };
+    let sentRoot, sentMonth;
+    const writeCache = (writer, marker, recovered = false, recoveryRevision = null) => {
+      const publish = financeComplete || review || barrier;
+      if (publish) {
+        const state = review ? 'FINANCIAL_REVIEW_REQUIRED' : recovered ? 'RECOVERED_COMPLETE'
+          : financeComplete ? 'VERIFIED_COMPLETE' : 'TRANSIENT_LOADING';
+        const coverage = { ...coveragePayload, financeState: state };
+        if (review || financeComplete) {
+          coverage.integrityReview = marker;
+          coverage.financialRecoveryRevision = recoveryRevision || null;
+        }
+        payload.cacheCoverage = coverage;
+        statsPayload.cacheCoverage = coverage;
+      }
+      const freshMembers = membersKnown && !!_confirmedMembers(request.context, stats.profileCount)
+        && window.getProfilesListenerMetrics().authoritySnapshotVersion === stats.memberSnapshotVersion;
+      sentRoot = isRootMonth && freshMembers ? rootMembers : {};
+      sentMonth = { month:monthKey, ...(freshMembers ? monthMembers : {}) };
+      const rootValue = { ...sentRoot, ...payload, ...(freshMembers ? {cachedCountUpdatedAt:now} : {}) };
+      if (rootValue.superAdminStats && financeComplete && freshMembers) {
+        rootValue.superAdminStats = { ...rootValue.superAdminStats,
+          activeCount:stats.activeCount,profileCount:stats.profileCount };
+      }
+      if (rootRef) writer.set(rootRef, rootValue, { merge: true });
+      writer.set(statsRef, { ...statsPayload, ...sentMonth, ...(freshMembers ? {memberUpdatedAt:now} : {}) }, { merge: true });
+    };
     let rootWriteOk = false, statsWriteOk = false;
     try {
-      const batch = writeBatch(db);
-      if (monthKey === getCurrentMonthVN()) batch.set(doc(db, 'clubs', cid), payload, { merge: true });
-      batch.set(doc(db, 'clubs', cid, 'stats', statsDocId), statsPayload, { merge: true });
-      await batch.commit();
-      rootWriteOk = monthKey === getCurrentMonthVN(); statsWriteOk = true;
+      if (review || financeComplete) {
+        const result = await _commitFinanceCache({ sdk: fb, db, statsRef, writeCache, stats,
+          context: request.context, projection, review, current, transport });
+        if (!result.committed) {
+          return { ok: result.coalesced === true, skipped: true, stale: result.stale === true,
+            reason: result.coalesced ? 'finance-review-already-acknowledged' : result.reason, transport };
+        }
+        if (result.recoveredRevision && current()) {
+          _verifiedRecovery = { context: request.context, projection, revision: result.recoveredRevision };
+        }
+      } else {
+        const batch = writeBatch(db);
+        writeCache(batch);
+        await batch.commit();
+      }
+      rootWriteOk = isRootMonth;
+      statsWriteOk = true;
+      transport.acknowledgedWrites = isRootMonth ? 2 : 1;
     } catch (error) {
       console.warn('[ClubStatsAutoCache] atomic cache publication failed:', error?.message || error);
     }
-    if (statsWriteOk && _financeContextCurrent(request.context)) {
-      _lastFingerprint = request.kind === 'barrier' ? '' : fp;
+    if (statsWriteOk && current()) {
+      _lastMemberWrite = { owner, db, root:{...acknowledged?.root,...sentRoot}, month:{...acknowledged?.month,...sentMonth} };
+      _lastFingerprint = JSON.stringify([_lastMemberWrite.root,_lastMemberWrite.month]);
       _lastSyncAt = now;
-      if (financeComplete) _publishedFinancialScope = _financeScope(request.context, stats.transactionCoverage.transactionReadMode);
+      if (financeComplete) {
+        _publishedFinancialScope = _financeScope(request.context, stats.transactionCoverage.transactionReadMode);
+        const published = {context:request.context, coverage:statsPayload.cacheCoverage};
+        _observedMonthPublication = published;
+        if (isRootMonth) _observedRootPublication = published;
+        if (_reviewCurrent(_integrityReview, request.context, projection)) _integrityReview = null;
+        _unsuccessfulRecovery = null;
+      }
     }
     _lastResult = {
-      ok: statsWriteOk && _financeContextCurrent(request.context),
+      ok: statsWriteOk && current(),
       rootWriteOk,
       statsWriteOk,
       financialRootWriteOk: rootWriteOk && financeComplete,
       financialStatsWriteOk: statsWriteOk && financeComplete,
       financeWriteSkipped: !financeComplete,
+      financeVerificationCode: verification?.code || null,
       clubId: cid,
       reason,
       publicationKind: request.kind,
+      transport,
       stats,
       at: now,
     };
@@ -557,11 +926,26 @@ async function _writeClubStatsState(request) {
     return _lastResult;
 }
 
-function scheduleClubStatsAutoCacheSync(reason = 'schedule') {
+function scheduleClubStatsAutoCacheSync(reason = 'schedule', retry = false) {
+  const context = _financeContext(getCurrentMonthVN());
+  if (!context) return;
+  const active = _financeIdentity(context);
+  if (!_bootstrap || _bootstrap.identity !== active || _bootstrap.db !== context.db) {
+    _bootstrap = {identity:active,db:context.db,attempts:0};
+  }
+  const slot = _bootstrap;
   if (_timer) clearTimeout(_timer);
-  _timer = setTimeout(() => {
-    syncClubStatsCache(reason).catch(e => console.warn('[ClubStatsAutoCache] sync failed:', e?.message || e));
-  }, 800);
+  _timer = setTimeout(async () => {
+    _timer = null;
+    if (_bootstrap !== slot || !_financeContextCurrent(context)) return;
+    const result = await Promise.resolve().then(() => syncClubStatsCache(reason,context.month))
+      .catch(error => ({ok:false,reason:error?.code || 'cache-write-failed'}));
+    if (_bootstrap !== slot || !_financeContextCurrent(context) || _timer) return;
+    if (result?.ok) slot.attempts = BOOTSTRAP_ATTEMPTS;
+    else if ((reason === 'app-context-ready' || retry || reason === 'bootstrap') &&
+        ['data-not-ready','cache-write-failed','unavailable','deadline-exceeded'].includes(result?.reason) &&
+        ++slot.attempts < BOOTSTRAP_ATTEMPTS) scheduleClubStatsAutoCacheSync('bootstrap-retry',true);
+  }, retry ? BOOTSTRAP_DELAY_MS : 800);
 }
 
 function initClubStatsAutoCache() {
@@ -572,13 +956,7 @@ function initClubStatsAutoCache() {
   if (_started) return;
   _started = true;
 
-  let attempts = 0;
-  const tick = () => {
-    attempts++;
-    scheduleClubStatsAutoCacheSync('bootstrap-attempt-' + attempts);
-    if (attempts < BOOTSTRAP_ATTEMPTS) setTimeout(tick, BOOTSTRAP_DELAY_MS);
-  };
-  setTimeout(tick, 1200);
+  scheduleClubStatsAutoCacheSync('bootstrap');
 
   const _bindOwned = typeof window.addOwnedEventListener === 'function'
     ? window.addOwnedEventListener
@@ -633,11 +1011,16 @@ function initClubStatsAutoCache() {
 syncClubStatsCache.beginFinanceTransition = beginFinanceTransition;
 syncClubStatsCache.bindFinanceContext = bindFinanceContext;
 syncClubStatsCache.notifyFinanceCoverage = notifyFinanceCoverage;
+syncClubStatsCache.hasVerifiedFinanceCacheCoverage = hasVerifiedFinanceCacheCoverage;
+syncClubStatsCache.observeFinancePublication = observeFinancePublication;
+syncClubStatsCache.notifyReceiptEditAcknowledged = notifyReceiptEditAcknowledged;
+syncClubStatsCache.getObservedRootCoverage = getObservedRootCoverage;
 syncClubStatsCache.isFinanceTransitionPending = isFinanceTransitionPending;
+syncClubStatsCache.schedule = scheduleClubStatsAutoCacheSync;
 syncClubStatsCache.getFinanceTransitionState = () => ({ phase: _financeTransition?.phase || 'idle',
   month: _financeTransition?.context.month || '', toMode: _financeTransition?.toMode || '',
   barrierAck: _financeTransition?.barrierAck === true, targetReady: _financeTransition?.ready === true,
   inFlight: !!_syncInFlight, pendingRequired: _pendingRequiredState?.kind || '' });
 if (typeof window !== 'undefined') window.syncClubStatsCache = syncClubStatsCache;
 
-export { initClubStatsAutoCache, syncClubStatsCache, computeClubStatsCache };
+export { FINANCE_CACHE_PROOF, hasVerifiedFinanceCacheCoverage, initClubStatsAutoCache, syncClubStatsCache, computeClubStatsCache };

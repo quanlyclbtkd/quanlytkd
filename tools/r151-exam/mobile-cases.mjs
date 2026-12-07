@@ -10,6 +10,7 @@ const lastId=String(count-1).padStart(4,'0');
 const devices=[];
 const idFor=i=>i===0?'quick':i===1?'race':'scale-'+String(i).padStart(4,'0');
 const profileFor=i=>({profileId:idFor(i),displayName:i<2?'Demo Tên Trùng':i===count-1?'Nguyễn Ánh Dương':'Demo '+i,
+    ...(mode==='late'?{memberId:'VTF-DEMO-'+idFor(i)}:{}),
     status:'active',branch:'CS1',belt:i===count-1&&count>2?'Đai đỏ - Cấp 4':belt,
     joinDate:'2026-10-01',tuitionFee:100000,paidUntil:'2026-12',paidMonths:['2026-10','2026-11','2026-12']});
 const certificate=(period,rev)=>({schema:'trusted-exam-quarter-v2',financialSchema:'typed-payment-parts-v2',
@@ -25,7 +26,7 @@ async function enterFixture(origin,user,width) {
         return await enter(origin,user,width);
     } catch (error) {
         if (!/Profiles boot did not settle|Local sign-in failed/u.test(error.message)) throw error;
-        proof.bootstrapRetries.push({width,attempt:1,error:error.message.split(' {')[0]});
+        proof.bootstrapRetries.push({width,attempt:1,error:error.message});
         for (const ctx of browser.contexts()) if (!previous.has(ctx)) await ctx.close();
         // The review measures a quarter read after the existing auth and Profiles bootstrap.
         // Starting another browser session cannot turn a failed quarter read into a passing sample.
@@ -63,6 +64,13 @@ async function seed(user) {
             await page.commit();
         }
     });
+    if (mode==='scale' || mode==='late') {
+        const ref=sdk.doc(operatorDb,'clubs',club,'settings','exam_export_checkpoint_r15');
+        await sdk.setDoc(ref,{schema:'exam-cancellation-checkpoint-v2',period:'',receiptId:'',at:sdk.serverTimestamp()});
+        const snapshot=await sdk.getDocFromServer(ref);
+        assert.equal(snapshot.data().schema,'exam-cancellation-checkpoint-v2');
+        proof.checkpointActivation={role:'super_admin',confirmed:true,path:ref.path};
+    }
 }
 
 async function setupMeasure(page,origin,delay) {
@@ -97,9 +105,17 @@ async function setupMeasure(page,origin,delay) {
             return replace.call(this,...nodes);
         };
         const root=document.getElementById('tab_exam');
+        if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+            new PerformanceObserver(list=>{
+                const trace=window.__r151Trace;
+                if (trace) trace.longTasks.push(...list.getEntries()
+                    .filter(task=>task.startTime>=trace.tap)
+                    .map(task=>({at:task.startTime,duration:task.duration})));
+            }).observe({type:'longtask'});
+        }
         document.addEventListener('click',event=>{
             if (!event.target.closest('#mobileMoreExam,#btn_exam')) return;
-            window.__r151Trace={tap:performance.now(),startedAtRead:window.__r151Reads?.length||0,renders:[],draws:[],triggers:[]};
+            window.__r151Trace={tap:performance.now(),startedAtRead:window.__r151Reads?.length||0,renders:[],draws:[],triggers:[],longTasks:[]};
         },true);
         const observer=new MutationObserver(()=>{
             const trace=window.__r151Trace;
@@ -145,13 +161,14 @@ async function measureOpen(device,label,stubRequests) {
         const view=window.FinanceService.getExamQuarterView();
         const calls=(window.__r151Reads||[]).slice(t.startedAtRead);
         const resource=performance.getEntriesByType('resource').filter(row=>new URL(row.name).pathname==='/js/modules/exam.js').at(-1);
-        const span=calls.filter(c=>c.finished);
+        const span=calls.filter(c=>c.finished&&c.kind!=='checkpoint');
         const countRows=table=>document.querySelectorAll('#'+table+' [data-exam-profile-id]').length;
         const rows=(table,method)=>t.draws.filter(d=>d.table===table).reduce((n,d)=>Math[method](n,d.rows),0);
         return {active:t.active-t.tap,shell:t.shell-t.tap,firstRow:t.firstRow-t.tap,verified:performance.now()-t.tap,
             stubMs:resource?.startTime>=t.tap?resource.duration:0,
             readMs:span.length?Math.max(...span.map(c=>c.finished))-Math.min(...span.map(c=>c.started)):0,
             maxRenderMs:Math.max(0,...t.renders),renderCalls:t.renders.length,
+            longTaskMaxMs:Math.max(0,...t.longTasks.map(task=>task.duration)),longTasks:t.longTasks,
             profileRows:countRows('examList'),paidRows:countRows('examQuarterPaidRoster'),draws:t.draws,
             peakProfileRows:rows('examList','max'),peakPaidRows:rows('examQuarterPaidRoster','max'),sources:view.queries,
             period:view.period,registered:view.ledger?.count,complete:view.verifiedComplete===true,readFailure:view.readFailure,
@@ -163,6 +180,122 @@ async function measureOpen(device,label,stubRequests) {
     measure.stubRequests=stubRequests()-stubs;
     proof.measurements.push(measure);
     return measure;
+}
+
+function sdkConcurrency(calls) {
+    const ordered=calls.filter(c=>c.sdkStarted!==undefined).sort((a,b)=>a.sdkStarted-b.sdkStarted);
+    const inFlight=[];
+    let peak=0;
+    for(const call of ordered) {
+        for(let i=inFlight.length-1;i>=0;i--) if(inFlight[i]<=call.sdkStarted) inFlight.splice(i,1);
+        inFlight.push(call.sdkFinished??Infinity);
+        peak=Math.max(peak,inFlight.length);
+    }
+    return peak;
+}
+
+async function measureWorkbook(page) {
+    const before=await stats(page), started=performance.now();
+    const offset=await page.evaluate(()=>window.__r151Reads?.length||0);
+    const details=()=>page.evaluate(()=>({
+        code:window.__reportsModuleMetrics?.lastErrorCode,
+        error:window.__reportsModuleMetrics?.lastError,
+        audits:window.__reportsModuleMetrics?.examFinalEvidence,
+        toasts:window.__examTestToasts,
+    }));
+    const [file]=await Promise.all([page.waitForEvent('download',{timeout:40000}),page.evaluate(()=>window.exportExamPaidList())])
+        .catch(async err=>{
+            proof.workbookFailure={ms:Math.round(performance.now()-started),...await details(),sdk:difference(before,await stats(page))};
+            throw err;
+        });
+    const bytes=fs.readFileSync(await file.path());
+    fs.writeFileSync(path.join(path.dirname(output),'mat-tran-dang-ky.xlsx'),bytes);
+    const book=readXlsx.read(bytes,{type:'buffer'});
+    const exported=readXlsx.utils.sheet_to_json(book.Sheets.DS_ToanBo,{header:1});
+    assert.equal(exported.filter(row=>typeof row[0]==='number').length,count);
+    assert(exported[2][0].includes((fee*count).toLocaleString('vi-VN')));
+    const calls=await page.evaluate(offset=>(window.__r151Reads||[]).slice(offset),offset);
+    proof.workbook={ms:Math.round(performance.now()-started),fromWarmTapMs:Math.round(await page.evaluate(()=>performance.now()-window.__r151Trace.tap)),
+        count,revenue:fee*count,bytes:bytes.length,calls,sdk:difference(before,await stats(page)),peakSDK:sdkConcurrency(calls),
+        verification:await details()};
+}
+
+async function verifyLateProfileCancellation(device, origin, user, width) {
+    const {page}=device;
+    const beforeUpdate=await stats(page);
+    const profileVersion=await page.evaluate(()=>window.getProfilesListenerMetrics().authoritySnapshotVersion);
+    await env.withSecurityRulesDisabled(ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'clubs',club,'profiles','race'),
+        {displayName:'Demo Tên Trùng',updatedAt:sdk.serverTimestamp()}));
+    await page.waitForFunction(version=>window.getProfilesListenerMetrics().authoritySnapshotVersion>version,profileVersion);
+    await page.evaluate(()=>{window.renderExamList();window.renderExamList();});
+    const ordinary=difference(beforeUpdate,await stats(page));
+    assert.deepEqual(ordinary,{queries:0,counts:0,points:0,sdkPoints:0,sdkQueries:0,listeners:0,tx:0});
+
+    const observer=await enterFixture(origin,user,width);
+    devices.push(observer);
+    await openExam(observer);
+    await observer.page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete);
+    assert.equal(await observer.page.evaluate(()=>window.FinanceService.getExamQuarterView().ledger.count),2);
+    await page.bringToFront();
+    const transactionStart=(await stats(page)).tx;
+    const tapped=performance.now();
+    const button=page.locator('#examQuarterPaidRoster [data-exam-profile-id="race"]').getByRole('button',{name:'Hủy ghi nhận',exact:true});
+    if (device.mobile) await button.tap();
+    else await button.click();
+    await page.waitForFunction(()=>window.__examTestToasts.some(text=>text.includes('Đã hủy ghi nhận lệ phí.')));
+    const ackMs=Math.round(performance.now()-tapped);
+    const published=()=>window.FinanceService.getExamQuarterView()?.verifiedComplete
+        && window.FinanceService.getExamQuarterView().ledger?.cancelledByProfile.race;
+    await page.waitForFunction(published,null,{timeout:45000});
+    const writerMs=Math.round(performance.now()-tapped);
+    await observer.page.bringToFront();
+    await observer.page.waitForFunction(published,null,{timeout:45000});
+    const observerMs=Math.round(performance.now()-tapped);
+    assert.equal(device.prompts.filter(prompt=>prompt.includes('Nhập lý do')).length,1);
+    const transport=await page.evaluate(start=>window.__r15Sdk.transactions.slice(start),transactionStart);
+    assert(transport.some(tx=>tx.reads===5&&tx.attempts===1));
+
+    const quarter=sdk.doc(operatorDb,'clubs',club,'examObligations',period);
+    const refs=[sdk.doc(operatorDb,'clubs',club,'transactions','r151-race'),
+        sdk.doc(quarter,'participants','race'),sdk.doc(quarter,'cancellations','r151-race'),
+        sdk.doc(operatorDb,'clubs',club,'settings','exam_export_checkpoint_r15')];
+    const [receipt,claim,audit,checkpoint]=await Promise.all(refs.map(async ref=>(await sdk.getDocFromServer(ref)).data()));
+    assert.equal(receipt.amount,fee);
+    assert.equal(audit.profileId,'race');
+    assert.equal(audit.receiptId,'r151-race');
+    assert.deepEqual(receipt.examCancellationR15,audit);
+    assert.deepEqual(claim.examCancellationR15,audit);
+    assert.deepEqual(checkpoint,{schema:'exam-cancellation-checkpoint-v2',period,receiptId:'r151-race',at:audit.at});
+
+    const readWorkbook=async (label,method)=>{
+        const [download]=await Promise.all([observer.page.waitForEvent('download',{timeout:40000}),
+            observer.page.evaluate(name=>window[name](),method)]);
+        const data=fs.readFileSync(await download.path());
+        fs.writeFileSync(path.join(path.dirname(output),label+'.xlsx'),data);
+        const book=readXlsx.read(data,{type:'buffer'});
+        return name=>readXlsx.utils.sheet_to_json(book.Sheets[name],{header:1,defval:''});
+    };
+    const roster=await readWorkbook('late-profile-roster','exportExamPaidList');
+    const members=roster('DS_ToanBo').filter(line=>typeof line[0]==='number').map(line=>line[4]);
+    assert.deepEqual(members,['VTF-DEMO-quick']);
+    await observer.page.evaluate(()=>{
+        window.openExcelExportModal();
+        document.getElementById('excel_year').value='2026';
+        document.getElementById('excel_periodType').value='quarter';
+        window.updateExcelPeriodOptions();
+        document.getElementById('excel_periodValue').value='4';
+    });
+    const finance=await readWorkbook('late-profile-finance','executeExcelExport');
+    const records=finance('6. Ket Qua Thi Dai');
+    const ids=label=>records.filter(line=>line.includes(label)).map(line=>[line[2],line[3]]);
+    assert.deepEqual(ids('Đã nộp'),[['quick','r151-quick']]);
+    assert.deepEqual(ids('Đã hủy ghi nhận'),[['race','r151-race']]);
+    const summary=finance('1. Tong Quan');
+    const money=label=>summary.find(line=>line[0]===label)?.[2];
+    const active=money('THU LỆ PHÍ THI'),cash=money('THU TIỀN LỆ PHÍ THI');
+    assert.deepEqual([active,cash],[250000,500000]);
+    report('Bấm Hủy ngay trong tab, tab quan sát và XLSX khớp bốn tài liệu máy chủ',
+        {width,ordinary,ackMs,writerMs,observerMs,transport,receipt,claim,audit,checkpoint,members,active,cash});
 }
 
 async function churn(device) {
@@ -228,12 +361,91 @@ async function churn(device) {
     assert.equal(same.points,0);
     report('Month filter within one verified quarter uses zero additional quarter reads',{sdk:same});
 
+    const beforeCancel=await state();
+    const controlled=process.env.R151_DRAIN==='1';
+    const beforeCancelReads=await stats(page);
+    const paidBefore=await page.evaluate(()=>window.ExamRoster.getSelection().ids);
+    if (controlled) await page.evaluate(()=>{
+        window.__r151HoldPageResult=entry=>{
+            if (entry.source!=='exam-period' || !entry.cursor) return;
+            delete window.__r151HoldPageResult;
+            window.__r151HeldResult={...entry};
+            return new Promise(resolve=>{window.__r151ReleasePageResult=resolve;});
+        };
+        window.__r151HeldSelection=window.ExamRoster.getSelection();
+    });
     await page.locator('#examQuarterPaidRoster [data-exam-profile-id="quick"]').getByRole('button',{name:'Hủy ghi nhận',exact:true}).tap();
-    await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.ledger?.cancelledByProfile.quick);
+    if (controlled) {
+        await page.waitForFunction(()=>typeof window.__r151ReleasePageResult==='function');
+        await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.readFailure==='read-timeout',null,{timeout:30000});
+        const partial=await page.evaluate(()=>{
+            const view=window.FinanceService.getExamQuarterView();
+            return {state:view.state,step:view.readFailureStep,waiting:view.sdkDraining,message:document.getElementById('examQuarterEvidenceStatus').textContent,
+                selected:window.ExamRoster.getSelection().ids.length,oldSelectionAllowed:window.__r151HeldSelection.canUse(['quick','race']),
+                record:window.__r151HeldResult};
+        });
+        assert.equal(partial.state,'PARTIAL');
+        assert.equal(partial.waiting,true);
+        assert.equal(partial.step,'exam-period/page');
+        assert.equal(partial.selected,0);
+        assert.equal(partial.oldSelectionAllowed,false);
+        assert(await page.locator('#examPaidExport').isDisabled());
+        assert(await page.locator('#selectPaidExamStudents').isDisabled());
+        const blocked=await stats(page);
+        await page.evaluate(()=>window.requestExamQuarterRefresh('test-before-sdk-drained',{refresh:true}));
+        assert.deepEqual(await stats(page),blocked);
+        proof.drainedPage={partial,beforeCancelReads,blocked};
+        const hidden = process.env.R151_HIDDEN_RETRY;
+        if (hidden) {
+            await page.evaluate(()=>{
+                window.__compatVisible=false;
+                Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>window.__compatVisible?'visible':'hidden'});
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+        }
+        await page.evaluate(()=>window.__r151ReleasePageResult());
+        if (hidden) {
+            await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.sdkDraining!==true);
+            if (hidden==='red') await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete);
+            else {
+                // DOM visibility is controlled by the fixture. The raw SDK and emulator calls are real.
+                await page.waitForTimeout(300);
+            }
+            const hiddenSdk=difference(blocked,await stats(page));
+            if (hidden==='red') assert(hiddenSdk.queries>0);
+            else assert.deepEqual(hiddenSdk,{queries:0,counts:0,points:0,sdkPoints:0,sdkQueries:0,listeners:0,tx:0});
+            await page.evaluate(()=>{
+                window.__compatVisible=true;
+                document.dispatchEvent(new Event('visibilitychange'));
+                delete document.visibilityState;
+            });
+            proof.drainedPage.hidden={variant:hidden,sdk:hiddenSdk};
+        }
+    }
+    await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete
+        && window.FinanceService.getExamQuarterView().ledger?.cancelledByProfile.quick,null,{timeout:45000});
     const selectedAfter=await state();
     assert.equal(selectedAfter.selected.length,count-2);
     assert(!selectedAfter.selected.includes('quick')&&selectedAfter.selected.includes('race'));
-    report('Paid roster cancels the correct ID and drops it from multi-page selection',{removed:'quick',stillSelected:'race',selectedCount:selectedAfter.selected.length});
+    assert.deepEqual(selectedAfter.selected,paidBefore.filter(id=>id!=='quick'));
+    const quarter=sdk.doc(operatorDb,'clubs',club,'examObligations',period);
+    const [claim,audit,receipt,checkpoint]=await Promise.all([
+        sdk.getDocFromServer(sdk.doc(quarter,'participants','quick')),
+        sdk.getDocFromServer(sdk.doc(quarter,'cancellations','r151-quick')),
+        sdk.getDocFromServer(sdk.doc(operatorDb,'clubs',club,'transactions','r151-quick')),
+        sdk.getDocFromServer(sdk.doc(operatorDb,'clubs',club,'settings','exam_export_checkpoint_r15')),
+    ]);
+    assert(audit.exists());
+    assert.equal(receipt.data().amount,fee);
+    assert.equal(audit.data().profileId,'quick');
+    assert.equal(audit.data().receiptId,'r151-quick');
+    assert.deepEqual(claim.data().examCancellationR15,audit.data());
+    assert.deepEqual(receipt.data().examCancellationR15,audit.data());
+    assert.deepEqual(checkpoint.data(),{schema:'exam-cancellation-checkpoint-v2',period,receiptId:'r151-quick',at:audit.data().at});
+    report('Paid roster cancels the correct ID and drops it from multi-page selection',{
+        removed:'quick',stillSelected:'race',before:beforeCancel.selected.length,selectedCount:selectedAfter.selected.length,
+        controlled,claim:claim.data(),audit:audit.data(),receipt:receipt.data(),sdk:difference(beforeCancelReads,await stats(page)),
+    });
 
     await page.evaluate(()=>window.toggleAllExam({checked:false}));
     await row(page,'race').locator('input.exam-check').check();
@@ -378,7 +590,7 @@ async function checkShortPage(device,idsOnServer) {
         assert.equal(scenario,'tail');
         assert.deepEqual([observed.verifiedComplete,observed.count,observed.revenue],[true,1397,349250000]);
         assert.equal(proof.shortPage.missing.length,103);
-    } else if (scenario==='tail'||scenario==='full') {
+    } else if (scenario==='tail'||scenario==='full'||(scenario==='middle'&&observed.sources[0].rewinds === 1 && observed.verifiedComplete)) {
         assert.deepEqual([observed.verifiedComplete,observed.count,observed.revenue],[true,count,fee*count]);
         assert.deepEqual(observed.documents.sort(),idsOnServer);
         if (process.env.R15Q_XLSX==='1') {
@@ -397,7 +609,7 @@ async function checkShortPage(device,idsOnServer) {
     } else {
         assert.equal(observed.verifiedComplete,false);
         assert.equal(observed.cancelButtons,0);
-        assert.match(observed.evidence,/chưa tải đủ/i);
+        assert.match(observed.evidence,/chưa tải đủ|chưa xác minh đủ/i);
         assert(await page.locator('#examPaidExport').isDisabled());
         assert(await page.locator('#selectPaidExamStudents').isDisabled());
         let downloads=0;
@@ -418,9 +630,21 @@ async function checkShortPage(device,idsOnServer) {
             assert.equal(awaited.reason,'previous-read-pending');
             assert.equal(awaited.queued,observed.trace.length);
             await page.evaluate(()=>{window.__r15qLatePage();delete window.__r151PauseQuarter;});
-            await page.waitForFunction(()=>window.__r151Reads.some(row=>row.kind==='query'&&row.finished));
-            assert.equal(await page.evaluate(()=>window.FinanceService.getExamQuarterView().verifiedComplete),false);
+            try {
+                await page.waitForFunction(()=>window.__r151Reads.some(row=>row.kind==='query'&&row.finished));
+                await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete,null,{timeout:45000});
+            } finally {
+                proof.shortPage.afterRelease=await page.evaluate(()=>({trace:window.__r151Reads,
+                    state:window.FinanceService.getExamQuarterView()?.state,
+                    failure:window.FinanceService.getExamQuarterView()?.readFailure}));
+            }
+            const calls=await page.evaluate(()=>window.__r151Reads.filter(row=>row.kind==='query'));
+            assert(calls[0].finished<=calls[1].started);
+            const firstPages=calls.filter(row=>row.source==='exam-period'&&row.cursor===null);
+            assert.equal(firstPages.length,2);
             proof.shortPage.lateResponseDiscarded=true;
+            proof.shortPage.recoveredAfterDrain=true;
+            proof.shortPage.drain={awaited,singleRetry:true,firstPages};
         }
     }
     report(red?'Reproduced false completeness against real seeded data':'Quarter completeness gate reflects matching receipt IDs',
@@ -494,6 +718,26 @@ try {
     if (mode==='transport') {
         await isolateBrowserSdk(origin,user,idsOnServer);
         proof.endpoints={project:projectId,firestore:firestoreAddress,auth:'127.0.0.1'};
+    } else if (mode==='capacity') {
+        const device=await enterFixture(origin,user,390);
+        devices.push(device);
+        proof.endpoints=await endpoints(device.page);
+        await device.page.waitForFunction(()=>window.getProfilesListenerMetrics?.().authorityServerConfirmed);
+        const stub=await setupMeasure(device.page,origin,0);
+        const value=await measureOpen(device,'capacity',stub);
+        assert.equal(value.sources[0].pages,12);
+        assert.equal(value.complete,count===2399);
+        assert.equal(value.sources[0].failure,count===2400?'page-limit':null);
+        if (count===2399) {
+            assert.equal(value.sources[0].documents,2399);
+            const ids=await device.page.evaluate(()=>window.FinanceService.getExamQuarterView().ledger.receipts.map(row=>row.id).sort());
+            assert.deepEqual(ids,idsOnServer);
+        } else {
+            assert(value.sources[0].documents<=2400);
+            assert(value.sources[0].counts.every(serverCount=>serverCount===2400));
+            assert(await device.page.locator('#examPaidExport').isDisabled());
+        }
+        report('FireStore SDK và Emulator đối chiếu biên 12 trang',{count,state:value.complete?'COMPLETE':'PARTIAL',sources:value.sources});
     } else if (mode==='coverage') {
         const device=await enterFixture(origin,user,390);
         devices.push(device);
@@ -501,28 +745,101 @@ try {
         if (process.env.R15Q_SCENARIO==='account') await checkAccountChange(device,user);
         else await checkShortPage(device,idsOnServer);
     } else if (mode==='late') {
-        const device=await enterFixture(origin,user,320);
+        const width=Number(process.env.R151_WIDTH || 320);
+        const locked=process.env.R151_LATE_EXPECT==='locked';
+        const device=await enterFixture(origin,user,width);
+        const {page}=device;
         devices.push(device);
-        await device.page.bringToFront();
-        proof.endpoints=await endpoints(device.page);
+        await page.bringToFront();
+        proof.endpoints=await endpoints(page);
         await openExam(device);
-        await device.page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.ledger?.issues
+        await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.ledger?.issues
             .some(row=>row.reason==='CANONICAL_EXAM_PROFILE_UNAVAILABLE'));
-        await device.page.waitForFunction(()=>window.__store.transactionCoverage?.pageServerComplete===true
+        await page.waitForFunction(()=>window.__store.transactionCoverage?.pageServerComplete===true
             && window.getProfilesListenerMetrics?.().authorityServerConfirmed===true
             && (window.__r151ListenerPaths||[]).some(item=>item.path.endsWith('/adminNotifications')));
-        assert.equal(await row(device.page,'quick').getByRole('button',{name:'Hủy ghi nhận',exact:true}).count(),0);
-        const before=await stats(device.page);
+        assert.equal(await row(page,'quick').getByRole('button',{name:'Hủy ghi nhận',exact:true}).count(),0);
+        const checkpointTrace=()=>page.evaluate(()=>window.__r151Reads.filter(entry=>entry.kind==='checkpoint'));
+        const before=await stats(page);
+        assert.equal((await checkpointTrace()).length,0);
+        const inspect=()=>page.evaluate(()=>{
+            const view=window.FinanceService.getExamQuarterView();
+            return {period:view?.period,complete:view?.verifiedComplete,cancellationTrial:view?.cancellationTrial,
+                issues:view?.ledger?.issues,checkpoint:window.FinanceService.getExamCancellationCheckpoint(),
+                tab:window.getCurrentActiveTabId(),profileVersion:window.getProfilesListenerMetrics()?.authoritySnapshotVersion};
+        });
+        const initial=await inspect();
+        assert.equal(initial.complete,false);
+        assert(initial.issues.some(issue=>issue.reason==='CANONICAL_EXAM_PROFILE_UNAVAILABLE'));
+        const hold=process.env.R151_LATE_HOLD_CHECKPOINT==='1';
+        if (hold) await page.evaluate(()=>{
+            const sdk=window._fb_init,read=sdk.getDocFromServer;
+            sdk.getDocFromServer=async ref=>{
+                const snapshot=await read(ref);
+                if (ref.path.endsWith('/exam_export_checkpoint_r15')) await new Promise(resolve=>{
+                    window.__releaseLateProfileCheckpoint=resolve;
+                });
+                return snapshot;
+            };
+        });
         await env.withSecurityRulesDisabled(ctx=>sdk.setDoc(sdk.doc(ctx.firestore(),'clubs',club,'profiles','race'),profileFor(1)));
-        await device.page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete);
-        const target=device.page.locator('#examList [data-exam-profile-id="race"]').getByRole('button',{name:'Hủy ghi nhận',exact:true});
-        if (!baseline) await target.waitFor({state:'visible'});
-        assert.equal(await target.count(),baseline?0:1);
-        const delta=difference(before,await stats(device.page));
-        proof.lateProjectionTrace={delta,listenerPaths:await device.page.evaluate(()=>window.__r151ListenerPaths)};
-        assert.deepEqual(delta,{queries:0,counts:0,points:0,sdkPoints:0,sdkQueries:0,listeners:0,tx:0});
-        if (!baseline) assert(await device.page.locator('#examQuarterPaidRoster [data-exam-profile-id="race"]').getByRole('button',{name:'Hủy ghi nhận',exact:true}).isVisible());
-        report('Late Profiles from the actual server authority',{width:320,buttonCount:await target.count(),sdk:delta});
+        await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete);
+        const target=row(page,'race').getByRole('button',{name:'Hủy ghi nhận',exact:true});
+        const history=page.locator('#examQuarterPaidRoster [data-exam-profile-id="race"]').getByRole('button',{name:'Hủy ghi nhận',exact:true});
+        await target.waitFor({state:'visible'});
+        await history.waitFor({state:'visible'});
+        if (hold) {
+            await page.waitForFunction(()=>typeof window.__releaseLateProfileCheckpoint==='function');
+            assert.deepEqual([await target.isEnabled(),await history.isEnabled()],[false,false]);
+            const pending=await inspect();
+            assert.equal(pending.checkpoint.state,'checking');
+            await env.withSecurityRulesDisabled(ctx=>sdk.updateDoc(sdk.doc(ctx.firestore(),'clubs',club,'profiles','quick'),
+                {updatedAt:sdk.serverTimestamp()}));
+            await page.waitForFunction(version=>window.getProfilesListenerMetrics().authoritySnapshotVersion>version,pending.profileVersion);
+            assert.equal((await checkpointTrace()).length,1);
+            assert.equal(device.prompts.length,0);
+            proof.overlap={state:await inspect(),checkpointReads:(await checkpointTrace()).length,
+                prompts:0,transactions:(await stats(page)).tx-before.tx};
+            assert.equal(proof.overlap.transactions,0);
+            await page.evaluate(()=>{
+                const release=window.__releaseLateProfileCheckpoint;
+                window.__releaseLateProfileCheckpoint=null;
+                release();
+            });
+        }
+        if (!locked) await page.waitForFunction(()=>{
+            const selectors=['#examList','#examQuarterPaidRoster'];
+            return selectors.every(root=>[...document.querySelectorAll(root+' [data-exam-profile-id="race"] button')]
+                .some(button=>button.textContent==='Hủy ghi nhận'&&!button.disabled));
+        });
+        const late={...await inspect(),enabled:[await target.isEnabled(),await history.isEnabled()],
+            checkpointReads:await checkpointTrace(),delta:difference(before,await stats(page))};
+        proof.lateProjectionTrace={width,initial,late,listenerPaths:await page.evaluate(()=>window.__r151ListenerPaths)};
+        assert.equal(late.tab,'exam');
+        assert.equal(late.complete,true);
+        assert.equal(late.cancellationTrial,true);
+        assert(late.profileVersion>initial.profileVersion);
+        assert.deepEqual(late.enabled,[!locked,!locked]);
+        assert.equal(late.checkpoint.state,locked?'unchecked':'ready');
+        assert.equal(late.checkpointReads.length,locked?0:1);
+        assert.deepEqual(late.delta,{queries:0,counts:0,points:0,sdkPoints:locked?0:1,sdkQueries:0,listeners:0,tx:0});
+        if (locked) {
+            await page.evaluate(()=>window.switchTab('tx'));
+            await page.waitForFunction(()=>window.getCurrentActiveTabId()==='tx');
+            await openExam(device);
+            await page.waitForFunction(()=>window.FinanceService.getExamCancellationCheckpoint().state==='ready'
+                && [...document.querySelectorAll('#examQuarterPaidRoster [data-exam-profile-id="race"] button')]
+                    .some(button=>button.textContent==='Hủy ghi nhận'&&!button.disabled));
+            const reopened={...await inspect(),enabled:[await target.isEnabled(),await history.isEnabled()],
+                checkpointReads:await checkpointTrace(),delta:difference(before,await stats(page))};
+            assert.deepEqual(reopened.enabled,[true,true]);
+            assert.equal(reopened.checkpointReads.length,1);
+            assert.deepEqual(reopened.delta,{...late.delta,sdkPoints:1});
+            proof.lateProjectionTrace.reopened=reopened;
+        }
+        report(locked?'Đối chứng phải mở lại tab mới mở hai nút Hủy':'Hồ sơ máy chủ đến muộn tự mở hai nút Hủy trong cùng tab',
+            proof.lateProjectionTrace);
+        if (!locked) await verifyLateProfileCancellation(device,origin,user,width);
     } else {
         const requested=process.env.R151_WIDTH
             ? [{width:Number(process.env.R151_WIDTH),delay:Number(process.env.R151_DELAY||0)}]
@@ -539,9 +856,52 @@ try {
                 && window.__store.transactionCoverage?.pageServerComplete===true
                 && window.getProfilesListenerMetrics?.().authorityServerConfirmed===true
                 && (window.__r151ListenerPaths||[]).some(item=>item.path.endsWith('/adminNotifications')),count);
+            (proof.profileBoot ||= []).push({width,mobile:device.mobile,...await page.evaluate(()=>({
+                readyToOpenAt:performance.now(),authReadyAt:window.__r151AuthReadyAt,trace:window.__r151ProfileTrace,
+                callbacks:window.__r151ProfileCallbacks,
+                listenerStarts:window.__r151ListenerPaths.filter(item=>item.path.endsWith('/profiles')),
+                authority:window.getProfilesListenerMetrics?.(),userAgent:navigator.userAgent,viewport:[innerWidth,innerHeight],
+            }))});
             const stub=await setupMeasure(page,origin,delay);
-            const first=await measureOpen(device,'cold',stub);
+            let first=await measureOpen(device,'cold',stub);
             first.delayMs=delay;
+            if (!first.complete && first.readFailure==='read-timeout' && process.env.R151_RECOVERY==='1') {
+                proof.firstTimeout=first;
+                await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete
+                    && !!document.querySelector('#examQuarterPaidRoster [data-exam-receipt-id]'),null,{timeout:50000});
+                const recovery=await page.evaluate(()=>{
+                    const trace=window.__r151Trace;
+                    const calls=(window.__r151Reads||[]).slice(trace.startedAtRead);
+                    const retries=trace.triggers.filter(trigger=>trigger.options?.afterDrain===true);
+                    const retryAt=retries[0]?.at ?? Infinity;
+                    const again=calls.filter(call=>call.started>=retryAt);
+                    const view=window.FinanceService.getExamQuarterView();
+                    return {calls,queries:view.queries,verifiedComplete:view.verifiedComplete,count:view.ledger.count,
+                        durationMs:performance.now()-trace.tap,retryAt,retries:retries.length,
+                        profileRows:document.querySelectorAll('#examList [data-exam-profile-id]').length,
+                        paidRows:document.querySelectorAll('#examQuarterPaidRoster [data-exam-receipt-id]').length,
+                        sdk:{points:again.filter(call=>call.kind==='point').length,queries:again.filter(call=>call.kind==='query').length,
+                             counts:again.filter(call=>call.kind==='count').length}};
+                });
+                assert.equal(recovery.count,count);
+                assert.equal(recovery.retries,1);
+                assert.equal(recovery.calls.filter(call=>call.kind==='query' && call.sdkFinished===undefined).length,0);
+                const rawQueries=recovery.calls.filter(call=>call.kind==='query');
+                assert(rawQueries.slice(1).every((call,index)=>call.sdkStarted>=rawQueries[index].sdkFinished));
+                const original=recovery.calls.filter(call=>call.started<recovery.retryAt).at(-1);
+                assert(original.finished<=recovery.retryAt);
+                const totals=difference(first.sdk,first.sdk);
+                for(const call of recovery.calls) {
+                    if(call.kind==='point') totals.points++;
+                    if(call.kind==='count') totals.counts++;
+                    if(call.kind==='query') totals.queries++;
+                }
+                proof.automaticRecovery={...recovery,totals};
+                first={...first,complete:true,registered:recovery.count,sources:recovery.queries,
+                    profileRows:recovery.profileRows,paidRows:recovery.paidRows,
+                    sdk:{...first.sdk,...recovery.sdk},calls:recovery.calls,verified:recovery.durationMs,recoveredAfterDrain:true};
+                proof.measurements[0]=first;
+            }
             assert.equal(first.complete,true,`Incomplete: ${first.readFailure || 'ledger or authority'}`);
             assert.equal(first.registered,count);
             assert.equal(first.stubRequests,baseline?1:0);
@@ -558,6 +918,17 @@ try {
             } else assert.equal(first.sdk.counts,0);
             const ids=await page.evaluate(()=>window.FinanceService.getExamQuarterView().ledger.receipts.map(row=>row.id).sort());
             assert.deepEqual(ids,idsOnServer);
+            assert(sdkConcurrency(first.calls)<=1);
+            first.peakSDK=sdkConcurrency(first.calls);
+            if (await page.evaluate(()=>typeof window.FinanceService.getExamCancellationCheckpoint==='function')) {
+                // A warm sample starts after the cold tab's separate cancellation gate has painted.
+                await page.waitForFunction(()=>Array.from(document.querySelectorAll('#examQuarterPaidRoster button'))
+                    .some(button=>button.textContent==='Hủy ghi nhận' && !button.disabled),null,{timeout:14000});
+                first.checkpoint=await page.evaluate(()=>({state:window.FinanceService.getExamCancellationCheckpoint().state,
+                    tapToReadyMs:performance.now()-window.__r151Trace.tap,
+                    reads:window.__r151Reads.filter(entry=>entry.kind==='checkpoint')}));
+                assert.equal(first.checkpoint.reads.length,1);
+            }
             await page.evaluate(()=>window.switchTab('tx'));
             await page.waitForFunction(()=>!document.getElementById('tab_exam').classList.contains('active'));
             const warm=await measureOpen(device,'warm',stub);
@@ -568,6 +939,10 @@ try {
             assert.equal(warm.sdk.points,0);
             assert.equal(warm.stubRequests,0);
             if (!baseline) assert.equal(warm.draws.length,0);
+            warm.checkpoint=await page.evaluate(()=>({state:window.FinanceService.getExamCancellationCheckpoint?.().state,
+                ready: Array.from(document.querySelectorAll('#examQuarterPaidRoster button'))
+                    .some(button=>button.textContent==='Hủy ghi nhận'&&!button.disabled)}));
+            if (process.env.R151_MEASURE_XLSX==='1') await measureWorkbook(page);
             if (!baseline&&width===390&&count===1500&&index===requested.length-1&&process.env.R15Q_SKIP_INTERACTIONS!=='1') await churn(device);
             await device.context.close();
         }

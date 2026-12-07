@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { usesQuarterReadOnlyContract } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs';
+import { usesTypedQuarterContract } from './exam-financial-schema-r14/protected-contract.mjs';
 import path from 'node:path';
 
 const argv = process.argv.slice(2);
@@ -32,7 +33,8 @@ const legacyProfile = sliceBetween(app, "window.openProfile =", "window.addAchie
 const branchCfg = sliceBetween(app, "window.applyClubConfigUI =", "window.handleLogin =");
 const appCat = sliceBetween(app, "window.getCategoryOptionHtml =", "window.loadInvCategories =");
 const renderApp = sliceBetween(app, "function renderApp(reason)", "window.renderExamList =");
-const examRender = sliceBetween(app, "window.renderExamList = () =>", "window.cancelExamPayment =");
+const examRender = app.includes('window.ExamRoster?.render(')
+    ? read('js/ui/examRoster.js') : sliceBetween(app, "window.renderExamList = () =>", "window.cancelExamPayment =");
 const miRefresh = sliceBetween(app, "window._refreshMiHistoryBadges = async", "window.recalcMiInvDebt =");
 const miHistory = sliceBetween(app, "window.loadMiPaymentHistory =", "window.updateMultiItemTotal =");
 const invCat = sliceBetween(inv, "window.getCategoryOptionHtml =", "window.loadInvCategories =");
@@ -94,7 +96,7 @@ check('CANONICAL_ADMISSION_UNIFORM_SIZE_OPTION_SAFE', /escapeHtml\(String\(size/
 check('LEGACY_ADMISSION_UNIFORM_SIZE_OPTION_SAFE', /(?:_legacyEscapeHtmlFailClosed|window\.escapeHtml)\(String\(size/.test(renderApp) && !/<option value=\"\$\{size\}/.test(renderApp));
 
 // Legacy Exam inline handlers carry encoded profile identity.
-check('LEGACY_EXAM_PROFILE_IDENTITY_TOKEN_SAFE', usesQuarterReadOnlyContract()
+check('LEGACY_EXAM_PROFILE_IDENTITY_TOKEN_SAFE', (usesQuarterReadOnlyContract() || usesTypedQuarterContract(root))
     ? examRender.includes("document.createElement('button')") && /\.textContent\s*=\s*name/.test(examRender)
         && /\.addEventListener\('click'/.test(examRender) && !/\.innerHTML\s*=|onclick=/.test(examRender)
     : /const _examNameToken\s*=\s*encodeURIComponent/.test(examRender) && /quickCollectExam\(decodeURIComponent\('\$\{_examNameToken\}'\)\)/.test(examRender));

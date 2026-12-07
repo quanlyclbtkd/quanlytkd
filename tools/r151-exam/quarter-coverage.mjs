@@ -149,23 +149,32 @@ try {
         });
     }
     const short=({docs,index})=>index===7?docs.slice(0,197):docs;
-    await test('A short page continues after its last document until exact IDs match',1500,{page:short},(view,f)=>{
+    await test('A short page repeats from its previous cursor and verifies every ID',1500,{page:short},(view,f)=>{
         exact(view,1500,f);
         const pages=f.mock.ops.filter(op=>op.source==='examPeriod'&&op.kind==='page');
-        assert.deepEqual(pages.map(op=>op.documents),[200,200,200,200,200,200,197,103]);
-        assert.equal(pages[7].after,pages[6].lastId);
+        assert.deepEqual(pages.map(op=>op.documents),[200,200,200,200,200,200,197,200,100]);
+        assert.equal(pages[7].after,pages[6].after);
+        assert.equal(view.queries[0].rewinds,1);
         assert.deepEqual(view.queries[0].counts,[1500,1500]);
     });
-    await test('Tail still missing after an empty endpoint probe',1500,{page:p=>p.index===8?[]:short(p)},view=>{
-        incomplete(view,'source-count-mismatch');
-        assert.equal(view.ledger.count,1397);
-        assert.deepEqual(view.queries[0].counts,[1500,1500]);
+    await test('Previous cursor cannot recover a tail that no longer contains the witnessed IDs',1500,{page:p=>p.index===8?[]:short(p)},view=>{
+        incomplete(view,'rewind-page-changed');
+        assert.equal(view.ledger.count,1200);
+        assert.deepEqual(view.queries[0].counts,[1500]);
     });
-    await test('Gap inside the source survives an empty final page',1500,{page:({index,docs})=>index===7?docs.slice(3):docs},view=>{
-        incomplete(view,'source-count-mismatch');
-        assert.equal(view.ledger.count,1497);
-        assert.equal(view.queries[0].tailChecks,2);
+    await test('An interior gap is recovered without advancing past missing IDs',1500,{page:({index,docs})=>index===5?docs.slice(2):docs},(view,f)=>{
+        exact(view,1500,f);
+        assert.equal(view.queries[0].rewinds,1);
     });
+    await test('Persistent gap exhausts one rewind and keeps the verified prefix',1500,{page:({index,docs})=>[5,6].includes(index)?docs.slice(2):docs},view=>{
+        incomplete(view,'source-count-mismatch');
+        assert.equal(view.ledger.count,800);
+        assert.equal(view.queries[0].rewinds,1);
+    });
+    await test('A shortened first page recovers from the same query start',201,{page:({index,docs})=>index===1?docs.slice(2):docs},
+        (view,f)=>exact(view,201,f));
+    await test('A shortened terminal page is rechecked against the same cursor',250,{page:({index,docs})=>index===2?docs.slice(0,-1):docs},
+        (view,f)=>exact(view,250,f));
     await test('Count smaller than unique rows is rejected',201,{count:({index,count})=>index?count-1:count},
         view=>incomplete(view,'source-count-mismatch'));
     await test('Count changes while recovering the tail',1500,{page:short,count:({index,count})=>index===2?count+1:count},
@@ -191,6 +200,12 @@ try {
     await test('Offline produces an incomplete view without an SDK call',1,{offline:true},(view,f)=>{
         incomplete(view,'offline');
         assert.equal(f.mock.ops.length,0);
+    });
+    await test('2,399 documents at twelve pages have a short final page and exact server count',2399,{},view=>{
+        assert.equal(view.verifiedComplete,true);
+        assert.equal(view.ledger.count,2399);
+        assert.equal(view.queries[0].pages,12);
+        assert.equal(view.queries[0].counts[0],2399);
     });
     await test('Unchanged page limit refuses 12 full pages',2400,{},view=>{
         incomplete(view,'page-limit');

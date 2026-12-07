@@ -73,7 +73,11 @@ if (block) {
 
 check('upgrade button has stable id', indexHtml.includes('id="btnBatchUpgrade"'));
 check('upgrade button calls only processBatchUpgrade', /id="btnBatchUpgrade"[^>]*onclick="processBatchUpgrade\(\)"/.test(indexHtml));
-check('standalone Thu phí action remains available', indexHtml.includes('💰 Thu phí') || appJs.includes('💰 Thu phí'));
+const examPaymentAction = /window\.(?:ExamCancellationView\?\.renderAction|ExamRoster\?\.render)\(/.test(appJs)
+    ? readFileSync('js/listeners/exam.listeners.js', 'utf8')
+    : appJs;
+check('standalone Thu phí action remains available',
+    indexHtml.includes('💰 Thu phí') || (examPaymentAction.includes('💰 Thu phí') && examPaymentAction.includes('window.quickCollectExam(')));
 
 const quickStart = appJs.indexOf('window.quickCollectExam');
 const quickEnd = appJs.indexOf('window.processCombo', quickStart);
@@ -162,6 +166,7 @@ if (block) {
     clearTimeout,
   };
   vm.createContext(context);
+  vm.runInContext(readFileSync(new URL('../js/core/branchIdentity.js',import.meta.url),'utf8'),context);
 
   try {
     vm.runInContext(`${block}\n`, context, { timeout: 2000 });

@@ -1,0 +1,42 @@
+    await recordCase('Q3 registration export waits for a verified quarter',async()=>{
+        const q3 = await certifyExamQuarter({db:operatorDb,sdk,clubId:club,period:'2026-Q3',operatorUid:'r9-test-observer'});
+        assert.equal(q3.certificate.phase,'REVIEW_REQUIRED');
+        await openExam(desktop);
+        await changeMonth(desktop.page,'2026-07');
+        await desktop.page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.ledger?.byProfile?.history);
+        assert.equal(await desktop.page.evaluate(()=>window.FinanceService.getExamQuarterView().verifiedComplete),false);
+        assert.equal(await row(desktop.page,'quick').getByRole('button',{name:'Thu phí'}).isEnabled(),false);
+        assert.equal(await exportPaid(desktop.page).isEnabled(),false);
+        let unexpectedDownloads = 0;
+        const observeDownload = () => { unexpectedDownloads++; };
+        desktop.page.on('download',observeDownload);
+        await desktop.page.evaluate(()=>window.exportExamPaidList());
+        desktop.page.off('download',observeDownload);
+        assert.equal(unexpectedDownloads,0);
+        proof.q3Partial={state:'REVIEW_REQUIRED',exportDisabled:true,downloaded:0};
+
+        // Provide the missing participant in this synthetic fixture, then run the same operator workflow.
+        await env.withSecurityRulesDisabled(context => sdk.updateDoc(
+            sdk.doc(context.firestore(),'clubs',club,'transactions','partial-unassigned'),{profileId:'only',branch:'CS1'}));
+        const resolved = await certifyExamQuarter({db:operatorDb,sdk,clubId:club,period:'2026-Q3',operatorUid:'r9-test-observer'});
+        assert.equal(resolved.certificate.phase,'ACTIVE');
+        await desktop.page.evaluate(()=>window.requestExamQuarterRefresh('demo-q3-reconciled',{refresh:true,afterPending:true}));
+        await desktop.page.waitForFunction(() => {
+            const view=window.FinanceService.getExamQuarterView();
+            return view?.period==='2026-Q3' && view.verifiedComplete && view.ledger?.count===2;
+        });
+        const [download]=await Promise.all([desktop.page.waitForEvent('download'),exportPaid(desktop.page).click()]);
+        const book=readXlsx.read(fs.readFileSync(await download.path()),{type:'buffer'});
+        assert.equal(download.suggestedFilename(),'DS_DangKyThi_2026-Q3.xlsx');
+        const rows=readXlsx.utils.sheet_to_json(book.Sheets.DS_ToanBo,{header:1,defval:''});
+        const paid=rows.filter(r=>Number.isInteger(r[0]));
+        assert.deepEqual(paid.map(r=>r[1]).sort(),[named.history,named.only].sort());
+        assert.match(rows[1][0],/Quý III\/2026/iu);
+        assert.match(rows[2][0],/410\.000 ₫/u);
+        for (const [name,amount] of [[named.history,'250.000'],[named.only,'160.000']]) {
+            assert(paid.find(row=>row[1]===name)?.[9].includes(`Đã nộp phí — ${amount} ₫`));
+        }
+        assert.equal(await desktop.page.evaluate(()=>window.FinanceService.getExamQuarterView().ledger.revenue),410000);
+        const names=paid.map(row=>({name:row[1],payment:row[9]}));
+        proof.q3Export={state:'ACTIVE',period:'2026-Q3',rows:paid.length,total:410000,names,file:download.suggestedFilename()};
+    });

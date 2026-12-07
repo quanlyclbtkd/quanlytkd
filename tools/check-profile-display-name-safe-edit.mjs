@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import {contract, expression} from "./v10/contracts.mjs";
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { runtimeHash } from './v11r2/cutover.mjs';
 
 let pass=0, fail=0;
 function check(name, ok, detail='') { if (ok) { pass++; console.log('✅', name); } else { fail++; console.error('❌', name, detail); } }
@@ -16,6 +16,17 @@ const attendance = read('js/modules/attendance.js');
 const service = read('js/services/students.service.js');
 const finance = read('js/modules/finance.js');
 const reports = read('js/modules/reports.js');
+
+let profileProof;
+try {
+  const proof = JSON.parse(read(process.env.R824_BUSINESS_PROOF || '../evidence/business.json'));
+  if (proof.status === 'PASS' && proof.runtimeSHA256 === runtimeHash(process.cwd()) && proof.profileIdentity?.status === 'PASS') {
+    profileProof = proof.profileIdentity;
+  }
+} catch (error) {
+  console.error('Run the business lane to generate browser evidence for this runtime.', error.message);
+}
+const distinctProfileIds = new Set(profileProof?.profileIds).size === 2;
 
 const u0=students.indexOf('window.updateProfile = async () =>');
 const u1=students.indexOf('window.deleteProfile = async', u0);
@@ -36,15 +47,15 @@ check('N7 Daily Attendance visible label resolves current profile', /_attDisplay
 check('N9 Monthly Attendance keeps r.name action token', /_nameToken=encodeURIComponent\(String\(r\.name/.test(attendance) && /showAttMemberHistory\(decodeURIComponent/.test(attendance));
 check('N9 Monthly Attendance visible label resolves current displayName', /resolveDisplayName\?\.\(r\.name, _mProfile\)/.test(attendance) && /resolveDisplayName\?\.\(r\.name, _dtProfile\)/.test(attendance));
 check('N10 debt row label uses profile display resolver', /_disp\(_profileDisplayName\(name, p\)\)/.test(renderer));
-check("N10/N12 debt actions retain profileKey", await contract('display'));
-check("N15 quit/restore action retains profileKey", await contract('display'));
+check('N10/N12 Debt click opens the selected physical profile with a duplicate display name', distinctProfileIds && profileProof.debtActions === 'stable-id');
+check('N15 Quit and restore affect only the selected physical profile', distinctProfileIds && profileProof.restore === 'verified' && profileProof.historicalReceiptUnchanged);
 check('N16 search entry prefers displayName', /profile\.displayName \|\| profile\.name/.test(search));
 check('N19 search tokens preserve immutable id/profileKey', /id, name, p\.displayName/.test(search));
 check('N17/N18 search still indexes code + phone fields', /_codeFields/.test(search) && /_phoneFields/.test(search));
 check('N20 same profile update invalidates RAM search index', /StudentSearchIndex\?\.invalidate/.test(boundary) && /_dataVersion/.test(boundary));
 check('N13 Exam canonical identity remains profileId=profileKey', /profileId:\s*name/.test(app) && /profileId:\s*name/.test(finance));
-check("N13 new Exam visible labels use displayName", await contract('exam'));
-check('N13 Exam UI displays resolved name but actions retain profileKey', /examDisplayName/.test(app) && /openProfile\('\$\{safeName\}'\)/.test(app) && /quickCollectExam\('\$\{safeName\}'\)/.test(app));
+check('N13 Exam UI displays both physical profiles with their shared display name', distinctProfileIds && profileProof.examRows === 2);
+check('N13 Exam workbook contains both participants backed by distinct claims and receipts', distinctProfileIds && new Set(profileProof.receiptIds).size === 2 && profileProof.workbookRows?.length === 2 && profileProof.workbookRows.every(row => row.includes(profileProof.display)));
 check('N13 Exam ledger prioritizes exact profileId before visible label', /String\(t\.profileId \|\| t\.studentId \|\| ''\)\.trim\(\)/.test(app));
 check('Report/export labels resolve displayName without changing roster key', /resolveReportDisplayName/.test(reports) && /roster\[name\]/.test(reports));
 

@@ -1,3 +1,5 @@
+import { hasVerifiedFinanceCacheCoverage } from "./clubStatsAutoCache.js?v=a9r18-r15-1-inventory-sync-20261206";
+
 // js/core/superAdminServerRefresh.js
 // Phase 4K-6I-H — SuperAdmin Safe Server Summary Refresh
 // Purpose:
@@ -103,7 +105,7 @@ function hasClubSummaryCache(clubItem, options = {}) {
   const sa = data.superAdminStats || data.clubSummary || data.summary || {};
   const coverage = data.cacheCoverage && typeof data.cacheCoverage === 'object' ? data.cacheCoverage : null;
   const coverageMonth = String(coverage?.month || '').trim().replace('_', '-').slice(0, 7);
-  const financeRejected = !!coverage && coverageMonth === monthKey && coverage.financeComplete !== true;
+  const financeRejected = !!coverage && coverageMonth === monthKey && !hasVerifiedFinanceCacheCoverage(coverage, monthKey);
   const student = _firstFiniteNumber(
     item.studentCountForSummary,
     item.activeCount,
@@ -143,7 +145,7 @@ function hasClubSummaryCache(clubItem, options = {}) {
   const itemRevenue = String(item.curMonth || '').slice(0, 7) === monthKey
     ? _firstFiniteNumber(item.revenueTotal)
     : null;
-  const revenue = financeRejected ? null : _firstFiniteNumber(itemRevenue, keyedRevenue, markedRevenue);
+  const revenue = financeRejected || item.financeReviewRequired ? null : _firstFiniteNumber(itemRevenue, keyedRevenue, markedRevenue);
   // Null means unknown. Never let Number(null) turn an unknown cache field into a
   // fabricated zero/complete state; that would suppress the targeted stats/server fallback.
   const hasStudent = student !== null && Number.isFinite(student);

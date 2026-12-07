@@ -255,9 +255,11 @@ if (mainJs && reportFacadeJs) {
     check('reportExportFacade: initializes loaded reports implementation after lazy import',
         reportFacadeJs.includes("typeof mod.initReports !== 'function'") && reportFacadeJs.includes('mod.initReports()'),
         'initReports belongs inside lazy module resolution, not app startup');
-    check('main.js: initSuperAdmin remains isolated by try/catch',
-        /try\s*\{\s*initSuperAdmin\(\);\s*\}\s*catch/s.test(mainJs),
-        'SuperAdmin init must remain isolated from unrelated module failures');
+    check('main.js: SuperAdmin uses the existing lazy module loader with an isolated failure path',
+        !/from\s+['"]\.\/modules\/superadmin\.js/.test(mainJs) &&
+        /import\(['"]\.\/modules\/superadmin\.js(?:\?[^'"]*)?['"]\)/.test(mainJs) &&
+        /try\s*\{\s*await lazyLoad\(spec\.key,\s*spec\.import,\s*spec\.init\);[^}]*\}\s*catch/u.test(mainJs),
+        'SuperAdmin loading must stay out of unrelated roles and keep its own error handling');
 }
 console.log();
 

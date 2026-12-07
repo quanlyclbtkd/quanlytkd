@@ -10,6 +10,8 @@
  * ────────────────────────────────────────────────────────────────
  */
 
+import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+
 function _sdk()     { return window._fb_init || {}; }
 function _db()      { const db = (window.__store || {}).db; if (!db) throw new Error('[InventoryService] db chưa sẵn sàng'); return db; }
 function _clubId()  { const id = (window.__store || {}).clubId; if (!id) throw new Error('[InventoryService] clubId chưa sẵn sàng'); return id; }
@@ -30,6 +32,20 @@ function _projectionScope() {
 }
 function _projectionScopeCurrent(scope) { return !!scope && scope === _projectionScope(); }
 
+function _historySource(snapshot) {
+    if (snapshot?.metadata?.fromCache !== false || snapshot.metadata.hasPendingWrites !== false) return null;
+    const values = snapshot.exists() ? snapshot.data() : {};
+    const token = values.inventoryHistoryRevision;
+    return {
+        revision: typeof token === 'string' && /^[\w-]{20,36}$/.test(token) ? token : null,
+        ledger: JSON.stringify(Object.keys(values).sort().filter(key => /_(balance|in|out)$/.test(key))
+            .map(key => [key, values[key]])),
+    };
+}
+
+function _sameHistorySource(left, right) {
+    return !!left && !!right && left.revision === right.revision && left.ledger === right.ledger;
+}
 
 
 // ════════════════════════════════════════════════════════════════
@@ -216,6 +232,59 @@ function _canonicalTemporalPatch(item) {
 
 export const InventoryService = {
 
+    historySource: _historySource,
+    sameHistorySource: _sameHistorySource,
+
+    // Admin history and manual SuperAdmin refresh share this single publication path.
+    async verifyHistoryCount({ db, clubId, historyRef, source, expectedCount, current }) {
+        const { doc, getDocFromServer, getCountFromServer, runTransaction, serverTimestamp } = _sdk();
+        const transport = { pointReads: 0, countCalls: 0, transactionReads: 0, transactionAttempts: 0, writes: 0 };
+        const result = (status, count = null) => ({ status, count, transport });
+        if (!current()) return result('stale');
+        const statsRef = doc(db, 'clubs', clubId, 'settings', 'inventory_stats');
+        if (source === undefined) {
+            transport.pointReads++;
+            source = _historySource(await getDocFromServer(statsRef));
+        }
+        if (!current()) return result('stale');
+        transport.countCalls++;
+        const count = (await getCountFromServer(historyRef)).data().count;
+        if (!current()) return result('stale');
+        if (!Number.isSafeInteger(count) || count < 0 || (expectedCount !== undefined && count !== expectedCount))
+            return result('count-mismatch');
+        if (!source?.revision) return result('source-unverified', count);
+
+        const rootRef = doc(db, 'clubs', clubId);
+        const status = await runTransaction(db, async transaction => {
+            if (!current()) return 'stale';
+            transport.transactionAttempts++;
+            transport.transactionReads++;
+            const stats = await transaction.get(statsRef);
+            if (!current() || !_sameHistorySource(source, _historySource(stats))) return 'stale';
+            transport.transactionReads++;
+            const root = await transaction.get(rootRef);
+            if (!current()) return 'stale';
+            const previous = root.data() || {};
+            const shared = previous.superAdminStats;
+            if (shared?.inventoryCountProof === 'server-count-v2' && shared.inventoryCountRevision === source.revision) {
+                return shared.inventoryCount === count && previous.cachedInvCount === count
+                    ? 'already-confirmed' : 'source-unverified';
+            }
+            transaction.set(rootRef, {
+                cachedInvCount: count,
+                superAdminStats: {
+                    inventoryCount: count,
+                    inventoryCountProof: 'server-count-v2',
+                    inventoryCountRevision: source.revision,
+                    inventoryCountCheckedAt: serverTimestamp(),
+                },
+            }, { merge: true });
+            return 'published';
+        });
+        if (status === 'published') transport.writes++;
+        return result(status, status === 'stale' ? null : count);
+    },
+
     /** Read authoritative stock inside the caller's transaction, on EVERY attempt. */
     async validateStockTransaction(transaction, mutations, writeClubId) {
         const negative = [..._ledgerDeltas(mutations)].filter(([, delta]) => delta.balance < 0);
@@ -341,6 +410,7 @@ export const InventoryService = {
         const itemRef = doc(invRef);
         const statsRef = doc(_db(), 'clubs', writeClubId, 'settings', 'inventory_stats');
         const summaryPatch = _buildLedgerIncrementPatch([{ item: payload, direction: 1 }], increment);
+        summaryPatch.inventoryHistoryRevision = doc(invRef).id;
         return { itemRef, statsRef, payload, summaryPatch, runtimeItem: { id: itemRef.id, ...payload }, writeClubId, projectionScope };
     },
 
@@ -427,10 +497,11 @@ export const InventoryService = {
         const db = _db(), writeClubId = _clubId(), projectionScope = _projectionScope();
         const itemRef = doc(db, 'clubs', writeClubId, 'inventory', invId);
         if (typeof runTransaction !== 'function') throw _stockError('INVENTORY_TRANSACTION_UNAVAILABLE', 'Chưa tải được chức năng lưu Kho an toàn. Vui lòng tải lại.');
-        const relatedPatch = options.relatedTransaction?.id
+        const canonicalRelatedPatch = options.relatedTransaction?.id
             ? (typeof window.canonicalizeTransactionPatch === 'function'
                 ? window.canonicalizeTransactionPatch(options.relatedTransaction.data || {}, options.relatedTransaction.previous || null, 'inventory-service-update-related-transaction')
                 : options.relatedTransaction.data || {}) : null;
+        const relatedPatch = canonicalRelatedPatch && ordinaryFinancialAmountPatch(canonicalRelatedPatch, options.relatedTransaction.previous);
         const next = await _runStockTransaction(runTransaction, db, async transaction => {
             _assertMutationScope(projectionScope);
             const snapshot = await transaction.get(itemRef);
@@ -445,8 +516,10 @@ export const InventoryService = {
             _assertMutationScope(projectionScope);
             const summaryPatch = _buildLedgerIncrementPatch(mutations, increment);
             transaction.update(itemRef, data || {});
-            if (Object.keys(summaryPatch).length)
+            if (Object.keys(summaryPatch).length || currentNext.date !== previous.date) {
+                summaryPatch.inventoryHistoryRevision = doc(itemRef.parent).id;
                 transaction.set(doc(db, 'clubs', writeClubId, 'settings', 'inventory_stats'), summaryPatch, { merge: true });
+            }
             if (relatedPatch) transaction.update(doc(db, 'clubs', writeClubId, 'transactions', options.relatedTransaction.id), relatedPatch);
             return currentNext;
         });
@@ -476,9 +549,9 @@ export const InventoryService = {
             await this.validateStockTransaction(transaction, mutations, writeClubId);
             _assertMutationScope(projectionScope);
             const summaryPatch = _buildLedgerIncrementPatch(mutations, increment);
+            summaryPatch.inventoryHistoryRevision = doc(itemRef.parent).id;
             transaction.delete(itemRef);
-            if (Object.keys(summaryPatch).length)
-                transaction.set(doc(db, 'clubs', writeClubId, 'settings', 'inventory_stats'), summaryPatch, { merge: true });
+            transaction.set(doc(db, 'clubs', writeClubId, 'settings', 'inventory_stats'), summaryPatch, { merge: true });
             const relatedTxId = String(options.relatedTxId || '').trim();
             if (relatedTxId && relatedTxId !== 'undefined') transaction.delete(doc(db, 'clubs', writeClubId, 'transactions', relatedTxId));
             return { deleted: true, previous };

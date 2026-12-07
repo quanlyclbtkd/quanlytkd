@@ -83,7 +83,7 @@ check('Inventory history and active-debt reads are attributed',
   app.includes('inventory.historyPage') && app.includes('inventory.activeDebtListener'));
 check('Dashboard reads are attributed',
   dashboard.includes('dashboard.canonicalStatsReads') && dashboard.includes('dashboard.transactionFallbackDocs') &&
-  dashboard.includes('dashboard.transactionFallbackQueries') && dashboard.includes('dashboardCanonicalStatsReads'));
+  dashboard.includes('dashboardCanonicalStatsReads') && dashboard.includes('readConfirmedServerSnapshot'));
 check('Notification reads are attributed',
   app.includes('notifications.initialQuery') && app.includes('notifications.unreadListener'));
 check('Read audit warns that metrics are estimates, not billing truth',

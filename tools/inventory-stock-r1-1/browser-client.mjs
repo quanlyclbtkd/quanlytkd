@@ -1,6 +1,6 @@
 // Test page only. Every read/write/commit/retry delegates to Browser SDK 10.7.1.
 // This file is never imported by the application.
-export async function installInventoryClient({projectId,port,clientId,uid,role,clubId}) {
+export async function installInventoryClient({projectId,port,clientId,uid,role,clubId,typedFinancialReceipts}) {
   if(projectId!=='demo-a9r18-inventory-r11'||Number(port)!==8180)throw Error('ISOLATED_DEMO_ENDPOINT_REQUIRED');
   const appSDK=await import('/tools/a9r13/vendor/firebase-10.7.1/firebase-app.js');
   const sdk=await import('/tools/a9r13/vendor/firebase-10.7.1/firebase-firestore.js');
@@ -74,6 +74,7 @@ export async function installInventoryClient({projectId,port,clientId,uid,role,c
   };
   window._fb_init=bridge;
   const {InventoryService}=await import('/js/services/inventory.service.js');
+  const encode=typedFinancialReceipts ? (await import('/js/core/examFinancialDocument.js')).encodeFinancialDocument : data=>data;
   const snapshot=()=>plain({...state,db:undefined});
   async function run(args){
     runtime(args.clubId||clubId);
@@ -89,7 +90,8 @@ export async function installInventoryClient({projectId,port,clientId,uid,role,c
         batch.update(sdk.doc(db,'clubs',op.club,'profiles','P_TEST'),{notes:'accepted transport fixture'});
         batch.set(prepared.itemRef,prepared.payload);
         batch.set(prepared.statsRef,prepared.summaryPatch,{merge:true});
-        batch.set(sdk.doc(db,'clubs',op.club,'transactions','tx-envelope'),{type:'Thu Võ phục',amount:100,date:'2026-11-08',relatedInvId:prepared.itemRef.id});
+        batch.set(sdk.doc(db,'clubs',op.club,'transactions','tx-envelope'),
+          encode({type:'Thu Võ phục',amount:100,date:'2026-11-08',relatedInvId:prepared.itemRef.id}));
         op.preparedItemId=prepared.itemRef.id;
         await batch.commit();op.value={itemId:prepared.itemRef.id};
       } else throw Error('UNKNOWN_TEST_OPERATION');

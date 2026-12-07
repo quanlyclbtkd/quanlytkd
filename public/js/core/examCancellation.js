@@ -1,8 +1,11 @@
+export const EXAM_EXPORT_RELEASE = 'a9r18-r15-1-exam-late-profile-20261207';
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from './examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 export const EXAM_CANCELLATION_FIELD = 'examCancellationR15';
 export const EXAM_CANCELLATION_TRIAL = 'test-only';
+export const EXAM_EXPORT_CHECKPOINT_ID = 'exam_export_checkpoint_r15';
+export const EXAM_EXPORT_CHECKPOINT_SCHEMA = 'exam-cancellation-checkpoint-v2';
 export const EXAM_CANCELLED_MESSAGE = 'Lệ phí đã hủy ghi nhận. Khoản thu lại đang khóa để đối soát.';
 export const MAX_CANCELLATION_REASON = 240;
 

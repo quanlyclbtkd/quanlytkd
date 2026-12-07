@@ -54,7 +54,7 @@ import { runTabRenders, cleanupTabRenders, flushDirtyRenders } from './render/re
 // Phase 3.6: Listener Ownership Isolation — tab-scoped mount/cleanup
 import { cleanupListenersByTabId } from '../utils/listeners.js';
 import { mountAttendanceListeners, cleanupAttendanceListeners } from "../listeners/attendance.listeners.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-exam-usability-r13-20261202";
+import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r15-1-exam-late-profile-20261207";
 
 // ────────────────────────────────────────────────────────────────
 // PHASE 2C IMPLEMENTATION
@@ -91,6 +91,7 @@ export function switchTab(tabId) {
     // Fall back toàn bộ để đảm bảo không tab nào hiện trắng
     const cacheIsReady = cache && Object.keys(cache).length > 0;
     if (!cacheIsReady) {
+        if (tabId === 'dashboard' && store) return _switchToDashboard(store);
         if (typeof window._legacySwitchTab === 'function') return window._legacySwitchTab(tabId);
         const result = _minimalTabSwitch(tabId);
         if (tabId === 'exam') mountExamListeners({ clubId: store?.clubId });
@@ -251,7 +252,7 @@ function _activateTab(tabId) {
  * @param {object} store  window.__store bridge
  */
 function _switchToDashboard(store) {
-    const cache = store.tabHtmlCache;
+    const cache = store.tabHtmlCache || {};
 
     // Phase 3.4: cancel pending renders for the departing tab
     const _prevEl = document.querySelector('.tab-content.active');
@@ -307,8 +308,8 @@ function _switchToDashboard(store) {
 
     // Phase 4K-6V1: fetch 6-month history only when user actually opens Dashboard.
     // Cache + single-flight prevent repeated Firestore reads during render storms.
-    const selectedMonth = (store && store.selectedMonth) ||
-        (document.getElementById('filterMonth') || {}).value || '';
+    const selectedMonth = (document.getElementById('filterMonth') || {}).value ||
+        (store && store.selectedMonth) || '';
     if (selectedMonth && typeof window.scheduleDashboardHistoryFetch === 'function') {
         window.scheduleDashboardHistoryFetch(selectedMonth, 'dashboard-tab-open').catch(() => {});
     }

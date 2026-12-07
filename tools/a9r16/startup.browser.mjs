@@ -5,14 +5,21 @@ import {initializeTestEnvironment} from '@firebase/rules-unit-testing';import * 
 import {loadPlaywright,browserExecutable} from '../test-runtime.mjs';
 import {inventory,sourceIdentity} from './module-identity.mjs';
 import {browserContractSource,classifyStartupFailure} from './startup-contract.mjs';
-const canonicalProbeURLs=Object.fromEntries(inventory().map(row=>{assert.equal(row.identities.length,1,'Probe requires one canonical URL: '+row.physicalPath);return[row.physicalPath,row.identities[0].url]}));
+const moduleInventory=inventory();
+const duplicateModuleURLs=moduleInventory.filter(row=>row.identities.length>1);
+const canonicalProbeURLs=Object.fromEntries(moduleInventory.filter(row=>row.identities.length===1).map(row=>[row.physicalPath,row.identities[0].url]));
+if(process.env.A9R16_MODULE_IDENTITY_PROBE) assert.deepEqual(duplicateModuleURLs,[]);
 const root=path.resolve(process.env.A9R16_SOURCE_ROOT||process.cwd()),out=path.resolve(process.env.A9R16_EVIDENCE_ROOT||'evidence/A9R16/performance');fs.mkdirSync(out,{recursive:true});
 const runs=Number(process.env.A9R16_RUNS||5),roles=(process.env.A9R16_ROLES||'coach,admin,super_admin').split(','),profiles=(process.env.A9R16_NETWORKS||'fast,moderate').split(',');
 assert(runs>=1);const endpoint=process.env.FIRESTORE_EMULATOR_HOST;assert.match(endpoint||'',/^127\.0\.0\.1:\d+$/);
-const [host,portText]=endpoint.split(':'),port=Number(portText),projectId='demo-a9r16-performance',club='PERF_CLUB',count=1500;
+const [host,portText]=endpoint.split(':'),port=Number(portText),projectId='demo-a9r16-performance',club='PERF_CLUB';
+const count=Number(process.env.A9R16_PROFILE_COUNT||1500), width=Number(process.env.A9R16_WIDTH||390);
+assert([100,750,1500].includes(count) && [320,390,430].includes(width));
+const branchCount=count/2;
+const runtimeRoot=process.env.A9R16_R151_LINEAGE ? path.join(root,'public') : root;
 const rules=fs.readFileSync(path.join(root,'firestore.rules'),'utf8');
 const env=await initializeTestEnvironment({projectId,firestore:{host,port,rules}});
-const fixture={projectId,clubId:club,profiles:count,branchProfiles:750,allowedBranches:['CS1','CS2'],activeBranch:'CS1',coachUid:'coach',adminUid:'admin',superAdminUid:'super',firstShift:'S1',historyAuthority:'attendance-history-1aedda93-9437-4132-9694-35c2e6234d55'};
+const fixture={projectId,clubId:club,profiles:count,branchProfiles:branchCount,width,allowedBranches:['CS1','CS2'],activeBranch:'CS1',coachUid:'coach',adminUid:'admin',superAdminUid:'super',firstShift:'S1',historyAuthority:'attendance-history-1aedda93-9437-4132-9694-35c2e6234d55'};
 const authModule=`const auth={currentUser:null},secondary={currentUser:null},listeners=new Set();
 export const getAuth=(app)=>app&&app.name==='SecondaryApp'?secondary:auth;
 export function onAuthStateChanged(a,fn){listeners.add(fn);setTimeout(()=>{if(!auth.currentUser){auth.currentUser={uid:window.__QA.uid,email:'qa@example.invalid',getIdToken:async()=>''};window.markLoginPerf?.('loginStart');}fn(auth.currentUser)},0);return()=>listeners.delete(fn);}
@@ -33,12 +40,12 @@ const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://qa');let content,type='text/javascript';
  try{
   if(u.pathname==='/'&&u.searchParams.has('sdkonly')){content='<!doctype html><html><body>SDK transport probe</body></html>';type='text/html';}
-  else if(u.pathname==='/'){content=fs.readFileSync(path.join(root,'index.html'),'utf8').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js','/__qa/app.js').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js','/__qa/firestore.js').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js','/__qa/auth.js');type='text/html';}
+  else if(u.pathname==='/'){content=fs.readFileSync(path.join(runtimeRoot,'index.html'),'utf8').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js','/__qa/app.js').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js','/__qa/firestore.js').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js','/__qa/auth.js');type='text/html';}
   else if(u.pathname==='/__qa/app.js')content=sdkApp;
   else if(u.pathname==='/__qa/firestore.js')content=sdkFirestore;
   else if(u.pathname==='/__qa/auth.js')content=authModule;
   else if(u.pathname.startsWith('/__qa/vendor/')){const name=path.basename(u.pathname);content=fs.readFileSync(path.join(root,'tools/a9r13/vendor/firebase-10.7.1',name),'utf8').replaceAll('https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js','/__qa/vendor/firebase-app.js');}
-  else {const file=path.resolve(root,'.'+u.pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);res.end();return;}content=fs.readFileSync(file);type=file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':file.endsWith('.json')?'application/json':'text/javascript';}
+  else {const file=path.resolve(runtimeRoot,'.'+u.pathname);if(!file.startsWith(runtimeRoot+path.sep)){res.writeHead(403);res.end();return;}content=fs.readFileSync(file);type=file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':file.endsWith('.json')?'application/json':'text/javascript';}
   if(process.env.A9R16_MODULE_IDENTITY_PROBE&&['/js/utils/format.js','/js/services/inventory.service.js','/js/modules/students.js','/js/modules/finance.js'].includes(u.pathname))content=String(content)+'\nwindow.__QA.moduleEvaluations ||= {};window.__QA.moduleEvaluations['+JSON.stringify(u.pathname)+']=(window.__QA.moduleEvaluations['+JSON.stringify(u.pathname)+']||0)+1;';
   if(u.pathname==='/js/main.js')content='window.__QA.marks.coachRuntimeImported=performance.now();\n'+String(content);
   const key=u.pathname+u.search;if(!cache.has(key))cache.set(key,zlib.gzipSync(content));const body=cache.get(key);
@@ -55,13 +62,17 @@ try{
   await put(sdk.doc(db,'users','coach'),acl);await put(sdk.doc(db,'clubs',club,'coaches','coach'),acl);
   await put(sdk.doc(db,'users','admin'),{role:'admin',clubId:club,status:'active'});await put(sdk.doc(db,'users','super'),{role:'super_admin',clubId:'',status:'active'});await put(sdk.doc(db,'super_admins','super'),{active:true,status:'active',role:'super_admin'});
   await put(sdk.doc(db,'clubs',club),{clubName:'Synthetic Performance Club',expiryDate:'2030-12-31',accountStatus:'active',coachAclEpoch:1});
+  for (const other of ['PERF_OTHER_A','PERF_OTHER_B']) {
+   await put(sdk.doc(db,'clubs',other),{clubName:'Demo CLB '+other,expiryDate:'2030-12-31',accountStatus:'active'});
+   await put(sdk.doc(db,'clubs',other,'profiles','outside'),{profileId:'outside',displayName:'Demo ngoài phạm vi',branch:'CS1',status:'active'});
+  }
   await put(sdk.doc(db,'clubs',club,'settings','main_config'),{branchCount:2});await put(sdk.doc(db,'clubs',club,'settings','shifts'),{list:[{id:'S1',name:'Shift 1',branch:'CS1'},{id:'S2',name:'Shift 2',branch:'CS2'}]});
   for(let i=0;i<count;i++)await put(sdk.doc(db,'clubs',club,'profiles','P'+String(i).padStart(5,'0')),{profileId:'P'+String(i).padStart(5,'0'),displayName:'Synthetic Student '+i,status:'active',branch:i%2?'CS2':'CS1',trainingShiftId:i%2?'S2':'S1',trainingDays:[],belt:'Đai trắng',joinDate:'2025-01-01'});
   if(n)await batch.commit();
  });
- let storedCounts;await env.withSecurityRulesDisabled(async c=>{const q=await sdk.getDocs(sdk.collection(c.firestore(),'clubs',club,'profiles'));storedCounts={total:q.size,CS1:q.docs.filter(d=>d.data().branch==='CS1').length,CS2:q.docs.filter(d=>d.data().branch==='CS2').length,fromCache:q.metadata.fromCache};});assert.equal(storedCounts.total,1500);assert.equal(storedCounts.CS1,750);assert.equal(storedCounts.CS2,750);
- const seeded=await sdk.getDocs(sdk.query(sdk.collection(env.authenticatedContext('coach').firestore(),'clubs',club,'profiles'),sdk.where('branch','==','CS1')));assert.equal(seeded.size,750);fs.writeFileSync(path.join(out,'FIXTURE_PROOF.json'),JSON.stringify({totalProfiles:1500,storedCounts,coachBranchProfiles:seeded.size,serverVerified:seeded.metadata.fromCache===false,role:'coach',branch:'CS1'},null,2));
- const expectedBranchIds=seeded.docs.map(d=>d.id).sort();assert.equal(new Set(expectedBranchIds).size,750);
+ let storedCounts;await env.withSecurityRulesDisabled(async c=>{const q=await sdk.getDocs(sdk.collection(c.firestore(),'clubs',club,'profiles'));storedCounts={total:q.size,CS1:q.docs.filter(d=>d.data().branch==='CS1').length,CS2:q.docs.filter(d=>d.data().branch==='CS2').length,fromCache:q.metadata.fromCache};});assert.equal(storedCounts.total,count);assert.equal(storedCounts.CS1,branchCount);assert.equal(storedCounts.CS2,branchCount);
+ const seeded=await sdk.getDocs(sdk.query(sdk.collection(env.authenticatedContext('coach').firestore(),'clubs',club,'profiles'),sdk.where('branch','==','CS1')));assert.equal(seeded.size,branchCount);fs.writeFileSync(path.join(out,'FIXTURE_PROOF.json'),JSON.stringify({totalProfiles:count,storedCounts,coachBranchProfiles:seeded.size,serverVerified:seeded.metadata.fromCache===false,role:'coach',branch:'CS1',duplicateModuleURLs},null,2));
+ const expectedBranchIds=seeded.docs.map(d=>d.id).sort();assert.equal(new Set(expectedBranchIds).size,branchCount);
  if(process.env.A9R16_TRANSPORT_ONLY){
   const nodeStart=performance.now(),nodeRows=await sdk.getDocs(sdk.query(sdk.collection(env.authenticatedContext('coach').firestore(),'clubs',club,'profiles'),sdk.where('branch','==','CS1')));console.log('NODE_BRANCH_QUERY',nodeRows.size,performance.now()-nodeStart);
   for(const throttled of [false,true]){const context=await browser.newContext(),p=await context.newPage(),c=await context.newCDPSession(p);await context.addInitScript(()=>{window.__QA={uid:'coach',reads:{getDoc:0,getDocs:0,onSnapshot:0,documents:0,snapshotDocuments:0,activeListeners:0},calls:[],subscriptions:[]}});
@@ -72,7 +83,7 @@ try{
   }
  }
  else for(const role of roles)for(const network of profiles)for(let index=0;index<runs;index++){
-  const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
   const page=await context.newPage(),cdp=await context.newCDPSession(page),errors=[],sdkStreamMessages=[];
   if(process.env.A9R16_DIAGNOSTIC_STREAM)page.on('console',async m=>{if(m.text().includes("stream")&&m.text().includes('received:'))sdkStreamMessages.push(await Promise.all(m.args().map(a=>a.jsonValue().catch(()=>null))));});
   page.on('pageerror',e=>errors.push({kind:'pageerror',message:e.message}));page.on('console',m=>{if(['error','warning','warn'].includes(m.type()))errors.push({kind:m.type(),message:m.text().slice(0,1500)});});
@@ -94,11 +105,16 @@ try{
    }requestAnimationFrame(observe);
   },{uid:role==='super_admin'?'super':role,expectedIds:expectedBranchIds});
   for(const mode of ['cold','warm']){
-   const row={protocol:'A9R16BR_IDENTITY_AND_VISIBLE_SHELL_V2',sourceRuntimeSHA256:sourceIdentity.runtimeSHA256,sourceBuildTag:sourceIdentity.buildTag,role,networkProfile:network,cpuSlowdown:cpu,network:net,networkDriver:'Chromium CDP native network throttling for assets and direct SDK10 WebChannel; no HTTP byte proxy',cacheMode:mode,run:index+1,fixtureSha256:crypto.createHash('sha256').update(JSON.stringify(fixture)).digest('hex'),authState:'Returning signed-in fixture; Auth provider transport port; actual app.js server authorization and real Rules',sourceRoot:path.basename(root)};
+   const row={protocol:'A9R16BR_IDENTITY_AND_VISIBLE_SHELL_V3',fixtureProfiles:count,viewportWidth:width,sourceRuntimeSHA256:sourceIdentity.runtimeSHA256,sourceBuildTag:sourceIdentity.buildTag,role,networkProfile:network,cpuSlowdown:cpu,network:net,networkDriver:'Chromium CDP native network throttling for assets and direct SDK10 WebChannel; no HTTP byte proxy',cacheMode:mode,run:index+1,fixtureSha256:crypto.createHash('sha256').update(JSON.stringify(fixture)).digest('hex'),authState:'Returning signed-in fixture; Auth provider transport port; actual app.js server authorization and real Rules',sourceRoot:path.basename(root)};
    try{
     if(mode==='cold')await page.goto(origin,{waitUntil:'domcontentloaded',timeout:60000});else await page.reload({waitUntil:'domcontentloaded',timeout:60000});
     await page.waitForFunction(role=>window.__verifiedAuthContextState?.ready===true&&window.__verifiedAuthContextState.role===role&&document.getElementById('mainApp')?.style.display!=='none',role,{timeout:30000});
-    row.shellUsefulObservedAt=await page.evaluate(()=>performance.now());
+    row.shellUsefulObservedAt=await page.evaluate(()=>{
+     const at=performance.now(),tab=document.querySelector('.tab-content.active');
+     window.__QA.marks.shellVisible=at;
+     if(tab?.getClientRects().length) window.__QA.marks.firstVisibleTabObserved=at;
+     return at;
+    });
     if(role==='coach'){
      await page.waitForFunction(()=>window.__QA.marks.attendanceInteractive!==undefined,{},{timeout:30000});
      await page.waitForFunction(()=>window.AttendanceModule&&Array.from(document.getElementById('att_shift')?.options||[]).some(x=>x.value==='S1'),{},{timeout:30000});
@@ -107,7 +123,8 @@ try{
     }else if(role==='admin'){
      await page.waitForFunction(()=>{const p=window.getProfilesListenerMetrics?.();return p?.fullAuthorityComplete===true&&p?.authorityServerConfirmed===true&&window.__store?.transactionCoverage?.ready===true;},{},{timeout:30000});
     }else await page.waitForFunction(()=>window.__saDashboardLoadedAt>0,{},{timeout:30000});
-    Object.assign(row,await page.evaluate(()=>({classification:'PASS',authoritativeReadyObservedAt:performance.now(),marks:window.__loginPerfMetrics,startupMarks:window.__QA.marks,hydration:window.__dataHydrationMetrics,
+    Object.assign(row,await page.evaluate(()=>({classification:'PASS',authoritativeReadyObservedAt:
+      (window.__QA.marks.serverReadyObserved=performance.now()),marks:window.__loginPerfMetrics,startupMarks:window.__QA.marks,hydration:window.__dataHydrationMetrics,
       activeTab:document.querySelector('.tab-content.active')?.id,verifiedContext:{...window.__verifiedAuthContextState},reads:window.__QA.reads,calls:window.__QA.calls,probeCost:window.__QA.probe,readinessEvidence:window.__QA.observed,moduleEvaluations:window.__QA.moduleEvaluations,
       subscriptions:window.__QA.subscriptions,canonicalProfiles:Object.keys(window.studentProfileStore?.getAllProfilesCompat?.()||window.__store?.profiles||{}).length,filteredRoster:Object.keys(window.currentAttendanceData||{}).length,renderedRows:document.querySelectorAll('#attendanceGrid [id^="att_card_"]').length,profileMetrics:window.getProfilesListenerMetrics?.(),attendance:window.AttendanceModule?.getDailyState?.(),domNodes:document.querySelectorAll('*').length,
       resources:performance.getEntriesByType('resource').map(x=>({url:x.name,type:x.initiatorType,startTime:x.startTime,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,decodedBodySize:x.decodedBodySize})),longTasks:window.__QA.tasks,mainLoaded:window.MAIN_JS_LOADED})));row.cdpMetrics=await cdp.send('Performance.getMetrics');row.errors=errors.slice();
@@ -119,8 +136,12 @@ try{
     assert.equal(row.errors.filter(e=>e.kind==='pageerror'||e.kind==='error').length,0,'SOURCE_CONSOLE_OR_PAGE_ERROR');
     assert(!row.calls.some(c=>/transactions|inventory|finance/.test(c.path)),'Coach startup emitted forbidden Finance/Inventory read');
     row.completeness={seeded:count,stored:storedCounts.total,nodeBranch:seeded.size,listener:snap.size,canonicalStore:row.canonicalProfiles,filteredRoster:row.filteredRoster,renderedRows:row.renderedRows,expectedIdsSHA256:crypto.createHash('sha256').update(JSON.stringify(expectedBranchIds)).digest('hex'),sdkIdentityMatch:true,storeRosterDOMIdentityMatch:true,extraBrowserDiagnosticQueries:0};
-    for(const k of ['nodeBranch','listener','canonicalStore','filteredRoster','renderedRows'])assert.equal(row.completeness[k],750,'Incomplete '+k);
+    for(const k of ['nodeBranch','listener','canonicalStore','filteredRoster','renderedRows'])assert.equal(row.completeness[k],branchCount,'Incomplete '+k);
    }catch(e){row.classification=classifyStartupFailure(e,errors);row.message=e.message;}
+   if(row.classification==='PASS'&&role!=='super_admin') {
+    const crossed=[...row.calls,...row.subscriptions].filter(event=>/clubs\/PERF_OTHER_/u.test(event.path||''));
+    if(crossed.length) Object.assign(row,{classification:'FAIL_RUNTIME',message:'Tenant data outside the verified club',crossed});
+   }
    if(row.classification==='ENV_BLOCKED'&&row.debug?.qa?.observed?.authority?.failures?.some(x=>x.startsWith('IDENTITY_SET_MISMATCH:'))){row.classification='FAIL_RUNTIME';row.failureEvidence='Accepted data flags but exact profile identity sets never became consistent before deadline';}
    if(process.env.A9R16_MODULE_IDENTITY_PROBE&&row.classification==='PASS'){await page.evaluate(async urls=>{await import(urls['js/modules/students.js']);await import(urls['js/modules/finance.js']);},canonicalProbeURLs);row.moduleEvaluations=await page.evaluate(()=>window.__QA.moduleEvaluations);row.resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(x=>({url:x.name,type:x.initiatorType,startTime:x.startTime,duration:x.duration,transferSize:x.transferSize,encodedBodySize:x.encodedBodySize,decodedBodySize:x.decodedBodySize})));}
    if(process.env.A9R16_DIAGNOSTIC_STREAM)row.sdkStreamMessages=sdkStreamMessages;row.qaNativeXHR=!process.env.A9R16_QA_FETCH_STREAMS;
@@ -128,7 +149,9 @@ try{
    if(row.classification!=='PASS')row.diagnosticSameQuery=await page.evaluate(async()=>{const s=window._fb_init,db=window.__store?.db;if(!s||!db)return null;const t=performance.now();try{return await Promise.race([s.getDocs(s.query(s.collection(db,'clubs','PERF_CLUB','profiles'),s.where('branch','==','CS1'))).then(q=>({count:q.size,fromCache:q.metadata.fromCache,ms:performance.now()-t,first:q.docs[0]?.id,last:q.docs.at(-1)?.id})),new Promise(resolve=>setTimeout(()=>resolve({timeout:true,ms:performance.now()-t}),5000))])}catch(e){return {code:e.code,message:e.message}}}).catch(e=>({message:e.message}));
    results.push(row);fs.writeFileSync(path.join(out,'RUNS.json'),JSON.stringify({fixture,physicalMobile:'ENV_BLOCKED',sdk:'10.7.1',browser:browser.version(),results},null,2)+'\n');
    console.log(JSON.stringify({role,network,mode,index:index+1,status:row.classification,shell:row.shellUsefulObservedAt,ready:row.authoritativeReadyObservedAt,message:row.message?.slice(0,150)}));
-   if(row.classification!=='PASS'){await context.close();throw Error('BASELINE_NOT_MEASURABLE; see RUNS.json');}
+   if(row.classification!=='PASS' && process.env.A9R16_CONTINUE_FAILURES!=='1'){
+    await context.close();throw Error('BASELINE_NOT_MEASURABLE; see RUNS.json');
+   }
   }
   await context.close();
  }

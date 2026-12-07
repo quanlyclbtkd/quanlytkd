@@ -1,8 +1,8 @@
-import { EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, claimExamCancellation, matchingExamCancellation,
-    receiptExamCancellation } from "../core/examCancellation.js?v=a9r18-r15-exam-cancellation-20261205";
-import { examCollectionStatus } from '../core/examCollectionAuthority.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
+import { EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_CHECKPOINT_ID,
+    claimExamCancellation, matchingExamCancellation, receiptExamCancellation } from "../core/examCancellation.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { examCollectionStatus } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-system-sync-20261206";
 import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-exam-cancellation-20261205";
+import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-exam-stats-stability-20261205";
 
 const field = EXAM_CANCELLATION_FIELD;
 const unconfirmedCodes = new Set(['aborted', 'unavailable', 'deadline-exceeded', 'unknown', 'internal']);
@@ -28,6 +28,7 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
     const receipt = doc(db, 'clubs', context.clubId, 'transactions', id.receiptId).withConverter(null);
     const claim = doc(db, 'clubs', context.clubId, 'examObligations', id.period, 'participants', id.profileId);
     const audit = doc(db, 'clubs', context.clubId, 'examObligations', id.period, 'cancellations', id.receiptId);
+    const checkpoint = doc(db, 'clubs', context.clubId, 'settings', EXAM_EXPORT_CHECKPOINT_ID);
     const value = snap => snap.data();
     const decode = snap => {
         const raw = value(snap);
@@ -67,6 +68,8 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
             tx.update(receipt, { [field]: marker });
             tx.update(claim, { [field]: marker });
             tx.set(audit, marker);
+            // Activation and the checkpoint schema belong to the cutover operator.
+            tx.update(checkpoint, { period: id.period, receiptId: id.receiptId, at: marker.at });
             staged = true;
             return { status: 'CANCELLED', receiptId: id.receiptId, profileId: id.profileId, period: id.period, amount: id.amount };
         }, { maxAttempts: 2 });

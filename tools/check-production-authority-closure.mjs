@@ -64,12 +64,17 @@ check('coverage resets before month/read-mode listener attach', app.includes("re
 check('legacy root recovery explicitly resets finance coverage', app.includes("_resetTransactionCoverage('explicit-legacy-root-recovery'"));
 
 check('stats writer requires same club and month', writer.includes('sameClub && sameMonth'));
-check('stats writer requires ready and complete true', writer.includes('coverage.ready === true && coverage.complete === true'));
+const financeOwner = fs.readFileSync(path.join(root,'js/services/finance.service.js'),'utf8');
+check('stats writer requires ready and complete server coverage through FinanceService',
+  writer.includes('getCurrentMonthProjection') && financeOwner.includes('coverage.ready !== true')
+  && financeOwner.includes('coverage.complete !== true') && financeOwner.includes('evidence?.meta?.canonical?.trusted !== true')
+  && financeOwner.includes('evidence.monthStamps[context.month] !== stamp') && financeOwner.includes('_sameReceiptSet(listenerEvidence.rows.canonical, evidence.sourceRows)'));
 check('stats writer fails closed without selected production policy', writer.includes('production-policy-stats-writer-disabled'));
 check('incomplete finance is represented by metadata, not zero', writer.includes('financeComplete,') && writer.includes('financeWriteSkipped: !financeComplete'));
 check('financial root payload is conditional', writer.includes('if (financeComplete)') && writer.includes('cachedCurrentMonthRevenue'));
 check('financial stats payload is conditional', writer.includes('Object.assign(statsPayload') && writer.includes('income: { total: stats.monthlyIncome }'));
-check('member cache remains outside finance conditional', writer.indexOf('cachedActiveCount: stats.activeCount') < writer.indexOf('if (financeComplete)'));
+check('member cache remains outside finance conditional', writer.includes('const rootMembers = membersKnown ? {')
+  && writer.indexOf('cachedActiveCount: stats.activeCount') < writer.indexOf('Object.assign(payload, {'));
 
 check('SuperAdmin auto callable dispatch is removed', !superadmin.includes('maybeAutoRefreshSuperAdminSummaries(clubDataList'));
 check('server refresh compatibility API is policy guarded', serverRefresh.includes('_policyAllowsServerRefresh') && serverRefresh.includes('production-policy-client-only'));
@@ -126,6 +131,7 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
     txMonth: month,
     type: i === 1 ? 'Chi vận hành' : 'Học phí',
     amount: i === 1 ? 100000 : 500000,
+    accountingMonths: [month],
   }));
   const writes = [];
   const db = { name: 'mock-db' };
@@ -150,7 +156,7 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
         ready: true,
         complete: coverageComplete,
         pageServerComplete: coverageComplete && !hitLimit,
-        pageEvidence: { epoch, meta: serverMeta },
+        pageEvidence: { epoch, meta: serverMeta, rows:{canonical:transactions} },
         hitLimit,
         mergedCount: count,
         sourceCounts: { canonical: count },
@@ -158,9 +164,23 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
       },
     },
     getAppContext: () => ({ clubId: 'club_A', currentClubId: 'club_A', db }),
+    getProfilesListenerMetrics: () => ({
+      fullAuthorityComplete:true,authorityServerConfirmed:true,authorityFreshness:'fresh',authorityHasPendingWrites:false,
+      fullAuthoritySnapshotCount:1,authorityClubId:'club_A',activeOwnerUid:window.__verifiedAuthContextState.uid,
+      authoritySessionEpoch:window.__verifiedAuthContextState.generation,authoritySnapshotVersion:1,
+    }),
     _fb_init: {
       doc: (_db, ...segments) => ({ path: segments.join('/') }),
       setDoc: async (ref, payload, options) => { writes.push({ path: ref.path, payload, options }); },
+      runTransaction: async (_db, execute) => {
+        const atomic = [];
+        const result = await execute({
+          get: async () => ({ data: () => undefined }),
+          set: (ref, payload, options) => atomic.push({ path: ref.path, payload, options }),
+        });
+        writes.push(...atomic);
+        return result;
+      },
       writeBatch: () => {
         const atomic = [];
         return { set: (ref, payload, options) => atomic.push({ path: ref.path, payload, options }),
@@ -169,8 +189,31 @@ async function runWriterScenario({ coverageComplete, hitLimit, count, coverageCl
     },
   };
   try {
+    window.FinanceService=(await import(moduleUrl('js/services/finance.service.js'))).FinanceService;
+    const actor=window.__verifiedAuthContextState;
+    const marker={schema:'r14-financial-month-coverage-v1',clubId:'club_A',revision:'test-stats-coverage',
+      months:{[month]:{receipts:count,unresolved:0,idDigest:'a'.repeat(64),totalsDigest:'b'.repeat(64)}}};
+    window.__receiptSettingsAuthority={
+      ready:true,clubId:'club_A',principal:JSON.stringify([actor.uid,actor.clubId,actor.generation,actor.role,actor.coachBranch,actor.ready]),
+      config:{canonicalTransactionReadVersion:1,canonicalTransactionReadMonths:[month],financialMonthCoverage:marker},
+    };
+    window.getCanonicalTransactionReadMode=()=> 'canonical';
+    serverMeta.canonical.financialMonthStamp=window.FinanceService.getVerifiedFinancialMonthStamp(month);
+    const refs = {path:'clubs/club_A/transactions',parent:{id:'club_A'}};
+    const meta = {fromCache:false,hasPendingWrites:false};
+    Object.assign(window._fb_init, {
+      collection:()=>refs, where:()=>({}), limit:n=>({limit:n}), startAfter:d=>({after:d.id}),
+      query:(ref,...filters)=>({ ...ref,...Object.assign({},...filters) }),
+      getDocFromServer:async()=>({metadata:meta,data:()=>window.__receiptSettingsAuthority.config}),
+      getCountFromServer:async()=>({data:()=>({count})}),
+      getDocsFromServer:async q=>{
+        const start=q.after ? transactions.findIndex(row=>row.id===q.after)+1 : 0;
+        const docs=transactions.slice(start,start+q.limit).map(row=>({id:row.id,ref:{path:refs.path+'/'+row.id},data:()=>row}));
+        return {metadata:meta,docs,size:docs.length,empty:docs.length===0};
+      },
+    });
     const mod = await import(moduleUrl('js/core/clubStatsAutoCache.js'));
-    const result = await mod.syncClubStatsCache('v5u6e-dynamic');
+    const result = await mod.syncClubStatsCache('manual');
     return { result, writes, month };
   } finally {
     globalThis.window = priorWindow;
@@ -182,10 +225,11 @@ try {
   const incomplete = await runWriterScenario({ coverageComplete: false, hitLimit: true, count: 1200 });
   const rootWrite = incomplete.writes.find(w => w.path === 'clubs/club_A');
   const statsWrite = incomplete.writes.find(w => w.path.startsWith('clubs/club_A/stats/'));
-  const forbiddenRoot = ['cachedTxCount', 'cachedCurrentMonthRevenue', 'currentMonthRevenue', 'cachedMonthlyRevenue', 'revenueByMonth', 'superAdminStats'];
-  const forbiddenStats = ['income', 'expense', 'profit', 'txCount'];
+  const forbiddenRoot = ['cacheCoverage', 'cachedTxCount', 'cachedCurrentMonthRevenue', 'currentMonthRevenue', 'cachedMonthlyRevenue', 'revenueByMonth', 'superAdminStats'];
+  const forbiddenStats = ['cacheCoverage', 'financialAllocation', 'income', 'expense', 'profit', 'txCount'];
   check('dynamic high-volume still allows member root cache update', rootWrite?.payload?.cachedActiveCount === 1);
-  check('dynamic high-volume root has financeComplete=false metadata', rootWrite?.payload?.cacheCoverage?.financeComplete === false && rootWrite.payload.cacheCoverage.transactionHitLimit === true);
+  check('dynamic high-volume leaves the shared proof and its freshness untouched', incomplete.result?.stats?.transactionCoverage?.transactionHitLimit === true
+    && !Object.hasOwn(rootWrite?.payload || {},'cacheCoverage') && !Object.hasOwn(statsWrite?.payload || {},'cacheCoverage'));
   check('dynamic high-volume root writes zero financial fields', forbiddenRoot.every(k => !Object.prototype.hasOwnProperty.call(rootWrite?.payload || {}, k)));
   check('dynamic high-volume stats doc writes zero financial fields', forbiddenStats.every(k => !Object.prototype.hasOwnProperty.call(statsWrite?.payload || {}, k)));
   check('dynamic high-volume member write does not advance finance updatedAt', !Object.prototype.hasOwnProperty.call(statsWrite?.payload || {}, 'updatedAt'));
@@ -201,7 +245,8 @@ try {
 
   const wrongClub = await runWriterScenario({ coverageComplete: true, hitLimit: false, count: 3, coverageClub: 'club_B' });
   const wrongClubRoot = wrongClub.writes.find(w => w.path === 'clubs/club_A');
-  check('dynamic Club B coverage cannot authorize Club A finance', (wrongClub.writes.length === 0 || wrongClubRoot?.payload?.cacheCoverage?.financeComplete === false) && !Object.prototype.hasOwnProperty.call(wrongClubRoot?.payload || {}, 'currentMonthRevenue'));
+  check('dynamic Club B coverage cannot authorize Club A finance', wrongClubRoot?.payload?.cacheCoverage?.financeComplete !== true
+    && !Object.prototype.hasOwnProperty.call(wrongClubRoot?.payload || {}, 'currentMonthRevenue'));
 
   const policyDisabled = await runWriterScenario({ coverageComplete: true, hitLimit: false, count: 3, policyWriter: 'server' });
   check('dynamic non-client policy blocks all client stats writes', policyDisabled.writes.length === 0 && policyDisabled.result?.reason === 'production-policy-stats-writer-disabled');

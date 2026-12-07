@@ -84,7 +84,7 @@ try {
     Object.assign(window.__store,{_activeTxProjectionEpoch:activeProjection,_activeTxReadMode:'legacy',
         transactionCoverage:{clubId:smallClub,month:'2026-01',readMode:'legacy',ready:true,complete:true,
             pageServerComplete:true,pageEvidence:{epoch:activeProjection,rows:{byDate:[]}}}});
-    assert.equal(FinanceService.getCurrentMonthEvidenceForWrite({month:'2026-01'}).serverComplete,false);
+    assert.equal(FinanceService.getCurrentMonthProjection({month:'2026-01'}).complete,false);
     report('legacy-RAM-empty-metadata-cannot-prove-absence');
 
     const decide=(person,months)=>TuitionCommandBoundary.resolveTuitionSettlementForWrite({
@@ -123,7 +123,8 @@ try {
     // The UI debt calculator was loaded above. A real browser keeps its global across club changes.
     window.TuitionDebtCanonical=small.scope.TuitionDebtCanonical;
     const canonical=await loadTransactionsForReportPeriod({colRef:large.colRef,months:['2026-01']});
-    assert.deepEqual(canonical.sources[0].pageSizes,[500,500,500,0]);
+    assert.deepEqual(canonical.sources[0].pageSizes,[500,500,500]);
+    assert.equal(canonical.countQueryCount,1);
     assert.equal(canonical.transactions.length,1500);
     assert.equal(canonical.transactions.reduce((sum,r)=>sum+r.amount,0),1500000);
     report('1500-certified-narrow-pages',evidenceMetrics(canonical));
@@ -135,7 +136,8 @@ try {
     await seed(mediumClub,mediumRows,mediumConfig);
     const medium=enter(mediumClub,'canonical');
     const thousand=await loadTransactionsForReportPeriod({colRef:medium.colRef,months:['2026-01']});
-    assert.deepEqual(thousand.sources[0].pageSizes,[500,500,0]);
+    assert.deepEqual(thousand.sources[0].pageSizes,[500,500]);
+    assert.equal(thousand.countQueryCount,1);
     assert.equal(thousand.distinctDocs,1000);
     report('1000-certified-narrow-pages',evidenceMetrics(thousand));
 
@@ -206,6 +208,7 @@ try {
     report('coverage-revision-changes-mid-read-no-result');
     window._fb_init.getDocsFromServer=sdk.getDocsFromServer;
 
+    await change(largeClub,['settings','main_config'],largeConfig);
     const auth=window.__verifiedAuthContextState, epoch={};
     const stampContext={ready:true,clubId:largeClub,principal:JSON.stringify([auth.uid,auth.clubId,auth.generation,auth.role,auth.coachBranch,auth.ready]),config:largeConfig};
     window.__receiptSettingsAuthority=stampContext;
@@ -213,13 +216,17 @@ try {
     Object.assign(window.__store,{_activeTxProjectionEpoch:epoch,_activeTxReadMode:'canonical',
         transactionCoverage:{clubId:largeClub,month:'2026-01',readMode:'canonical',ready:true,complete:true,pageServerComplete:true,
             pageEvidence:{epoch,meta:{canonical:{trusted:true,financialMonthStamp:stamp}},rows:{canonical:latest.transactions}}}});
-    assert.equal(FinanceService.getCurrentMonthEvidenceForWrite({month:'2026-01'}).serverComplete,true);
+    assert.equal(FinanceService.getCurrentMonthProjection({month:'2026-01'}).complete,false);
+    assert.equal((await FinanceService.verifyCurrentMonthProjection({month:'2026-01'})).complete,true);
+    const currentProof = await monthView({month:'2026-01'});
+    assert.equal(currentProof.serverComplete,true);
+    assert.equal(currentProof.countQueryCount,1);
     window.__store.transactionCoverage.pageEvidence.meta.canonical.trusted=false;
-    assert.equal(FinanceService.getCurrentMonthEvidenceForWrite({month:'2026-01'}).serverComplete,false);
+    assert.equal(FinanceService.getCurrentMonthProjection({month:'2026-01'}).complete,false);
     window.__store.transactionCoverage.pageEvidence.meta.canonical.trusted=true;
     window.__receiptSettingsAuthority={...stampContext,config:{...largeConfig,financialMonthCoverage:{...marker,revision:'synthetic-proof-r2'}}};
-    assert.equal(FinanceService.getCurrentMonthEvidenceForWrite({month:'2026-01'}).serverComplete,false);
-    report('RAM-negative-proof-requires-ACK-and-same-settings-revision');
+    assert.equal(FinanceService.getCurrentMonthProjection({month:'2026-01'}).complete,false);
+    report('Listener projection retains same-scope and stamp checks; write uses an independent count');
 
     await change(largeClub,['settings','main_config'],canonicalBase);
     const noMarker=await monthView({month:'2026-01'});

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {performance} from 'node:perf_hooks';
 import {parse} from '../v11r2/vendor/acorn.mjs';
 
@@ -24,7 +25,9 @@ export class Store {
   this.events.push({kind:'commit',client,attempt,writes:ops.map(([kind,ref,data])=>({kind,path:ref.path,data:clone(data)}))});return true;
  }
  sdk(client){
-  const store=this,ref=p=>({path:p,id:p.split('/').at(-1)});
+  const store=this,ref=p=>Object.defineProperty({path:p,id:p.split('/').at(-1)},'parent',{
+   get:()=>ref(p.slice(0,p.lastIndexOf('/'))),
+  });
   const makeWriter=(ops,onWrite=()=>{})=>({set(r,d,o){onWrite();ops.push(['set',r,clone(d),o]);return this;},update(r,d){onWrite();ops.push(['update',r,clone(d)]);return this;},delete(r){onWrite();ops.push(['delete',r]);return this;}});
   const snapshot=r=>{const data=store.data(r.path);return{id:r.id,exists:()=>data!==undefined,data:()=>clone(data),metadata:{fromCache:false,hasPendingWrites:false}};};
   return {
@@ -49,7 +52,22 @@ const read=(root,file)=>fs.readFileSync(path.join(root,file),'utf8');
 const ast=source=>parse(source,{ecmaVersion:'latest',sourceType:'module'});
 function assignment(source,object,property){let found;const walk=n=>{if(!n||typeof n!=='object')return;if(n.type==='AssignmentExpression'&&n.left.type==='MemberExpression'&&n.left.object?.name===object&&n.left.property?.name===property)found=n;for(const v of Object.values(n))if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);};walk(ast(source));if(!found)throw Error('Missing actual assignment '+object+'.'+property);return source.slice(found.start,found.end)+';';}
 function prelude(source){const t=ast(source),end=t.body.find(n=>n.type.startsWith('Export'))?.start??source.length;return t.body.filter(n=>n.end<=end&&n.type!=='ImportDeclaration').map(n=>source.slice(n.start,n.end)).join('\n');}
-export function client(root,store,id='A',role='admin'){
+async function inventoryModule(root, context) {
+ const modules = new Map();
+ function load(url) {
+  const file=fileURLToPath(url);
+  if (!file.startsWith(path.resolve(root,'js')+path.sep)) throw new Error('Unexpected Inventory module: '+url);
+  if (!modules.has(url)) {
+   modules.set(url,new vm.SourceTextModule(fs.readFileSync(file,'utf8'),{context,identifier:url}));
+  }
+  return modules.get(url);
+ }
+ const entry=load(pathToFileURL(path.join(root,'js/services/inventory.service.js')).href);
+ await entry.link((specifier, from)=>load(new URL(specifier,from.identifier).href));
+ await entry.evaluate();
+ return entry.namespace.InventoryService;
+}
+export async function client(root,store,id='A',role='admin'){
  const events=[],elements=new Map(),debtChecks=[];
  const element=(key,value='')=>({id:key,value,style:{display:'flex'},dataset:{},options:[],checked:false,addEventListener(){},focus(){},reset(){events.push({kind:'reset'});},setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k]??null;},replaceChildren(){},classList:{add(){},remove(){}}});
  const doc={getElementById:key=>elements.get(key)||null,querySelectorAll:s=>s==='.mi-inv-debt-check:checked'?debtChecks:[],querySelector:()=>null,createElement:t=>element(t)};
@@ -58,7 +76,8 @@ export function client(root,store,id='A',role='admin'){
  const context=()=>({...w.__verifiedAuthContextState,clubId:w.__store.clubId}),current=c=>c&&c.clubId===w.__store.clubId&&c.generation===w.__verifiedAuthContextState.generation&&c.uid===w.__verifiedAuthContextState.uid;
  const finance={captureFinancialWriteContext:context,isFinancialWriteContextCurrent:current,prepareTransactionMutation:(payload,reason,ref)=>{const r=ref||sdk.doc(w.__store.colRef);return{ref:r,payload:clone(payload),runtimeTx:{id:r.id,...clone(payload)}};},_arrayUnion:sdk.arrayUnion};w.FinanceService=finance;
  const sandbox={window:w,document:doc,console:{error:(...x)=>events.push({kind:'error',message:String(x[0])}),warn(){},log(){}},alert:m=>events.push({kind:'alert',message:String(m)}),confirm:()=>true,prompt:()=>'',setTimeout,clearTimeout,Date,Math,Number,Object,Map,Set,Promise,Option:class{},getLocalToday:w.getLocalToday,formatDate:x=>x,formatMonth:x=>x,formatMonthCompact:x=>x,normalizeYYYYMM:x=>String(x||'').slice(0,7),trainingBranch:x=>x,trainingDaysValid:()=>true,isShiftEligibleForBranch:()=>true,resolveTrainingShift:()=>null,inspectTrainingRegistration:()=>({issues:[]}),registrationMessage:()=>'',assertTrainingRegistration:x=>x,auditTrainingRegistrations:()=>[],escapeHtml:x=>x,FinanceService:finance,db:w.__store.db,currentClubId:'A',arrayUnion:sdk.arrayUnion,doc:sdk.doc,collection:sdk.collection,writeBatch:sdk.writeBatch,allProfiles:w.__store.profiles,clubConfig:w.__store.clubConfig,_canonicalTxPayload:x=>x};
- const c=vm.createContext(sandbox);vm.runInContext('window.InventoryService=(()=>{'+read(root,'js/services/inventory.service.js').replace('export const InventoryService','const InventoryService')+';return InventoryService;})();',c);
+ const c=vm.createContext(sandbox);
+ w.InventoryService=await inventoryModule(root,c);
  const svc=w.InventoryService;const turn=()=>new Promise(setImmediate);
  function form({qty=1,type='Xuất bán',unpaid=false}={}){for(const[k,v]of Object.entries({inventoryForm:'',inv_category:'Võ phục',inv_size:'170',inv_size_text:'',inv_type:type,inv_qty:String(qty),inv_desc:'Student',inv_totalActual:'100',inv_date:'2026-11-08',inv_priceActual:'100'}))put(k,v);put('inv_unpaid','',{checked:unpaid});sandbox.InventoryService=svc;const s=read(root,'js/modules/inventory.js');vm.runInContext('(()=>{'+prelude(s)+";const _invFormEl=document.getElementById('inventoryForm');"+assignment(s,'_invFormEl','onsubmit')+'})();',c);return ()=>doc.getElementById('inventoryForm').onsubmit({preventDefault(){},target:doc.getElementById('inventoryForm')});}
  function admission(name='New Student'){

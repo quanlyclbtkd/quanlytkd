@@ -57,7 +57,7 @@ check('Coach bootstrap blocks inventory stats, active debts and transactions',
   app.includes("canMount?.('transactions.month'") &&
   app.includes("blocked-coach-attendance-only"));
 check('Admin financial/Kho listener implementations remain present',
-  app.includes('onSnapshot(invStatsRef, _invStatsCb)') &&
+  app.includes('onSnapshot(invStatsRef, { includeMetadataChanges: true }, _invStatsCb)') &&
   app.includes("query(invRef, where('unpaid', '==', true))") &&
   app.includes('startTransactionListenerAfterSettings(lMonth)'));
 check('Settings callback does not start finance/inventory/debt consumers for Coach',
