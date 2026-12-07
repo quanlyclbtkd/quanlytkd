@@ -116,6 +116,8 @@ const runCase = async (test, options, expected) => {
             assert.deepEqual(error.verification.targetMonths, months);
             assert(!JSON.stringify(error.verification).includes('console.firebase.google.com'));
             if (expected.indexRequired !== undefined) assert.equal(error.verification.indexRequired === true, expected.indexRequired);
+            if (expected.coverageReasons) assert.deepEqual(error.verification.coverage,
+                {legacyCap:200,legacyCountAtLeast:201,reasonsByMonth:expected.coverageReasons});
         }
         if (expected.verifyNoCommit) {
             const result = await TuitionCommandBoundary.collectTuition({
@@ -142,19 +144,26 @@ await runCase('legacy-server-page-missing-paid-receipt', { rows: [receipt('paid'
 await runCase('legacy-duplicate-physical-id', { rows: [receipt('paid')], page: (docs) => [docs[0], docs[0]] },
     { status: 'UNKNOWN', code: green ? 'finance/source-count-mismatch' : 'finance/coverage-changed', reads: [1, 1, 1] });
 await runCase('legacy-at-cap', { rows: other.slice(0, 200) }, { status: 'VERIFIED_UNPAID', reads: [1, 1, 1] });
-await runCase('legacy-over-cap', { rows: other }, { status: 'UNKNOWN', code: 'finance/report-coverage-unverified', reads: [1, 1, 0] });
+await runCase('legacy-over-cap', { rows: other }, { status: 'UNKNOWN', code: 'finance/report-coverage-unverified',
+    reads: [1, 1, 0], coverageReasons: {[month]:'canonical-version-unverified'} });
 await runCase('canonical-above-cap', { rows: other, config: marker([month]) },
     { status: 'VERIFIED_UNPAID', reads: [2, green ? 1 : 0, 1] });
 await runCase('canonical-small-page-omits-paid', { rows: [receipt('paid')], config: marker([month]), page: () => [] },
     green ? { status: 'UNKNOWN', code: 'finance/source-count-mismatch', reads: [1, 1, 1], verifyNoCommit: true }
         : { status: 'VERIFIED_UNPAID', reads: [2, 0, 1] });
 await runCase('canonical-wrong-club', { rows: other, config: marker([month], { club: 'other-club' }) },
-    { status: 'UNKNOWN', code: 'finance/report-coverage-unverified', reads: [1, 1, 0] });
+    { status: 'UNKNOWN', code: 'finance/report-coverage-unverified', reads: [1, 1, 0],
+        coverageReasons: {[month]:'coverage-club-mismatch'} });
+if (green) await runCase('canonical-month-without-coverage-marker', {
+    rows: other, config:{canonicalTransactionReadVersion:1,canonicalTransactionReadMonths:[month]},
+}, { status:'UNKNOWN', code:'finance/report-coverage-unverified', reads:[1,1,0], verifyNoCommit:true,
+    coverageReasons:{[month]:'coverage-marker-missing'} });
 await runCase('canonical-revision-changes',
     { configAt: (read) => marker([month], { revision: 'revision-' + read }) },
     { status: 'UNKNOWN', code: 'finance/coverage-changed', reads: [2, green ? 1 : 0, 1] });
 await runCase('package-one-month-unverified', { rows: other, months: periodMonths(3), config: marker(periodMonths(3).slice(0, 2)) },
-    { status: 'UNKNOWN', code: 'finance/report-coverage-unverified', blocked: ['2027-02'] });
+    { status: 'UNKNOWN', code: 'finance/report-coverage-unverified', blocked: ['2027-02'],
+        coverageReasons:{'2027-02':'canonical-month-not-enabled'} });
 for (const size of [1, 3, 6, 9, 12]) {
     const months = periodMonths(size);
     await runCase('verified-period-' + size, { rows: other, months, config: marker(months) },

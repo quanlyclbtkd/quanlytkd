@@ -29,10 +29,10 @@
 
 import { getLocalToday, formatDate, formatMonth, formatMonthCompact, addMonthsToYYYYMM } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { escapeHtml } from '../utils/helpers.js';
-import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-payment-incident-20261207";
 import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207";
-import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
+import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=a9r18-r15-1-payment-incident-20261207";
 
 const _registrationForms = new Map();
 const _registrationContext = () => JSON.stringify([window.__store?.clubId,window.__verifiedAuthContextState?.uid,window.__verifiedAuthContextState?.generation]);
@@ -1329,8 +1329,8 @@ export function initStudentPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("./students.js?v=a9r18-r15-1-exam-late-profile-20261207").then(() => {}); // no-op — chỉ để IDE không warn
-        import("../services/students.service.js?v=a9r18-r15-1-inventory-sync-20261206").then(({ StudentService }) => {
+        import("./students.js?v=a9r18-r15-1-payment-incident-20261207").then(() => {}); // no-op — chỉ để IDE không warn
+        import("../services/students.service.js?v=a9r18-r15-1-payment-incident-20261207").then(({ StudentService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/students] __store chưa sẵn sàng'); return; }

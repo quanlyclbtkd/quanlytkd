@@ -15,7 +15,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { validateTrainingMutation } from "../core/trainingRegistration.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-payment-incident-20261207";
 
 // ── Internal helpers (không export) ──────────────────────────────
 

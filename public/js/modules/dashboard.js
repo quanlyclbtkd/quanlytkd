@@ -25,7 +25,7 @@
  * ────────────────────────────────────────────────────────────────────────
  */
 
-import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-exam-stats-stability-20261205";
+import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 import { escapeHtml } from '../utils/helpers.js';
 import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r15-1-inventory-sync-20261206";

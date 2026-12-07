@@ -113,22 +113,22 @@ import { LegacyRenderEntrypoints }            from './core/legacyRenderEntrypoin
 import { InlineHandlerAudit }                from './core/inlineHandlerAudit.js';
 import { EventActionBridge, initEventActionBridge } from './ui/eventActionBridge.js';
 import { initLegacyUiShell }                  from './ui/legacyUiShell.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23';
-import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r15-1-payment-incident-20261207";
 import { store, resetStore, installSemanticSourceEpochBridge } from './store.js';
-import { initFirebase }                        from "./firebase/config.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+import { initFirebase }                        from "./firebase/config.js?v=a9r18-r15-1-payment-incident-20261207";
 import { showToast, registerToastGlobal }      from './ui/toast.js';
 import { registerModalGlobals }                from './ui/modal.js';
-import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r15-1-exam-late-profile-20261207";
-import { initRender }                          from "./ui/render.js?v=a9r18-r15-1-session-ready-20261207";
+import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r15-1-payment-incident-20261207";
+import { initRender }                          from "./ui/render.js?v=a9r18-r15-1-payment-incident-20261207";
 // V5U6D compatibility marker: ./ui/render.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 // Phase 3.4: Render Isolation Architecture — island initialisers + legacy shims
-import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205";
+import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-r15-1-payment-incident-20261207";
 import { initStudentIslands, registerStudentsLegacyGlobals }     from "./ui/render/renderStudents.js?v=a9r18-r15-1-session-ready-20261207";
 import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=a9r18-r15-1-inventory-sync-20261206";
 import { initAttendanceIslands }                                  from './ui/render/renderAttendance.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d';
 import { initDashboardIslands }                                   from './ui/render/renderDashboard.js?v=a9r18-bstats-r1-1-20261031';
 // Phase 3.5B: Render Invalidation & Lifecycle Stabilization
-import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-r15-1-session-ready-20261207";
+import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-r15-1-payment-incident-20261207";
 import { registerLoadingGlobals, showLoading, hideLoading, forceHideLoading } from './ui/loading.js';
 import {
     getLocalToday, formatDate, formatMonth,
@@ -249,8 +249,8 @@ import { FinancialFlowMap }   from './core/financialFlowMap.js';
 import { SecurityPosture }   from './core/securityPosture.js';
 import { ActionGuard }        from './core/actionGuard.js';
 import { initCanonicalDomainCommandBoundary } from './core/canonicalDomainCommandBoundary.js?v=tuition-command-cutover-20260730-v5u2';
-import { initStudentStatusCommandBoundary } from "./core/studentStatusCommandBoundary.js?v=a9r18-r15-1-inventory-sync-20261206";
-import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { initStudentStatusCommandBoundary } from "./core/studentStatusCommandBoundary.js?v=a9r18-r15-1-payment-incident-20261207";
+import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r15-1-payment-incident-20261207";
 // Phase 4K-6E: Transaction Delete Integrity
 import { TransactionDeleteIntegrity } from './core/transactionDeleteIntegrity.js';
 // Phase 4K-6F: Legacy App Kernel Audit + Diagnostics Extraction
@@ -295,7 +295,7 @@ import {
     getQuitStatusValues,
     getProfilesListenerMetrics,
     ensureAllProfilesForExport,
-} from "./listeners/profiles.listeners.js?v=a9r18-r15-1-exam-late-profile-20261207";
+} from "./listeners/profiles.listeners.js?v=a9r18-r15-1-payment-incident-20261207";
 // Compatibility marker: ./listeners/profiles.listeners.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 
 // H8R2.1 cache compatibility: ./listeners/profiles.listeners.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./modules/attendance.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./core/studentStatusCommandBoundary.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1 ; ./modules/inventory.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
@@ -350,10 +350,10 @@ import {
     createPaginationCursorState as createQueryCursorState,
     warnUnsafeLimit,
     printQueryScaleMetrics,
-} from "./firebase/paginatedQuery.js?v=a9r18-r15-1-exam-stats-stability-20261205";
+} from "./firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
 // ── Phase 2d–3.2A: Business modules (eager — cần khi login) ────
-import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r15-1-payment-incident-20261207";
 // V5U6G compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // Compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // PHẦN 1 FIX + Phase 4K-2: Unified Search Controller — real cache + SearchBlob + stale guard
@@ -365,13 +365,13 @@ import {
     debugSearchPerformance,
 } from './modules/searchRuntime.js?v=student-given-name-priority-20260811-v5u3';
 // Compatibility marker: ./modules/finance.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
-import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r15-1-payment-incident-20261207";
 import { initInventory }                              from "./modules/inventory.js?v=a9r18-r15-1-inventory-sync-20261206";
 // Compatibility marker: from './modules/attendance.js'
-import { initAttendance }                             from "./modules/attendance.js?v=att-history-r1-1-20261031";
+import { initAttendance }                             from "./modules/attendance.js?v=a9r18-r15-1-payment-incident-20261207";
 // Compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // V5U6G1 compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
-import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-r15-1-payment-incident-20261207";
 // V5U6C1 compatibility markers retained for lineage-only regression gates:
 // ./ui/render.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
 // ./listeners/profiles.listeners.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
@@ -382,7 +382,7 @@ import { initDashboard }                              from "./modules/dashboard.
 // ── Phase 3.1: Event layer ──────────────────────────────────────
 import { initStudentsEvents }                         from './events/students.events.js';
 import { initFinanceEvents, initFinanceActionEvents } from './events/finance.events.js';
-import { initAttendanceEvents }                       from "./events/attendance.events.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+import { initAttendanceEvents }                       from "./events/attendance.events.js?v=a9r18-r15-1-payment-incident-20261207";
 
 // ────────────────────────────────────────────────────────────────
 // Phase 3.3G: GLOBAL ERROR HANDLERS
@@ -582,7 +582,7 @@ async function lazyLoad(key, importer, initFn) {
 const LAZY_TAB_MODULES = {
     superadmin: {
         key:    'module-superadmin',
-        import: () => import("./modules/superadmin.js?v=a9r18-r15-1-inventory-sync-20261206"),
+        import: () => import("./modules/superadmin.js?v=a9r18-r15-1-payment-incident-20261207"),
         init:   'initSuperAdmin',
     },
 };
@@ -2475,7 +2475,7 @@ function _loadLegacyApp() {
     if (window.__appLoaded) return Promise.resolve();
     return new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = "app.js?v=a9r18-r15-1-inventory-sync-20261206";
+        script.src = "app.js?v=a9r18-r15-1-payment-incident-20261207";
         script.onload  = () => resolve();
         script.onerror = (err) => reject(new Error('[main.js] Không load được app.js: ' + err));
         document.head.appendChild(script);

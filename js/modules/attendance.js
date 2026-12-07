@@ -16,12 +16,12 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { AttendanceService, AttendanceHistoryReadOwner } from "../services/attendance.service.js?v=att-history-r1-1-20261031";
+import { AttendanceService, AttendanceHistoryReadOwner } from "../services/attendance.service.js?v=a9r18-r15-1-payment-incident-20261207";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 import { escapeHtml } from '../utils/helpers.js';
-import { AttendanceJournal } from "../data/attendanceJournal.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
-import { HISTORY_AUTHORITY, HISTORY_COACH_ACCESS, attendanceServerVersion, attendanceIntentId } from "../core/attendanceContract.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
-import { shiftAuthority, classifyShiftScope, resolveTrainingShift, isShiftEligibleForBranch, inspectTrainingRegistration } from "../core/trainingRegistration.js?v=qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029";
+import { AttendanceJournal } from "../data/attendanceJournal.js?v=a9r18-r15-1-payment-incident-20261207";
+import { HISTORY_AUTHORITY, HISTORY_COACH_ACCESS, attendanceServerVersion, attendanceIntentId } from "../core/attendanceContract.js?v=a9r18-r15-1-payment-incident-20261207";
+import { shiftAuthority, classifyShiftScope, resolveTrainingShift, isShiftEligibleForBranch, inspectTrainingRegistration } from "../core/trainingRegistration.js?v=a9r18-r15-1-payment-incident-20261207";
 
 const ATTENDANCE_OWNER = 'js/modules/attendance.js';
 const ATTENDANCE_OWNED_GLOBALS = Object.freeze([

@@ -36,7 +36,7 @@ import {
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
     getDashboardFinanceDisplay,
-} from "../modules/dashboard.js?v=a9r18-r15-1-inventory-sync-20261206";
+} from "../modules/dashboard.js?v=a9r18-r15-1-payment-incident-20261207";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';
@@ -57,7 +57,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r15-exam-cancellation-20261205";
+} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-payment-incident-20261207";
 import {
     computeAndCacheStudents,
     getStudentsSummary,

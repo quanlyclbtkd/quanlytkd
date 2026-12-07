@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -192,6 +192,7 @@ function _tuitionWriteDecisionError(decision) {
     source: diagnostic.source || evidence.source || d.source || 'tuition-settlement',
     step: diagnostic.step || 'settlement', sdkCode: diagnostic.sdkCode,
     ...(diagnostic.indexRequired ? {indexRequired: true} : {}),
+    ...(evidence.coverageDiagnostic ? { coverage: evidence.coverageDiagnostic } : {}),
   };
   return error;
 }

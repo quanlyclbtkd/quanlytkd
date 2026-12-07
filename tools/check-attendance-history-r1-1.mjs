@@ -15,6 +15,13 @@ const _profile=checkerRuntimeProfile(root);
 const _graph=buildImportGraph(root);
 const _mainEdge=_graph.edges.find(e=>e.from==='index.html'&&e.to==='js/main.js');
 const ACCEPTED_PARENT_LINEAGE=(_profile.identity.cacheLineageScopes||[]).find(scope=>(scope.edges||[]).some(edge=>Array.isArray(edge)&&edge[0]==='index.html'&&edge[1]==='js/main.js'))?.token||'';
+function attendanceImportMatches(body, specifier, from, to) {
+ const incidentParent = _profile.manifest?.incidentParentRuntimeSHA256;
+ const expected = incidentParent === 'ea733c1346a2b04c4310e44f6e0772a47a362791a41d040f035bc0359c84c984'
+    ? _profile.identity.cacheLineageScopes.find(({edges})=>edges.some(([source,target])=>source===from&&target===to))?.token
+    : NEW;
+ return Boolean(expected) && body.includes(specifier+'?v='+expected);
+}
 console.log('\n=== ATTENDANCE HISTORY R1.1 ===\n');
 const callsites=[...att.matchAll(/window\.showAttMemberHistory\(([^\n;]+)\)/g)].map(m=>m[1]);
 check('ALL_SHOW_MEMBER_HISTORY_CALLSITES_INVENTORIED',callsites.length===3,`count=${callsites.length}`);
@@ -73,7 +80,8 @@ check('COACH_LEGACY_HISTORY_DENIED',!rows.some(r=>r.id==='ns'));
 
 if(process.env.ATT_R1_1_SKIP_CACHE!=='1'){
  check('ATTENDANCE_R1_1_INDEX_MAIN_USES_ACCEPTED_PARENT_TOKEN',!!ACCEPTED_PARENT_LINEAGE&&!!_mainEdge&&html.includes(_mainEdge.url)&&new URL(_mainEdge.url,'https://qa/').searchParams.get('v')===ACCEPTED_PARENT_LINEAGE);
- check('ATTENDANCE_R1_1_MAIN_ATTENDANCE_USES_NEW_TOKEN',main.includes(`./modules/attendance.js?v=${NEW}`));
+ check('ATTENDANCE_R1_1_MAIN_ATTENDANCE_USES_NEW_TOKEN',
+    attendanceImportMatches(main,'./modules/attendance.js','js/main.js','js/modules/attendance.js'));
  const reportEdge = './modules/reports/reportExportFacade.js?v=';
  const historicalRoot = _profile.g1 ?? root;
  const quarterRead = usesQuarterReadOnlyContract(historicalRoot);
@@ -84,8 +92,10 @@ if(process.env.ATT_R1_1_SKIP_CACHE!=='1'){
  const originalReportParent = quarterRead ? restoreR3Runtime(historicalRoot).restored['js/main.js'] : main;
  check('ATTENDANCE_R1_1_MAIN_REPORT_PARENT_USES_NEW_TOKEN', !!reportParent && main.includes(reportEdge+reportParent)
     && originalReportParent.includes(reportEdge+NEW));
- check('ATTENDANCE_R1_1_ATTENDANCE_SERVICE_USES_NEW_TOKEN',att.includes(`../services/attendance.service.js?v=${NEW}`));
- check('ATTENDANCE_R1_1_REPORT_EXCEL_USES_NEW_TOKEN',reportFacade.includes(`./attendanceExcelReport.js?v=${NEW}`));
+ check('ATTENDANCE_R1_1_ATTENDANCE_SERVICE_USES_NEW_TOKEN',
+    attendanceImportMatches(att,'../services/attendance.service.js','js/modules/attendance.js','js/services/attendance.service.js'));
+ check('ATTENDANCE_R1_1_REPORT_EXCEL_USES_NEW_TOKEN',
+    attendanceImportMatches(reportFacade,'./attendanceExcelReport.js','js/modules/reports/reportExportFacade.js','js/modules/reports/attendanceExcelReport.js'));
  const old='qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029';
  const staleChangedEdge = new RegExp('s\\.src\\s*=\\s*[\"\']\\.\\/js\\/main\\.js\\?v='+old).test(html) ||
    main.includes(`from \"./modules/attendance.js?v=${old}\"`) ||

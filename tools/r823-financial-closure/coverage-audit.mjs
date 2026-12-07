@@ -6,6 +6,7 @@ import {
     accountingComponents, decodeFinancialDocument, getFinancialBookingMonth, getFinancialComponentAmountForMonth,
 } from '../../js/core/examFinancialDocument.js';
 import { FINANCIAL_MONTH_COVERAGE_SCHEMA, getFinancialReceiptMonths } from '../../js/firebase/paginatedQuery.js';
+import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from '../../js/core/examCancellation.js';
 
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const monthPattern = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/u;
@@ -25,7 +26,8 @@ function projection(row, month) {
     return {
         id:row.id, branch:String(row.branch || '').trim() || 'UNRESOLVED_BRANCH', cash,
         expense:typeof row.type === 'string' && row.type.startsWith('Chi'),
-        allocation, examPeriod: row.examPeriod || '', examCancelled:row.examPaidCancelled === true,
+        allocation, examPeriod: row.examPeriod || '',
+        examCancelled: row.examPaidCancelled === true || Boolean(receiptExamCancellation(row)),
     };
 }
 function byBranch(rows) {
@@ -62,6 +64,10 @@ export function evaluateCoverage({clubId, revision, months, records, source, ind
     const queue = [];
     const expectedByMonth = new Map([...new Set(months)].sort().map(month=>[month,[]]));
     for (const row of all.values()) {
+        if (Object.hasOwn(row, EXAM_CANCELLATION_FIELD) && !receiptExamCancellation(row)) {
+            queue.push({id:row.id, reason:'EXAM_CANCELLATION_REQUIRES_REVIEW'});
+            continue;
+        }
         const semanticMonths = getFinancialReceiptMonths(row);
         if (!semanticMonths) {
             queue.push({id:row.id,reason:'RECEIPT_SCOPE_REQUIRES_REVIEW'});

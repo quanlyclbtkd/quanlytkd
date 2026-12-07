@@ -1,8 +1,8 @@
 import { EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_CHECKPOINT_ID,
-    claimExamCancellation, matchingExamCancellation, receiptExamCancellation } from "../core/examCancellation.js?v=a9r18-r15-1-exam-late-profile-20261207";
-import { examCollectionStatus } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-system-sync-20261206";
+    claimExamCancellation, matchingExamCancellation, receiptExamCancellation } from "../core/examCancellation.js?v=a9r18-r15-1-payment-incident-20261207";
+import { examCollectionStatus } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-payment-incident-20261207";
 import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-exam-stats-stability-20261205";
+import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
 const field = EXAM_CANCELLATION_FIELD;
 const unconfirmedCodes = new Set(['aborted', 'unavailable', 'deadline-exceeded', 'unknown', 'internal']);

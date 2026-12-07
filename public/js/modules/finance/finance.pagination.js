@@ -1,4 +1,4 @@
-import { getFinancialReceiptMonths } from "../../firebase/paginatedQuery.js?v=a9r18-r15-1-exam-stats-stability-20261205";
+import { getFinancialReceiptMonths } from "../../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
 /** Presentation state of the existing finance page. No transport or writer. */
 export function attachTransactionPageProjection({ store, pgState, pageSize: PAGE_SIZE, getMonth, getSearch, getContext, renderControls }) {

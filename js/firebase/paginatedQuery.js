@@ -346,17 +346,31 @@ const coverageError = (message, code) => Object.assign(new Error(message), { cod
 const validMonth = month => !!quarterFromMonth(month).periodKey;
 const digest = value => typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value);
 
+function financialMonthReadiness(config, clubId, month) {
+    if (!validMonth(month) || !clubId) return { reason: 'invalid-scope' };
+    if (!config) return { reason: 'settings-missing' };
+    if (config.canonicalTransactionReadVersion !== 1) return { reason: 'canonical-version-unverified' };
+    if (!Array.isArray(config.canonicalTransactionReadMonths) || !config.canonicalTransactionReadMonths.includes(month)) {
+        return { reason: 'canonical-month-not-enabled' };
+    }
+    const proof = config?.financialMonthCoverage;
+    if (!proof) return { reason: 'coverage-marker-missing' };
+    if (proof.schema !== FINANCIAL_MONTH_COVERAGE_SCHEMA) return { reason: 'coverage-schema-invalid' };
+    if (proof.clubId !== clubId) return { reason: 'coverage-club-mismatch' };
+    if (typeof proof.revision !== 'string' || !proof.revision.trim()) return { reason: 'coverage-revision-invalid' };
+    const record = proof?.months?.[month];
+    if (!record) return { reason: 'coverage-month-missing' };
+    if (!Number.isSafeInteger(record.receipts) || record.receipts < 0) return { reason: 'coverage-receipt-count-invalid' };
+    if (!Number.isSafeInteger(record.unresolved) || record.unresolved < 0) return { reason: 'coverage-unresolved-invalid' };
+    if (record.unresolved > 0) return { reason: 'coverage-unresolved-receipts' };
+    if (!digest(record.idDigest)) return { reason: 'coverage-id-digest-invalid' };
+    if (!digest(record.totalsDigest)) return { reason: 'coverage-totals-digest-invalid' };
+    return { stamp: JSON.stringify([proof.revision, record.receipts, record.idDigest, record.totalsDigest]) };
+}
+
 /** The existing canonical listener switch is separate from the reconciliation marker. */
 export function getVerifiedFinancialMonthStamp(config, clubId, month) {
-    const proof = config?.financialMonthCoverage;
-    const record = proof?.months?.[month];
-    if (!validMonth(month) || config?.canonicalTransactionReadVersion !== 1
-        || !Array.isArray(config.canonicalTransactionReadMonths) || !config.canonicalTransactionReadMonths.includes(month)
-        || proof?.schema !== FINANCIAL_MONTH_COVERAGE_SCHEMA || proof.clubId !== clubId || !clubId
-        || typeof proof.revision !== 'string' || !proof.revision.trim()
-        || !Number.isSafeInteger(record?.receipts) || record.receipts < 0 || record.unresolved !== 0
-        || !digest(record.idDigest) || !digest(record.totalsDigest)) return '';
-    return JSON.stringify([proof.revision, record.receipts, record.idDigest, record.totalsDigest]);
+    return financialMonthReadiness(config, clubId, month).stamp || '';
 }
 
 export { getFinancialReceiptMonths };
@@ -430,10 +444,12 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
         return count;
     });
     const config = await configFromServer('settings');
-    const stamps = new Map(period.map(m => [m, getVerifiedFinancialMonthStamp(config, clubId, m)]));
+    const readiness = new Map(period.map(month => [month, financialMonthReadiness(config, clubId, month)]));
+    const stamps = new Map(period.map(month => [month, readiness.get(month).stamp || '']));
     const certified = period.filter(m => stamps.get(m));
     const unverified = period.filter(m => !stamps.get(m));
     const sources = [], blocked = {};
+    let coverageDiagnostic;
     let rows = [], proven = [];
     const load = async (source, pageSize, pageLimit, filters, expectedCount) => {
         const events = {source, expectedCount, pageCount:0, documentCount:0, pageSizes:[],
@@ -467,7 +483,14 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
             rows = await load('bounded-legacy', LEGACY_EVIDENCE_CAP + 1, 1, [], count);
             proven = period;
         }
-        if (!proven.length) for (const month of unverified) blocked[month] = 'finance/report-coverage-unverified';
+        if (!proven.length) {
+            for (const month of unverified) blocked[month] = 'finance/report-coverage-unverified';
+            coverageDiagnostic = {
+                legacyCap: LEGACY_EVIDENCE_CAP,
+                legacyCountAtLeast: count,
+                reasonsByMonth: Object.fromEntries(unverified.map(month => [month, readiness.get(month).reason])),
+            };
+        }
     }
     if (!proven.length && certified.length) {
         const filters = [certified.length === 1
@@ -500,7 +523,8 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
     const final = projected.badMonths.size ? projectMonthEvidence(rows, verifiedMonths, false) : projected;
     return { transactions:final.transactions, cashTransactions:final.cashTransactions, sourceRows:rows,
         monthStamps:Object.fromEntries(stamps), verifiedMonths, blocked,
-        source, sources, rawDocsRead:sources.reduce((sum, item)=>sum+item.documentCount,0), distinctDocs:byId.size,
+        source, sources, ...(coverageDiagnostic ? { coverageDiagnostic } : {}),
+        rawDocsRead:sources.reduce((sum, item)=>sum+item.documentCount,0), distinctDocs:byId.size,
         pageCount:sources.reduce((sum,item)=>sum+item.pageCount,0), pointReadCount, countQueryCount,
         serverComplete:verifiedMonths.length === period.length };
 }

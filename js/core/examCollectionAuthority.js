@@ -40,23 +40,32 @@ export function examCollectionStatus(club, period, certificate) {
             ? 'Phiên kiểm kê đã hết hạn. Quản trị hệ thống cần tiếp nhận hoặc tạm dừng đối soát.'
             : 'Đang kiểm kê lệ phí thi. Vui lòng chờ hoàn tất đối soát.' };
     }
-    const quarterRecord = certificate?.schema === TRUSTED_EXAM_CERTIFICATION_SCHEMA
-        && certificate.financialSchema === EXAM_FINANCIAL_DOCUMENT_SCHEMA && certificate.period === period
-        && typeof certificate.revision === 'string' && certificate.revision.trim();
+    const identity = { schema: TRUSTED_EXAM_CERTIFICATION_SCHEMA, financialSchema: EXAM_FINANCIAL_DOCUMENT_SCHEMA, period };
+    const certificateFields = Object.keys(identity).filter(key => certificate?.[key] !== identity[key]);
+    if (typeof certificate?.revision !== 'string' || !certificate.revision.trim()) certificateFields.push('revision');
+    const quarterRecord = certificateFields.length === 0;
     if (quarterRecord && certificate.phase === 'PREPARING') {
         return { code:'exam/history-preparing', message:'Quý đang trong phiên kiểm kê lệ phí thi.' };
     }
     if (quarterRecord && certificate.phase === 'PAUSED') {
         return { code:'exam/review-required', message:'Phiên đối soát lệ phí thi của quý đang tạm dừng.' };
     }
-    if (quarterRecord && digestFormat.test(certificate.historyDigest || '') && Number.isSafeInteger(certificate.unresolved)
-        && certificate.unresolved >= 0 && certificate.blockedProfiles && typeof certificate.blockedProfiles === 'object'
-        && !Array.isArray(certificate.blockedProfiles)) {
+    if (typeof certificate?.historyDigest !== 'string' || !digestFormat.test(certificate.historyDigest)) {
+        certificateFields.push('historyDigest');
+    }
+    if (!Number.isSafeInteger(certificate?.unresolved) || certificate.unresolved < 0) certificateFields.push('unresolved');
+    const blockedProfiles = certificate?.blockedProfiles;
+    if (!blockedProfiles || typeof blockedProfiles !== 'object'
+        || ![null, Object.prototype].includes(Object.getPrototypeOf(blockedProfiles))) {
+        certificateFields.push('blockedProfiles');
+    }
+    if (!certificateFields.length) {
         const phase = certificate.unresolved === 0 && certificate.phase === 'ACTIVE' ? 'active' : 'review-required';
         const coverage = { phase, revision: certificate.revision, historyDigest: certificate.historyDigest,
             blockedProfiles: certificate.blockedProfiles, incomplete: certificate.unresolved > 0 };
         return phase === 'active' ? { code: 'exam/open', coverage }
             : { code: 'exam/review-required', coverage, message: 'Quý còn phiếu lịch sử cần đối soát trước khi thu.' };
     }
-    return { code: 'exam/coverage-required', message: examPeriodLabel(period) + ' chưa được xác nhận điều kiện thu.' };
+    return { code: 'exam/coverage-required', message: examPeriodLabel(period) + ' chưa được xác nhận điều kiện thu.',
+        certificateFields };
 }

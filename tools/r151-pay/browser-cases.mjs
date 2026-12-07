@@ -12,7 +12,7 @@ for (const size of sizes) {
 Object.assign(named, {
     paid:'Demo Đã thu', partial:'Demo Một phần', exempt:'Demo Miễn', peer:'Demo Trùng tên',
     peerOther:'Demo Trùng tên', holdA:'Demo Thi thiếu bằng chứng', holdB:'Demo Học thiếu bằng chứng',
-    ack:'Demo Mất ACK', closed:'Demo Đóng bản nháp',
+    ack:'Demo Mất ACK', closed:'Demo Đóng bản nháp', 'coverage-quick':'Demo Khôi phục xác minh tháng',
 });
 const allReceipts = () => sdk.getDocsFromServer(sdk.collection(operatorDb,'clubs',club,'transactions'));
 const allStock = () => sdk.getDocsFromServer(sdk.collection(operatorDb,'clubs',club,'inventory'));
@@ -155,6 +155,15 @@ try {
     assert.equal(overCap.code,'finance/report-coverage-unverified');
     assert.equal(overCap.pageCount,0);
     report('Ngưỡng 200 và 201 phiếu của cả CLB',{atCap,overCap,durableReceipts:(await allReceipts()).size});
+    const beforeQuickCoverage = await countState('coverage-quick');
+    await reset(page);
+    for (const size of [1, 2]) {
+        assert.equal(await quickPay(page,'coverage-quick',paidMonths(size)),false);
+        assert((await page.evaluate(()=>window.__examTestToasts.at(-1))).includes('chưa có xác nhận độ phủ'));
+    }
+    assert.deepEqual((await probe(page)).writes,[]);
+    assert.deepEqual(await countState('coverage-quick'),beforeQuickCoverage);
+    report('QuickPay 1 hoặc 2 tháng chưa có độ phủ giữ nguyên phiếu và hồ sơ',{durableReceipts:beforeQuickCoverage.receipts});
 
     const verifyDeniedExam = profileId => page.evaluate(async profileId => {
         try { await window.FinanceService.requireExamUnpaidForWrite({studentName:profileId,examTitle:'Thi Quý 4/2026',amount:300000}); }
@@ -168,12 +177,15 @@ try {
     certificateDenials.push(await verifyDeniedExam('quick'));
     const baseCertificate = {phase:'ACTIVE',schema:'trusted-exam-quarter-v2',financialSchema:'typed-payment-parts-v2',
         period,revision:'demo-collection',historyDigest:'a'.repeat(64),unresolved:0,blockedProfiles:{}};
-    for (const invalid of [{schema:'automatic-quarter-v1'},{period:'2026-Q3'},{revision:''},{historyDigest:''}]) {
+    for (const invalid of [{schema:'automatic-quarter-v1'},{financialSchema:'typed-payment-parts-v1'},
+        {period:'2026-Q3'},{revision:''},{historyDigest:''},{unresolved:'0'},{blockedProfiles:[]}]) {
         await change(['examObligations',period],{...baseCertificate,...invalid});
         const decision = await collectExamDecision(page,'quick');
         assert.equal(decision.code,'exam/coverage-required');
         assert.equal(decision.diagnostic.reason,'certificate-invalid');
-        certificateDenials.push(await verifyDeniedExam('quick'));
+        const rejected = await verifyDeniedExam('quick');
+        assert.deepEqual(rejected.verification.certificateFields, Object.keys(invalid));
+        certificateDenials.push(rejected);
     }
     await change(['examObligations',period],{...baseCertificate,phase:'REVIEW_REQUIRED',unresolved:1});
     assert.equal((await collectExamDecision(page,'quick')).code,'exam/review-required');
@@ -208,8 +220,21 @@ try {
     const certified = await tuitionEvidence(page,paidMonths(3));
     assert.equal(certified.serverComplete,true);
     report('201 phiếu qua nguồn có xác nhận độ phủ',{certified});
+    const recoveredMonths = paidMonths(2);
+    assert.equal(await quickPay(page,'coverage-quick',recoveredMonths),true);
+    await verifyTuition('coverage-quick',recoveredMonths);
+    report('QuickPay qua năm khôi phục khi hai tháng đã xác nhận',{months:recoveredMonths,durableReceipts:1});
 
     const beforeExamBlock = await countState('holdA');
+    await change(['examObligations',period],{...baseCertificate,schema:'automatic-quarter-v1'});
+    await prepareTuitionBundle(info,'holdA',3,{exam:true});
+    await page.evaluate(() => window.processMultiItem('pay'));
+    assert(info.prompts.at(-1).includes('Chứng nhận quý cần kiểm tra lại định dạng'));
+    assert.deepEqual(await countState('holdA'),beforeExamBlock);
+    await closeDraft(page);
+    report('Thu gộp có chứng nhận quý cũ dừng trước batch',{durableReceipts:beforeExamBlock.receipts,quarter:period});
+
+    await change(['examObligations',period],null);
     await prepareTuitionBundle(info,'holdA',3,{exam:true});
     await page.evaluate(() => window.processMultiItem('pay'));
     assert(info.prompts.at(-1).includes('Chưa tìm thấy chứng nhận quý'));

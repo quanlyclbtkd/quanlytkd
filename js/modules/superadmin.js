@@ -233,7 +233,7 @@ import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1
               const _club = _saLoadedClub(clubId);
               const ctx = _ctx('exam-reconciliation');
               if (!_club.cid || !ctx.db || !ctx.auth || window.__verifiedAuthContextState?.role !== 'super_admin') return;
-              const { openExamReconciliation } = await import("./examReconciliation.js?v=a9r18-r15-1-system-sync-20261206");
+              const { openExamReconciliation } = await import("./examReconciliation.js?v=a9r18-r15-1-payment-incident-20261207");
               openExamReconciliation({ db: ctx.db, auth: ctx.auth, sdk: window._fb_init,
                   clubId: _club.cid, clubName: _club.data.clubName });
           },

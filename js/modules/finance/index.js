@@ -29,4 +29,4 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-exam-late-profile-20261207";
+export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-payment-incident-20261207";

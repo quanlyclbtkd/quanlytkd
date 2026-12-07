@@ -7,9 +7,9 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207";
-import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-inventory-sync-20261206";
-import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-exam-stats-stability-20261205";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-payment-incident-20261207";
+import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-payment-incident-20261207";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 
 function _classifyInvTxForFinance(tx, cats) {
@@ -207,7 +207,7 @@ export function initFinance() {
             try{await window.InventoryService.deleteItem(hint,{previous,reason:'inventory-row-delete-no-finance-tx'});window.showToast?.('✅ Đã xóa!');return true;}catch(error){console.error('[finance.js] inventory delete lỗi:',error);alert('Không thể xóa mục Kho.');return false;}
         }
         if (FinanceService.isExamPaymentRecord?.(txToDelete)) {
-            window.showToast?.(FinanceService.examCancellationMessage());
+            window.showToast?.('Phiếu có lệ phí thi. Vào tab Thi đai để kiểm tra trạng thái Hủy ghi nhận.');
             return false;
         }
         const impact = window.TransactionDeleteIntegrity
@@ -813,7 +813,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r15-1-exam-late-profile-20261207").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r15-1-payment-incident-20261207").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -996,7 +996,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-payment-incident-20261207");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1111,7 +1111,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-exam-cancellation-20261205");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-payment-incident-20261207");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-exam-late-profile-20261207";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-payment-incident-20261207";
 import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
-    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-exam-stats-stability-20261205";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-system-sync-20261206";
+    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-payment-incident-20261207";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    isExamCancellationLoopback, matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-exam-late-profile-20261207";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-exam-late-profile-20261207";
+    isExamCancellationLoopback, matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-payment-incident-20261207";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-payment-incident-20261207";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -504,7 +504,8 @@ async function _serverExamAuthority(context, period, read = (_step, operation) =
         if (writeStatus.code === 'exam/coverage-required') {
             const present = point.exists();
             writeStatus.diagnostic = {source:'exam-quarter', step:'quarter/certificate',
-                reason:present ? 'certificate-invalid' : 'certificate-missing'};
+                reason:present ? 'certificate-invalid' : 'certificate-missing',
+                ...(present ? { certificateFields:writeStatus.certificateFields } : {})};
             writeStatus.message += present ? ' Chứng nhận quý cần kiểm tra lại định dạng.' : ' Chưa tìm thấy chứng nhận quý trên máy chủ.';
         }
         return { coverage: writeStatus.coverage || compatible, writeStatus,
@@ -1336,7 +1337,7 @@ export const FinanceService = {
             && !examLegacyReviewForProfile(view.writeStatus?.coverage, profileId);
     },
     examCancellationHoldMessage(view = this.getExamQuarterView()) {
-        if (!isExamCancellationLoopback(window.__store?.db)) return 'Hủy ghi nhận chỉ mở trong phiên thử nghiệm trên loopback.';
+        if (!isExamCancellationLoopback(window.__store?.db)) return 'Bản website này chưa mở Hủy ghi nhận lệ phí thi.';
         if (globalThis.navigator?.onLine === false) return 'Thiết bị đang ngoại tuyến. Kết nối lại để xác minh phiếu.';
         if (!_examCollector(_examContext())) return EXAM_CANCEL_MESSAGE;
         if (view?.accessDenied) return 'Phiên chưa có quyền xác minh phiếu để Hủy.';
