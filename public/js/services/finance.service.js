@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, EXAM_LEGACY_CANCELLATION_REVISION, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -2307,15 +2307,17 @@ export const FinanceService = {
      * compare the pre-read profile state to the current server state via get/getAfter.
      * This removes client batchGet/transaction retry while preserving CAS semantics.
      */
-    async deleteTuitionReceiptAtomic({ txId, studentName, profileId = '', expectedReceiptMonths = [], monthsToRemove = [],
-        expectedPaidUntil = '', expectedPaidMonths = [], expectedMutationRevision = '', nextPaidUntil = '', nextPaidMonths = [],
+    async deleteTuitionReceiptAtomic({ txId, studentName, profileId = '', expectedReceiptMonths = [], expectedReceiptMonthsRaw = [], monthsToRemove = [],
+        expectedPaidUntil = '', expectedPaidUntilRaw = '', expectedPaidMonths = [], expectedPaidMonthsRaw = [], expectedMutationRevision = '', nextPaidUntil = '', nextPaidMonths = [],
         claimSchema = '', expectedContext = null } = {}) {
         const id = String(txId || '').trim();
         const name = String(studentName || '').trim();
         const stableId = String(profileId || name).trim();
         const receiptMonths = [...new Set((Array.isArray(expectedReceiptMonths) ? expectedReceiptMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
         const removeMonths = [...new Set((Array.isArray(monthsToRemove) ? monthsToRemove : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const rawReceiptMonths = (Array.isArray(expectedReceiptMonthsRaw) ? expectedReceiptMonthsRaw : []).map(value => String(value ?? ''));
         const expectedMonths = [...new Set((Array.isArray(expectedPaidMonths) ? expectedPaidMonths : []).map(_normalizeMonth).filter(Boolean))];
+        const rawExpectedMonths = Array.isArray(expectedPaidMonthsRaw) ? expectedPaidMonthsRaw.slice() : [];
         const finalMonths = [...new Set((Array.isArray(nextPaidMonths) ? nextPaidMonths : []).map(_normalizeMonth).filter(Boolean))];
         const context = expectedContext || _financialWriteContext();
         if (!id || !name || !stableId || !receiptMonths.length || !_financialWriteContextCurrent(context)) {
@@ -2354,14 +2356,17 @@ export const FinanceService = {
             tuitionMutationRevision: mutationRevision,
         });
         batch.set(auditRef, {
-            schema:'tuition-delete-audit-v2',
+            schema:'tuition-delete-audit-v3',
             receiptId:id,
             profileDocId:name,
             profileId:stableId,
             receiptMonths,
+            receiptMonthsRaw:rawReceiptMonths,
             removedMonths:removeMonths,
             expectedPaidUntil:expectedUntil,
+            expectedPaidUntilRaw:expectedPaidUntilRaw == null ? '' : String(expectedPaidUntilRaw),
             expectedPaidMonths:expectedMonths,
+            expectedPaidMonthsRaw:rawExpectedMonths,
             expectedMutationRevision:expectedRevision,
             nextPaidUntil:resultUntil,
             nextPaidMonths:finalMonths,

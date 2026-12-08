@@ -1,0 +1,54 @@
+{
+  "status": "PASS",
+  "audit": {
+    "schema": "tuition-delete-audit-v3",
+    "receiptId": "tx-legacy-2m",
+    "profileDocId": "Bùi Đoàn Chi Lam",
+    "profileId": "VS-001",
+    "receiptMonths": [
+      "2026-11",
+      "2026-12"
+    ],
+    "receiptMonthsRaw": [
+      "11/2026",
+      "12/2026"
+    ],
+    "removedMonths": [
+      "2026-11",
+      "2026-12"
+    ],
+    "expectedPaidUntil": "2026-12",
+    "expectedPaidUntilRaw": "12/2026",
+    "expectedPaidMonths": [
+      "2026-11",
+      "2026-12"
+    ],
+    "expectedPaidMonthsRaw": [
+      "11/2026",
+      "12/2026"
+    ],
+    "expectedMutationRevision": "",
+    "nextPaidUntil": "2026-10",
+    "nextPaidMonths": [],
+    "mutationRevision": "delete:tx-legacy-2m:mxe52b21",
+    "claimSchema": "",
+    "actorUid": "admin-1",
+    "at": {
+      "__serverTimestamp": true
+    }
+  },
+  "writes": [
+    [
+      "delete",
+      "clubs/club-a/transactions/tx-legacy-2m"
+    ],
+    [
+      "update",
+      "clubs/club-a/profiles/Bùi Đoàn Chi Lam"
+    ],
+    [
+      "set",
+      "clubs/club-a/tuitionDeleteAudits/tx-legacy-2m"
+    ]
+  ]
+}

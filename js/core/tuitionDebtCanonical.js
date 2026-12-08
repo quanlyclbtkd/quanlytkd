@@ -230,7 +230,8 @@
     }
     var paidUntil = normalizeMonth(p.paidUntil || '');
     var paidMonths = normalizeMonthList(p.paidMonths);
-    if (paidMonths.includes(target)) {
+    var trustFuturePaidMonths = options && options.trustFuturePaidMonths === true;
+    if (paidMonths.includes(target) && (!paidUntil || target <= paidUntil || trustFuturePaidMonths)) {
       return {
         month: target, paid: true, settled: true, skipped: false,
         reason: paidUntil && target <= paidUntil ? 'paid-month-and-paid-until' : 'paid-month'
@@ -357,6 +358,15 @@
     var futurePaidMonthsAfterPaidUntil = paidUntil ? rawPaidMonths.filter(function (m) { return m > paidUntil; }) : [];
     var ignoredFuturePaidMonthsAfterPaidUntil = [];
 
+    // paidUntil is the authoritative continuous boundary used by Báo nợ. A stale
+    // paidMonths entry beyond that boundary (for example after a reverted receipt)
+    // must not hide debt unless a caller explicitly opts into trusting future months.
+    if (paidUntil && futurePaidMonthsAfterPaidUntil.length && !trustFuturePaidMonths) {
+      ignoredFuturePaidMonthsAfterPaidUntil = futurePaidMonthsAfterPaidUntil.slice();
+      trustedPaidMonths = rawPaidMonths.filter(function (m) { return m <= paidUntil; });
+      warnings.push('paidMonths-after-paidUntil-ignored-for-debt');
+    }
+
     if (!paidUntil && txPaidMonths.length) {
       // Safe fallback only when profile paidUntil is absent. Existing profile boundary remains authoritative.
       trustedPaidMonths = Array.from(new Set(trustedPaidMonths.concat(txPaidMonths))).sort();
@@ -365,7 +375,7 @@
       warnings.push('transaction-months-after-paidUntil-not-used-for-debt-suppression');
     }
 
-    if (futurePaidMonthsAfterPaidUntil.length) warnings.push('paidMonths-after-paidUntil-preserved');
+    if (futurePaidMonthsAfterPaidUntil.length && trustFuturePaidMonths) warnings.push('paidMonths-after-paidUntil-trusted');
     if (p.isOwed === false || (Array.isArray(p.owedMonths) && p.owedMonths.length === 0)) warnings.push('legacy-owed-flags-not-authoritative');
 
     var hiddenReasons = [];

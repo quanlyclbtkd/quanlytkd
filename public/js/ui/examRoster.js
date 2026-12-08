@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});

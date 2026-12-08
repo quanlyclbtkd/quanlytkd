@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "cases": [
+    "delete audit v3 keeps raw CAS state",
+    "boundary passes raw server profile state",
+    "rules compare exact raw before state",
+    "all tuition-only deletes require CAS companion",
+    "tuition claim cleanup is mandatory for claimed receipts",
+    "legacy tuition shape allowed without Exam fields",
+    "typed mixed Inventory/Other receipts cannot enter tuition-only delete path",
+    "debt canonical ignores future paidMonths by default",
+    "settlement does not trust future paidMonths by default",
+    "manual paidUntil rollback reopens December debt despite stale paidMonths",
+    "settlement boundary reopens month after paidUntil",
+    "explicit trustFuturePaidMonths remains available"
+  ]
+}

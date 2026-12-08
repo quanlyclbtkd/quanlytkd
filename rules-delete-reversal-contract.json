@@ -3,7 +3,7 @@
   "layer": "static Firestore Rules contract; not emulator execution",
   "cases": [
     {
-      "name": "Cancellation requires deleting active participant claim",
+      "name": "Cancellation deletes matching claim or proves it absent",
       "status": "PASS"
     },
     {
@@ -24,6 +24,10 @@
     },
     {
       "name": "Cancellation still requires matching cancellation audit create",
+      "status": "PASS"
+    },
+    {
+      "name": "Legacy Q4 2026 receipt bridge is scoped",
       "status": "PASS"
     }
   ]

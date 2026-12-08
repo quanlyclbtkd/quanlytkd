@@ -1,5 +1,5 @@
 import { EXAM_CANCELLATION_FIELD, EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { examParticipantKey } from "../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";

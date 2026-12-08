@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 

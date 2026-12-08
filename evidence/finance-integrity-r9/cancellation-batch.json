@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "cases": [
+    "direct-claim-required",
+    "legacy-no-claim-permission-fallback",
+    "legacy-existing-claim-deleted"
+  ]
+}

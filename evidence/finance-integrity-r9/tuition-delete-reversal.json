@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "cases": [
+    "delete-tuition-atomic-reopens-debt",
+    "duplicate-receipt-keeps-month-paid",
+    "atomic-failure-keeps-receipt-and-profile",
+    "legacy-member-id-is-not-profile-document-key"
+  ]
+}

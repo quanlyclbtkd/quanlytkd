@@ -867,8 +867,45 @@ service cloud.firestore {
       function tuitionDeleteAuditPathR18(receiptId) {
         return /databases/$(database)/documents/clubs/$(clubId)/tuitionDeleteAudits/$(receiptId);
       }
+      function tuitionClaimPathR19(profileDocId, month) {
+        return /databases/$(database)/documents/clubs/$(clubId)/tuitionClaims/$(profileDocId + '__' + month);
+      }
+      function tuitionClaimGoneR19(data, index) {
+        return data.receiptMonths.size() <= index || !existsAfter(tuitionClaimPathR19(data.profileDocId, data.receiptMonths[index]));
+      }
+      function allTuitionClaimsGoneR19(data) {
+        return data.claimSchema != 'tuition-claim-v1' || (
+          tuitionClaimGoneR19(data, 0) && tuitionClaimGoneR19(data, 1)
+          && tuitionClaimGoneR19(data, 2) && tuitionClaimGoneR19(data, 3)
+          && tuitionClaimGoneR19(data, 4) && tuitionClaimGoneR19(data, 5)
+          && tuitionClaimGoneR19(data, 6) && tuitionClaimGoneR19(data, 7)
+          && tuitionClaimGoneR19(data, 8) && tuitionClaimGoneR19(data, 9)
+          && tuitionClaimGoneR19(data, 10) && tuitionClaimGoneR19(data, 11)
+        );
+      }
+      function typedTuitionOnlyPartsR19(receipt) {
+        let parts = receipt.get('paymentPartsR14', {});
+        return !receipt.keys().hasAny(['paymentPartsR14']) || (
+          parts is map
+          && parts.get('tuition', []) is list && parts.get('tuition', []).size() > 0
+          && parts.get('inventory', []) is list && parts.get('inventory', []).size() == 0
+          && parts.get('inventoryDebt', []) is list && parts.get('inventoryDebt', []).size() == 0
+          && parts.get('other', []) is list && parts.get('other', []).size() == 0
+        );
+      }
       function pureTuitionReceiptR18(receipt) {
-        return receipt.get('type', '') == 'Học phí' && ordinaryFinance(receipt) && !examPaymentFields(receipt);
+        let months = receipt.get('packageMonths', []);
+        let type = receipt.get('type', '');
+        // Historical tuition receipts were not all stamped with exactly `Học phí`.
+        // For deletion/reversal, identify a tuition-only receipt by financial shape:
+        // ordinary finance, no Exam fields, positive amount, tuition month evidence,
+        // and no Inventory/Other typed component hidden inside a bundle.
+        return ordinaryFinance(receipt) && !examPaymentFields(receipt) && typedTuitionOnlyPartsR19(receipt)
+          && receipt.get('amount', 0) is int && receipt.get('amount', 0) > 0
+          && (type == 'Học phí'
+            || (months is list && months.size() > 0)
+            || validTuitionMonthR16(receipt.get('paymentMonth', ''))
+            || validTuitionMonthR16(receipt.get('txMonth', '')));
       }
       function validTuitionDeleteAuditR18(data, receiptId) {
         let receiptPath = examReceipt(receiptId);
@@ -880,26 +917,36 @@ service cloud.firestore {
         let receiptMonthsMatch = (packageMonths is list && packageMonths.toSet() == data.receiptMonths.toSet())
           || (data.receiptMonths.size() == 1
             && (receipt.get('paymentMonth', '') == data.receiptMonths[0] || receipt.get('txMonth', '') == data.receiptMonths[0]));
+        let receiptMonthsRawMatch = (packageMonths is list && packageMonths.size() > 0 && packageMonths == data.receiptMonthsRaw)
+          || (packageMonths is list && packageMonths.size() == 0 && data.receiptMonthsRaw.size() == 1
+            && (receipt.get('paymentMonth', '') == data.receiptMonthsRaw[0] || receipt.get('txMonth', '') == data.receiptMonthsRaw[0]));
         let actualClaimSchema = receipt.get('tuitionClaimSchema', '');
         return (isSuperAdmin() || isClubAdmin(clubId))
-          && data.keys().hasOnly(['schema','receiptId','profileDocId','profileId','receiptMonths','removedMonths',
-            'expectedPaidUntil','expectedPaidMonths','expectedMutationRevision','nextPaidUntil','nextPaidMonths',
+          && data.keys().hasOnly(['schema','receiptId','profileDocId','profileId','receiptMonths','receiptMonthsRaw','removedMonths',
+            'expectedPaidUntil','expectedPaidUntilRaw','expectedPaidMonths','expectedPaidMonthsRaw','expectedMutationRevision','nextPaidUntil','nextPaidMonths',
             'mutationRevision','claimSchema','actorUid','at'])
-          && data.schema == 'tuition-delete-audit-v2' && data.receiptId == receiptId
+          && data.schema == 'tuition-delete-audit-v3' && data.receiptId == receiptId
           && validExamKey(data.profileDocId) && validExamKey(data.profileId)
           && data.receiptMonths is list && data.receiptMonths.size() > 0 && data.receiptMonths.size() <= 12
           && data.receiptMonths.toSet().size() == data.receiptMonths.size()
-          && data.removedMonths is list && data.expectedPaidMonths is list && data.nextPaidMonths is list
-          && data.expectedPaidUntil is string && data.nextPaidUntil is string
+          && data.receiptMonthsRaw is list && data.receiptMonthsRaw.size() > 0 && data.receiptMonthsRaw.size() <= 12
+          && data.removedMonths is list && data.expectedPaidMonths is list && data.expectedPaidMonthsRaw is list && data.nextPaidMonths is list
+          && data.removedMonths.toSet().difference(data.receiptMonths.toSet()).size() == 0
+          && data.nextPaidMonths.toSet() == data.expectedPaidMonths.toSet().difference(data.removedMonths.toSet())
+          && data.expectedPaidUntil is string && data.expectedPaidUntilRaw is string && data.nextPaidUntil is string
           && data.expectedMutationRevision is string && validExamKey(data.mutationRevision)
           && data.claimSchema in ['', 'tuition-claim-v1'] && data.claimSchema == actualClaimSchema
+          && allTuitionClaimsGoneR19(data)
           && data.actorUid == request.auth.uid && data.at == request.time
           && exists(receiptPath) && !existsAfter(receiptPath) && pureTuitionReceiptR18(receipt)
           && (receipt.get('profileId', '') == data.profileId || receipt.get('studentName', '') == data.profileDocId
             || receipt.get('description', '') == data.profileDocId)
-          && receiptMonthsMatch && exists(profilePath)
-          && beforeProfile.get('paidUntil', '') == data.expectedPaidUntil
-          && beforeProfile.get('paidMonths', []) == data.expectedPaidMonths
+          && (receiptMonthsMatch || receiptMonthsRawMatch) && exists(profilePath)
+          // CAS compares the exact raw server representation. R8 normalized these
+          // fields before Rules saw them, so legacy formats such as 12/2026 were
+          // denied even though the semantic month was the same.
+          && beforeProfile.get('paidUntil', '') == data.expectedPaidUntilRaw
+          && beforeProfile.get('paidMonths', []) == data.expectedPaidMonthsRaw
           && beforeProfile.get('tuitionMutationRevision', '') == data.expectedMutationRevision
           && afterProfile.get('paidUntil', '') == data.nextPaidUntil
           && afterProfile.get('paidMonths', []) == data.nextPaidMonths
@@ -915,7 +962,7 @@ service cloud.firestore {
         let nextAudit = getAfter(audit).data;
         let receipt = tuitionClaimReceiptR16(data);
         return (isSuperAdmin() || isClubAdmin(clubId)) && existsAfter(audit)
-          && nextAudit.get('schema', '') == 'tuition-delete-audit-v2'
+          && nextAudit.get('schema', '') == 'tuition-delete-audit-v3'
           && nextAudit.get('receiptId', '') == data.receiptId
           && nextAudit.get('profileDocId', '') == data.profileDocId
           && data.month in nextAudit.get('receiptMonths', [])
@@ -954,7 +1001,11 @@ service cloud.firestore {
           : !resource.data.keys().hasAny(['examCancellationR15']) && updateTransactionR14();
         allow delete: if !resource.data.keys().hasAny(['examCancellationR15'])
           && (isClubAdmin(clubId) || isSuperAdmin())
-          && (resource.data.get('type', '') == 'Học phí'
+          // Every tuition-only receipt, including legacy labels such as Thu gộp,
+          // must reverse the profile/claim state with the CAS audit. R8 only
+          // protected type == 'Học phí', so a legacy tuition receipt could be
+          // deleted through the generic ordinary-finance branch and leave debt stale.
+          && (pureTuitionReceiptR18(resource.data)
             ? tuitionDeleteCompanionR18(transactionId)
             : (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data)));
       }

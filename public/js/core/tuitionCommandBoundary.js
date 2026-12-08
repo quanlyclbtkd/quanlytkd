@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -473,13 +473,14 @@ function _commitProfilePayment(studentName, paidUntil, paidMonths, reason) {
     if (window.allProfiles && typeof window.allProfiles === 'object') window.allProfiles[key] = next;
   } catch (_) {}
 }
-function _commitProfilePaymentRollback(studentName, paidUntil, paidMonths, reason) {
+function _commitProfilePaymentRollback(studentName, paidUntil, paidMonths, reason, mutationRevision = '') {
   if (typeof window === 'undefined') return;
   const key = String(studentName || '').trim();
   if (!key) return;
   const source = _profiles()[key] || {};
   const normalized = _normalizeMonths(paidMonths || []);
-  const next = { ...source, paidUntil: normalizeYYYYMM(paidUntil) || '', paidMonths: normalized };
+  const next = { ...source, paidUntil: normalizeYYYYMM(paidUntil) || '', paidMonths: normalized,
+    ...(mutationRevision ? { tuitionMutationRevision: String(mutationRevision) } : {}) };
   try { window.studentProfileStore?.mergeProfile?.(key, next, reason); } catch (_) {}
   try {
     if (!window.__store) window.__store = {};
@@ -817,14 +818,20 @@ export const TuitionCommandBoundary = Object.freeze({
         }) || '';
         server.assertCurrent?.(); evidence.assertCurrent?.();
 
+        const rawReceiptMonths = Array.isArray(exactServerReceipt.packageMonths) && exactServerReceipt.packageMonths.length
+          ? exactServerReceipt.packageMonths.map(value => String(value ?? ''))
+          : [exactServerReceipt.paymentMonth || exactServerReceipt.txMonth || deletedMonths[0] || ''].filter(Boolean).map(String);
         const atomic = await service.deleteTuitionReceiptAtomic?.({
           txId: id,
           studentName,
           profileId: deleteProfileId,
           expectedReceiptMonths: deletedMonths,
+          expectedReceiptMonthsRaw: rawReceiptMonths,
           monthsToRemove,
           expectedPaidUntil: normalizeYYYYMM(latestProfile.paidUntil) || '',
+          expectedPaidUntilRaw: latestProfile.paidUntil == null ? '' : String(latestProfile.paidUntil),
           expectedPaidMonths: currentPaidMonths,
+          expectedPaidMonthsRaw: Array.isArray(latestProfile.paidMonths) ? latestProfile.paidMonths.slice() : [],
           expectedMutationRevision: String(latestProfile.tuitionMutationRevision || ''),
           nextPaidUntil,
           nextPaidMonths,
@@ -837,7 +844,7 @@ export const TuitionCommandBoundary = Object.freeze({
         completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id);
         if (!contextCurrent()) return contextStaleSuccess({ profileReconcileVerified: true, reconciliationNeeded: false });
 
-        _commitProfilePaymentRollback(studentName, atomic.paidUntil, atomic.paidMonths, 'tuition-delete-atomic-reversal');
+        _commitProfilePaymentRollback(studentName, atomic.paidUntil, atomic.paidMonths, 'tuition-delete-atomic-reversal', atomic.mutationRevision);
         _invalidateTuition('tuition-delete-atomic-reversal', { examRefresh: analyzed?.requiresExamRefresh === true });
         _audit('transaction.delete', 'after', {
           ...auditPayload, completedReplayInvalidated, transactionDeleted: true,
