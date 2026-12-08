@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
-    EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+    EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, EXAM_LEGACY_CANCELLATION_REVISION, claimExamCancellation,
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -931,7 +931,7 @@ export const FinanceService = {
         catch (error) { console.warn('[FinanceService] committed delete projection failed:', error); }
     },
 
-    async cancelExamPayment({ receiptId, profileId, period, reason } = {}) {
+    async cancelExamPayment({ receiptId, profileId, period, reason, revision: suppliedRevision = '', amount: suppliedAmount = 0 } = {}) {
         const requestedPeriod = _examPeriodContext(period);
         const context = _examContext(requestedPeriod || undefined);
         const db = window.__store?.db;
@@ -956,12 +956,23 @@ export const FinanceService = {
         // re-check receipt + active claim atomically at batch commit time.
         const localTx = (window.__store?.transactions || []).find(row => String(row?.id || row?.txId || '') === receiptKey) || {};
         const candidate = this.examCancellationCandidate(profileKey) || {};
-        const revision = String(localTx.examWriteRevision || localTx.paymentRevision || candidate.examWriteRevision || candidate.paymentRevision || candidate.revision || '').trim();
-        const amount = Number(localTx.examAmount || candidate.examAmount || candidate.amount || (localTx.type === 'Lệ phí thi' ? localTx.amount : 0) || 0);
+        const supplied = String(suppliedRevision || '').trim();
+        const storedRevision = String(localTx.examWriteRevision || localTx.paymentRevision
+            || candidate.examWriteRevision || candidate.paymentRevision || candidate.revision || '').trim();
+        const aliasValues = new Set([localTx.profileId, localTx.studentId, localTx.memberId, localTx.memberID,
+            localTx.studentName, localTx.profileName, localTx.description, candidate.profileId, candidate.displayName]
+            .filter(Boolean).map(value => String(value).trim()));
+        const exactLegacyCandidate = (candidate.id === receiptKey && candidate.profileId === profileKey && Number(candidate.amount || 0) > 0)
+            || (String(localTx.id || localTx.txId || '') === receiptKey && String(localTx.examPeriod || '') === period
+                && aliasValues.has(profileKey) && (Number(localTx.examAmount || 0) > 0 || localTx.type === 'Lệ phí thi'));
+        const revision = supplied || storedRevision || (exactLegacyCandidate ? EXAM_LEGACY_CANCELLATION_REVISION : '');
+        const amount = Number(suppliedAmount || localTx.examAmount || candidate.examAmount || candidate.amount
+            || (localTx.type === 'Lệ phí thi' ? localTx.amount : 0) || 0);
         if (!revision || !Number.isSafeInteger(amount) || amount <= 0) {
             throw _examError('exam/cancel-evidence-missing', 'Phiếu Thi đai chưa đủ dữ liệu để Hủy. Hãy tải lại danh sách rồi thử lại.');
         }
-        const id = { receiptId: receiptKey, profileId: profileKey, period, revision, amount };
+        const claimMode = revision === DIRECT_EXAM_REVISION ? 'required' : 'auto';
+        const id = { receiptId: receiptKey, profileId: profileKey, period, revision, amount, claimMode };
         const flight = Promise.resolve().then(() => {
             assertCurrent();
             if (globalThis.navigator?.onLine === false) throw _examError('exam/cancel-offline', _examCheckpointStatus('offline').message);
@@ -973,6 +984,11 @@ export const FinanceService = {
                 if (_rememberExamCancellation(context, receiptKey, period)) {
                     window.requestExamQuarterRefresh?.('exam-cancellation-ack', { refresh: true, afterPending: true, afterCommit: true });
                 }
+                // Hide the acknowledged receipt from the active Học phí table immediately.
+                // The server document is retained for financial/audit history and the
+                // listener will later project its cancellation marker authoritatively.
+                window.invalidateList?.('tx.txList', 'exam-cancellation-ack');
+                window.invalidateDashboard?.('exam-cancellation-ack');
                 return result;
             }).finally(() => examCancellationFlights.delete(key));
         examCancellationFlights.set(key, flight);
@@ -1555,6 +1571,11 @@ export const FinanceService = {
     getExamCancellationObservation() {
         const owner = _examContext()?.scopeKey;
         return examCancellationObservation.owner === owner ? examCancellationObservation.version : 0;
+    },
+    isExamCancellationObserved(receiptId) {
+        const context = _examContext();
+        return !!context && examCancellationObservation.owner === context.scopeKey
+            && examCancellationObservation.receipts.has(String(receiptId || ''));
     },
     isExamCancellationPending(receiptId) {
         const context = _examContext();
@@ -2333,7 +2354,7 @@ export const FinanceService = {
             tuitionMutationRevision: mutationRevision,
         });
         batch.set(auditRef, {
-            schema:'tuition-delete-audit-v1',
+            schema:'tuition-delete-audit-v2',
             receiptId:id,
             profileDocId:name,
             profileId:stableId,
@@ -2345,6 +2366,7 @@ export const FinanceService = {
             nextPaidUntil:resultUntil,
             nextPaidMonths:finalMonths,
             mutationRevision,
+            claimSchema:String(claimSchema || ''),
             actorUid:String(context.uid || ''),
             at:serverTimestamp(),
         });

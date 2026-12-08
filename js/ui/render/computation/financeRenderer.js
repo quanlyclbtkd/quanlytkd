@@ -29,7 +29,7 @@
 import { formatDate, formatMonth } from "../../../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { rankStudentNameSearchResults } from '../../../core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
 import { accountingComponents, getFinancialComponentAmountForMonth, getFinancialBookingMonth } from "../../../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { hasExamPayment } from "../../../core/examQuarterLedger.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { hasExamPayment } from "../../../core/examQuarterLedger.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 
 // ── Phase 4K-4D: Fallback classify (nếu window.classifyInventoryFinanceTx chưa load) ──
 function _fallbackClassifyInvTx(tx, invCats) {
@@ -154,8 +154,21 @@ function _examPeriodFromTransaction(tx) {
 }
 
 function _examProfileIdFromTransaction(tx) {
-    return String(tx?.profileId || tx?.studentId || tx?.memberId || tx?.memberID
-        || tx?.studentName || tx?.profileName || tx?.description || '').trim();
+    const profiles = window.__store?.profiles || {};
+    const names = [tx?.studentName, tx?.profileName, tx?.description].filter(Boolean).map(v => String(v).trim());
+    for (const name of names) if (name && Object.hasOwn(profiles, name)) return name;
+    const ids = [tx?.profileId, tx?.studentId, tx?.memberId, tx?.memberID].filter(Boolean).map(v => String(v).trim());
+    for (const id of ids) {
+        if (!id) continue;
+        if (Object.hasOwn(profiles, id)) return id;
+        const canonical = window.ProfileCanonicalStore?.findById?.(id) || window.ProfileCanonicalStore?.findByName?.(id);
+        if (canonical?.rawId) return String(canonical.rawId).trim();
+    }
+    for (const name of names) {
+        const canonical = window.ProfileCanonicalStore?.findByName?.(name);
+        if (canonical?.rawId) return String(canonical.rawId).trim();
+    }
+    return String(names[0] || ids[0] || '').trim();
 }
 
 function _transactionMutationAction(tx, canMutate, fallbackButton) {
@@ -165,10 +178,12 @@ function _transactionMutationAction(tx, canMutate, fallbackButton) {
     const receiptId = String(tx?.id || tx?.txId || '').trim();
     const profileId = _examProfileIdFromTransaction(tx);
     const period = _examPeriodFromTransaction(tx);
+    const revision = String(tx?.examWriteRevision || tx?.paymentRevision || '').trim();
+    const examAmount = Number(tx?.examAmount || (tx?.type === 'Lệ phí thi' ? tx?.amount : 0) || 0);
     if (!receiptId || !profileId || !period) {
         return '<button type="button" class="btn-sm bg-rose-50 text-rose-400 ml-1" disabled title="Phiếu Thi đai chưa đủ định danh để Hủy">🗑 Hủy</button>';
     }
-    return `<button type="button" class="btn-sm bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white ml-1" onclick="cancelExamReceiptFromFinance(decodeURIComponent('${_actionToken(receiptId)}'), decodeURIComponent('${_actionToken(profileId)}'), decodeURIComponent('${_actionToken(period)}'), this)">🗑 Hủy</button>`;
+    return `<button type="button" class="btn-sm bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white ml-1" onclick="cancelExamReceiptFromFinance(decodeURIComponent('${_actionToken(receiptId)}'), decodeURIComponent('${_actionToken(profileId)}'), decodeURIComponent('${_actionToken(period)}'), this, decodeURIComponent('${_actionToken(revision)}'), ${Number.isSafeInteger(examAmount) ? examAmount : 0})">🗑 Hủy</button>`;
 }
 
 export function renderTxRow(tx, opts = {}) {
@@ -527,7 +542,9 @@ export function computeAndCacheFinance(transactions, params) {
             }
 
             // Build tx row (current tab only). Search ranking is presentation-only.
-            if (buildTxRows && isBranchMatch) {
+            const cancelledExamReceipt = t?.examPaidCancelled === true || !!t?.examCancellationR15
+                || window.FinanceService?.isExamCancellationObserved?.(t?.id || t?.txId);
+            if (buildTxRows && isBranchMatch && !cancelledExamReceipt) {
                 const rowHtml = renderTxRow(t, { isSingleBranch, isAdmin, branchTdHTML, btnDel });
                 if (_txSearchCandidates) {
                     _txSearchCandidates.push({

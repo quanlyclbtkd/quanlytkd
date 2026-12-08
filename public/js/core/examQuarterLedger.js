@@ -1,6 +1,6 @@
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isTypedFinancialDocument, isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { createExamParticipantResolver, examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { EXAM_CANCELLATION_FIELD, EXAM_LEGACY_CANCELLATION_REVISION, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';
@@ -92,9 +92,20 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
         const classified = verifiedSeal && stamp?.status === 'VERIFIED_EXAM' && stamp.receiptId === row.id
             && stamp.period === period && stamp.profileId === row.profileId && stamp.amount === fee;
         const canonical = typed || classified;
-        const profileId = canonical ? examParticipantKey(row.profileId)
-            : resolveParticipant(row, parts, { sealedHistorical: verifiedSeal && sealedHistorical }).canonicalProfileId || '';
+        const cancellationProfileId = cancellation ? examParticipantKey(cancellation.profileId) : '';
+        const cancellationProfileTrusted = cancellationProfileId && (Object.hasOwn(profiles || {}, cancellationProfileId)
+            || (verifiedSeal && sealedHistorical));
+        const exactLegacyProfileId = !canonical && !cancellationProfileTrusted
+            ? [row.studentName, row.profileName, row.description].map(examParticipantKey)
+                .find(key => key && Object.hasOwn(profiles || {}, key)) || ''
+            : '';
+        const profileId = cancellationProfileTrusted ? cancellationProfileId
+            : canonical ? examParticipantKey(row.profileId)
+            : exactLegacyProfileId || resolveParticipant(row, parts, { sealedHistorical: verifiedSeal && sealedHistorical }).canonicalProfileId || '';
         const profile = Object.hasOwn(profiles || {}, profileId) ? profiles[profileId] : null;
+        const storedRevision = String(row.examWriteRevision || row.paymentRevision || '').trim();
+        const cancellationRevision = storedRevision || (row.financialSchemaR14 === EXAM_FINANCIAL_DOCUMENT_SCHEMA
+            ? '' : EXAM_LEGACY_CANCELLATION_REVISION);
         const record = {
             id: row.id, profileId, branch, amount: fee, date: row.date,
             displayName: row.studentName || row.profileName || profile?.displayName || profile?.name
@@ -102,7 +113,7 @@ export function buildExamQuarterLedger(period, rows, { profiles = {}, verifiedSe
             targetBelt: parts[0]?.examTargetBelt || row.examTargetBelt || '',
             beltAtPayment: parts[0]?.currentBeltAtPayment || row.currentBeltAtPayment || '',
             source: periodDecision.source,
-            ...(row.financialSchemaR14 === EXAM_FINANCIAL_DOCUMENT_SCHEMA ? { paymentRevision: row.examWriteRevision } : {}),
+            ...(cancellationRevision ? { paymentRevision: cancellationRevision } : {}),
         };
         if (cancellation && profileId && fee === cancellation.amount) {
             const cancelled = { ...record, cancellation };

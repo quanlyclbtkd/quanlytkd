@@ -55,7 +55,7 @@ import {
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { accountingComponents, getFinancialComponentAmountForMonth, hasExamAndOrdinaryCharges } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { quarterFromMonth, validDateMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { EXAM_EXPORT_RELEASE } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { EXAM_EXPORT_RELEASE } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 import { getTransactionBookingMonth, loadTransactionsForReportPeriod } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
 const resolveReportDisplayName = function(profileKey, profile) {

@@ -8105,8 +8105,8 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
     // Finance/Học phí tab can cancel the exact exam component without depending on
     // the Thi đai roster being the currently selected quarter view.
-    window.cancelExamReceiptFromFinance = async function(txId, profileId, period, button) {
-        if (window.ExamCancellationView?.confirmDirect) return window.ExamCancellationView.confirmDirect(txId, profileId, period, button);
+    window.cancelExamReceiptFromFinance = async function(txId, profileId, period, button, revision = '', amount = 0) {
+        if (window.ExamCancellationView?.confirmDirect) return window.ExamCancellationView.confirmDirect(txId, profileId, period, button, revision, amount);
         window.showToast?.('Chức năng Hủy lệ phí thi đang khởi tạo, vui lòng thử lại.');
         return false;
     };

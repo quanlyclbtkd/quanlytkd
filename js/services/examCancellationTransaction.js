@@ -1,5 +1,5 @@
 import { EXAM_CANCELLATION_FIELD, EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { examParticipantKey } from "../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
@@ -65,21 +65,34 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
         reason,
         at: serverTimestamp(),
     };
-    try {
+    const commitBatch = async deleteClaim => {
         assertCurrent();
-        // R6: avoid transaction.get()/batchGet on the hosted path. Firestore Rules
-        // validate the existing receipt + active claim and all companions atomically
-        // with get()/getAfter() at commit time. A stale UI payload is denied safely.
         const batch = writeBatch(db);
         batch.update(receipt, { [field]: marker });
-        batch.delete(claim);
+        if (deleteClaim) batch.delete(claim);
         batch.set(audit, marker);
         batch.set(checkpoint, { schema: EXAM_EXPORT_CHECKPOINT_SCHEMA, period: scope.period, receiptId: scope.receiptId, at: marker.at });
         await batch.commit();
         assertCurrent();
+    };
+    try {
+        // New direct-payment receipts own an active participant claim and must delete
+        // it. Legacy receipts may predate the claim collection; Rules distinguish
+        // "claim existed and was deleted" from "claim never existed" atomically.
+        const claimMode = String(id?.claimMode || 'required');
+        try {
+            await commitBatch(claimMode !== 'absent');
+        } catch (firstError) {
+            // Historical typed receipts can carry a revision but no participant claim.
+            // One permission-denied fallback without the delete is safe: Rules accept it
+            // only when the claim truly does not exist. Direct-payment claims never use
+            // this fallback. No reads/batchGet are introduced.
+            if (claimMode !== 'auto' || firstError?.code !== 'permission-denied') throw firstError;
+            await commitBatch(false);
+        }
         return {
             status: 'CANCELLED', receiptId: scope.receiptId, profileId: scope.profileId,
-            period: scope.period, revision: scope.revision, amount: scope.amount,
+            period: scope.period, revision: scope.revision, amount: scope.amount, marker,
         };
     } catch (error) {
         // Only uncertain transport failures are eligible for a point-read ACK recovery.

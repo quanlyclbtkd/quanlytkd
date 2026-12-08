@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "cases": [
+    "tuition delete uses audit v2",
+    "rules accept audit v2 for legacy/new pure tuition",
+    "all tuition deletes require CAS companion",
+    "tuition claim delete bound to same audit",
+    "cancellation supports legacy claim absence but direct requires claim",
+    "cancellation supports legacy sentinel",
+    "cancellation supports history claim",
+    "client has no cancellation transaction.get",
+    "finance Huy passes revision and amount",
+    "cancelled receipt hidden from active finance rows",
+    "exam roster passes record revision/amount",
+    "service auto-detects legacy claim presence",
+    "typed cancellation parser",
+    "legacy cancellation parser",
+    "legacy cancellation ledger projection",
+    "legacy active receipt cancellation identity"
+  ]
+}

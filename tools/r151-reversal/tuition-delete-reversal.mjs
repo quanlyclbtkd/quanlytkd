@@ -35,7 +35,22 @@ async function runTransaction(_db,handler){
   for(const [op,r,d,o] of writes){if(op==='delete')state.delete(r.path);else if(op==='set'&&!o?.merge)state.set(r.path,structuredClone(d));else state.set(r.path,applyPatch(state.get(r.path),d));}
   return result;
 }
-const writeBatch=()=>({set(){},update(){},async commit(){}});
+function writeBatch(){
+  const writes=[];
+  return {
+    set:(r,d,o)=>writes.push(['set',r,d,o]),
+    update:(r,d)=>writes.push(['update',r,d]),
+    delete:r=>writes.push(['delete',r]),
+    async commit(){
+      if(failAtomic) throw Object.assign(new Error('mock atomic denied'),{code:'permission-denied'});
+      for(const [op,r,d,o] of writes){
+        if(op==='delete') state.delete(r.path);
+        else if(op==='set'&&!o?.merge) state.set(r.path,structuredClone(d));
+        else state.set(r.path,applyPatch(state.get(r.path),d));
+      }
+    }
+  };
+}
 const arrayUnion=(...v)=>({__arrayUnion:v});
 const serverTimestamp=()=>({seconds:1,nanoseconds:0});
 

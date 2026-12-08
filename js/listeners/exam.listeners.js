@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -344,7 +344,7 @@ export async function confirmExamCancellation(txId, profileId, button) {
         const branch = window.getBranchNameDisplay?.(record.branch) || record.branch;
         const reason = window.prompt(`${name} · ${branch} · ${view.label}\nPhiếu ${txId} · ${record.amount.toLocaleString('vi-VN')} ₫\nHủy ghi nhận lệ phí và đăng ký của quý. Tiền đã thu và các khoản khác trên phiếu giữ nguyên.\n\nNhập lý do để xác nhận Hủy.`, '');
         if (reason === null || !isCurrent()) return false;
-        const result = await FinanceService.cancelExamPayment({ receiptId: txId, profileId, period: view.period, reason });
+        const result = await FinanceService.cancelExamPayment({ receiptId: txId, profileId, period: view.period, reason, revision: record.paymentRevision || record.examWriteRevision || '', amount: record.amount });
         completed = result?.status === 'CANCELLED' || result?.status === 'ALREADY_CANCELLED';
         if (isCurrent()) {
             window.showToast(result.status === 'CANCELLED'
@@ -372,7 +372,7 @@ export async function confirmExamCancellation(txId, profileId, button) {
 }
 
 
-export async function confirmExamCancellationDirect(txId, profileId, period, button) {
+export async function confirmExamCancellationDirect(txId, profileId, period, button, revision = '', amountHint = 0) {
     if (!['admin','owner'].includes(String(window.userRole || '').toLowerCase())) return false;
     const id = String(txId || '').trim(), pid = String(profileId || '').trim(), per = String(period || '').trim();
     if (!id || !pid || !/^\d{4}-Q[1-4]$/.test(per)) {
@@ -381,19 +381,22 @@ export async function confirmExamCancellationDirect(txId, profileId, period, but
     }
     const tx = (window.__store?.transactions || []).find(row => String(row?.id || '') === id) || {};
     const display = tx.studentName || tx.profileName || tx.description || pid;
-    const amount = Number(tx.examAmount || (tx.type === 'Lệ phí thi' ? tx.amount : 0) || 0);
+    const amount = Number(amountHint || tx.examAmount || (tx.type === 'Lệ phí thi' ? tx.amount : 0) || 0);
     const reason = window.prompt(`Hủy ghi nhận lệ phí thi\nVõ sinh: ${display}\nPhiếu: ${id}${amount > 0 ? `\nLệ phí thi: ${amount.toLocaleString('vi-VN')} ₫` : ''}\n\nNhập lý do Hủy:`, '');
     if (reason === null) return false;
     if (button) button.disabled = true;
+    let completed = false;
     try {
-        const result = await FinanceService.cancelExamPayment({ receiptId:id, profileId:pid, period:per, reason });
-        const ok = result?.status === 'CANCELLED' || result?.status === 'ALREADY_CANCELLED';
-        if (ok) {
+        const result = await FinanceService.cancelExamPayment({ receiptId:id, profileId:pid, period:per, reason, revision, amount: Number(amountHint || amount || 0) });
+        completed = result?.status === 'CANCELLED' || result?.status === 'ALREADY_CANCELLED';
+        if (completed) {
             window.showToast?.('✅ Đã hủy ghi nhận lệ phí thi. Võ sinh trở lại trạng thái chưa đóng phí.');
             window.requestExamQuarterRefresh?.('exam-cancellation-finance-tab', { refresh:true, afterCommit:true });
+            window.invalidateList?.('tx.txList', 'exam-cancellation-finance-tab');
+            window.invalidateDashboard?.('exam-cancellation-finance-tab');
             window.scheduleRender?.('exam-cancellation-finance-tab');
         }
-        return ok;
+        return completed;
     } catch (error) {
         const code = String(error?.code || '');
         window.showToast?.(code.startsWith('exam/') ? error.message
@@ -401,7 +404,7 @@ export async function confirmExamCancellationDirect(txId, profileId, period, but
             : 'Không Hủy được lệ phí thi. Dữ liệu chưa bị thay đổi.');
         return false;
     } finally {
-        if (button?.isConnected) button.disabled = false;
+        if (button?.isConnected) button.disabled = completed === true;
     }
 }
 

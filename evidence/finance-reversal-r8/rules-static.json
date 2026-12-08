@@ -1,0 +1,34 @@
+{
+  "status": "PASS",
+  "layer": "static Firestore Rules contract; not emulator execution",
+  "cases": [
+    {
+      "name": "Cancellation deletes matching claim or proves it absent",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation claim delete helper exists",
+      "status": "PASS"
+    },
+    {
+      "name": "Participant claim delete is explicitly allowed through cancellation helper",
+      "status": "PASS"
+    },
+    {
+      "name": "Legacy retained-cancelled-claim helper is absent",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation still requires admin-or-owner operator",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation still requires matching cancellation audit create",
+      "status": "PASS"
+    },
+    {
+      "name": "Legacy Q4 2026 receipt bridge is scoped",
+      "status": "PASS"
+    }
+  ]
+}

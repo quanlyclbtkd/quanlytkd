@@ -1,4 +1,4 @@
-export const EXAM_EXPORT_RELEASE = 'a9r18-r15-1-finance-reversal-r7-20261208';
+export const EXAM_EXPORT_RELEASE = 'a9r18-r15-1-finance-reversal-r8-20261208';
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from './examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
@@ -8,6 +8,7 @@ export const EXAM_EXPORT_CHECKPOINT_ID = 'exam_export_checkpoint_r15';
 export const EXAM_EXPORT_CHECKPOINT_SCHEMA = 'exam-cancellation-checkpoint-v2';
 export const EXAM_CANCELLED_MESSAGE = 'Lệ phí đã hủy ghi nhận. Võ sinh đã trở lại trạng thái chưa đóng phí.';
 export const MAX_CANCELLATION_REASON = 240;
+export const EXAM_LEGACY_CANCELLATION_REVISION = 'legacy-receipt-v1';
 
 const fields = ['receiptId', 'profileId', 'period', 'revision', 'amount', 'actorUid', 'reason', 'at'];
 const isKey = value => typeof value === 'string' && examParticipantKey(value) === value && value !== '';
@@ -26,18 +27,51 @@ function readMarker(marker) {
         ? marker : null;
 }
 
+function receiptProfileAliases(receipt) {
+    return new Set([receipt?.profileId, receipt?.studentId, receipt?.memberId, receipt?.memberID,
+        receipt?.studentName, receipt?.profileName, receipt?.description]
+        .filter(Boolean).map(value => String(value).trim()).filter(Boolean));
+}
+
+function receiptExamAmount(receipt) {
+    const direct = Number(receipt?.examAmount || 0);
+    if (Number.isSafeInteger(direct) && direct > 0) return direct;
+    if (receipt?.type === 'Lệ phí thi') {
+        const total = Number(receipt?.amount || 0);
+        return Number.isSafeInteger(total) && total > 0 ? total : 0;
+    }
+    return 0;
+}
+
+function receiptCancellationRevision(receipt) {
+    const stored = String(receipt?.examWriteRevision || receipt?.paymentRevision || '').trim();
+    if (stored) return stored;
+    // Legacy receipts may predate examWriteRevision. They are cancellable only when
+    // the receipt still carries an exact examPeriod/profile/amount identity; the
+    // service + Rules use this deterministic sentinel rather than inventing a digest.
+    return receipt?.financialSchemaR14 === EXAM_FINANCIAL_DOCUMENT_SCHEMA ? '' : EXAM_LEGACY_CANCELLATION_REVISION;
+}
+
 export function receiptExamCancellation(receipt) {
     const marker = readMarker(receipt?.[EXAM_CANCELLATION_FIELD]);
-    return marker && receipt.financialSchemaR14 === EXAM_FINANCIAL_DOCUMENT_SCHEMA && receipt.examPaidCancelled !== true
-        && marker.receiptId === receipt.id && marker.profileId === receipt.profileId && marker.period === receipt.examPeriod
-        && marker.revision === receipt.examWriteRevision && marker.amount === receipt.examAmount ? marker : null;
+    if (!marker || receipt?.examPaidCancelled === true || marker.receiptId !== receipt?.id) return null;
+    const schema = String(receipt?.financialSchemaR14 || '');
+    const supported = schema === EXAM_FINANCIAL_DOCUMENT_SCHEMA || schema === 'typed-payment-parts-v1' || schema === '';
+    const aliases = receiptProfileAliases(receipt);
+    const revision = receiptCancellationRevision(receipt);
+    const amount = receiptExamAmount(receipt);
+    return supported && aliases.has(marker.profileId) && marker.period === String(receipt?.examPeriod || '')
+        && revision && marker.revision === revision && marker.amount === amount ? marker : null;
 }
 
 export function claimExamCancellation(claim, period, profileId) {
     const marker = readMarker(claim?.[EXAM_CANCELLATION_FIELD]);
-    return marker && claim.origin === 'payment' && marker.period === period && marker.profileId === profileId
-        && marker.receiptId === claim.receiptId && marker.revision === claim.authorityRevision && marker.amount === claim.amount
-        ? marker : null;
+    if (!marker || marker.period !== period || marker.profileId !== profileId
+        || marker.receiptId !== claim?.receiptId || marker.amount !== claim?.amount) return null;
+    if (claim?.origin === 'payment') return marker.revision === claim?.authorityRevision ? marker : null;
+    // Historical claims never authorize a write by themselves, but accepting their
+    // matching cancellation marker keeps old audit/report projections coherent.
+    return claim?.origin === 'history' ? marker : null;
 }
 
 export function matchingExamCancellation(left, right) {

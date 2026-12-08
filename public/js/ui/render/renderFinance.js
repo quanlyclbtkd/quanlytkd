@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-reversal-r8-20261208";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 
@@ -95,6 +95,9 @@ export function renderTxIsland() {
         const rows = pg.currentItems.filter(tx => {
             if (!tx || tx.type === 'Chi phí' || tx.type === 'Chi phí kỳ thi') return false;
             if (window.classifyInventoryFinanceTx?.(tx)?.isInventory) return false;
+            const receiptId = String(tx.id || tx.txId || '');
+            if (tx.examPaidCancelled === true || tx.examCancellationR15
+                || window.FinanceService?.isExamCancellationObserved?.(receiptId)) return false;
             return singleBranch || selectedBranch === 'all' || tx.branch === selectedBranch || tx.branch === 'Chung';
         }).map(tx => {
             const branchTdHTML = singleBranch ? '' : `<td class="col-branch"><span class="badge bg-slate-100 text-slate-600 border border-slate-200">${escape(tx.branch || 'CS1')}</span></td>`;
