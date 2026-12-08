@@ -9975,7 +9975,7 @@ window.processMultiItem = async (action) => {
             // Count canonical writes BEFORE committing. A logical financial action
             // must never be split into independent batches.
             let _opCount = _miExamIntent ? 2 : 1;
-            if(hasTuition && packageMonths.length > 0) _opCount += 1;
+            if(hasTuition && packageMonths.length > 0) _opCount += 1 + packageMonths.length; // profile + one deterministic tuition claim per month
             if(_preparedInventory) {
                 _opCount += 1; // inventory item
                 if (_preparedInventory.summaryPatch && Object.keys(_preparedInventory.summaryPatch).length) _opCount += 1; // inventory_stats
@@ -9987,8 +9987,8 @@ window.processMultiItem = async (action) => {
                 throw _tooLarge;
             }
 
-            if (!window.InventoryService?.createStockMutationBatch || !window.FinanceService?.guardAtomicPaymentTransaction) {
-                throw new Error('Financial transaction guard chưa sẵn sàng. Chưa có dữ liệu nào được ghi.');
+            if (!window.InventoryService?.createStockMutationBatch || !window.FinanceService?.stageTuitionClaims) {
+                throw new Error('Financial atomic writer chưa sẵn sàng. Chưa có dữ liệu nào được ghi.');
             }
             const _batch = window.InventoryService.createStockMutationBatch({
                 mutations: _preparedInventory ? [{ item: _preparedInventory.payload, direction: 1 }] : [],
@@ -9998,17 +9998,16 @@ window.processMultiItem = async (action) => {
                     assertPaymentDraftOpen();
                     assertTuitionEvidenceCurrent?.();
                 },
-                transactionGuard: (transaction) => window.FinanceService.guardAtomicPaymentTransaction(transaction, {
-                    expectedContext: _miExpectedContext,
-                    tuition: hasTuition ? { studentName:name, targetMonths:packageMonths, branch:branch, profileId:profile.profileId||profile.id||profile.memberId||name } : null,
-                    examIntent: _miExamIntent || null,
-                }),
             });
             if(hasTuition && packageMonths.length > 0) {
                 _batch.update(doc(db, 'clubs', _miClubId, 'profiles', name), {
                     paidUntil: _resultPaidUntil,
                     paidMonths: arrayUnion(...packageMonths)
                 });
+                window.FinanceService.stageTuitionClaims(_batch, _bundleDocRef, {
+                    studentName:name, targetMonths:packageMonths, branch:branch,
+                    profileId:name
+                }, Number(tuition || 0));
             }
             if (_preparedInventory) {
                 _batch.set(doc(db,'clubs',_miClubId,'inventory',_preparedInventory.itemRef.id), _preparedInventory.payload);

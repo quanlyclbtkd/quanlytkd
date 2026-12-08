@@ -22,7 +22,7 @@ assert(finance.includes('record?.examWriteRevision || record?.paymentRevision'),
 assert(renderer.includes('cancelExamReceiptFromFinance'), 'finance row must expose direct exam cancel action');
 assert(!renderer.includes("onclick=\"switchTab('exam')\">Thi đai</button>"), 'finance renderer must not replace cancel with navigation button');
 assert(html.includes('id="examQuarterPaidSection" hidden style="display:none!important"'), 'paid receipts section must stay hidden');
-assert(main.includes('a9r18-r15-1-transaction-retry-cancel-r5-20261208'), 'build version must be R5');
+assert(main.includes('a9r18-r15-1-batch-authority-r6-20261208'), 'build version must be R5');
 
 const mod = await import(pathToFileURL(path.resolve('js/ui/render/computation/financeRenderer.js')).href + '?r5=' + Date.now());
 const exam = {

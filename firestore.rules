@@ -275,10 +275,17 @@ service cloud.firestore {
 
       // Hồ sơ võ sinh thực tế của ứng dụng.
       match /profiles/{profileId} {
+        function tuitionPaymentFieldsOnly() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUntil','paidMonths','tuitionMutationRevision']);
+        }
         allow get, list: if isSuperAdmin()
           || isAdminOrViewer(clubId)
           || (isCoach(clubId) && resourceBranchMatchesCoach());
-        allow create, update, delete: if examNormalWritesOpen() && (isClubAdmin(clubId) || isSuperAdmin());
+        allow create, delete: if examNormalWritesOpen() && (isClubAdmin(clubId) || isSuperAdmin());
+        // Tuition settlement is independent from exam-history normalization. A pending
+        // Thi đai fence must not freeze paidUntil/paidMonths for ordinary tuition.
+        allow update: if (isClubAdmin(clubId) || isSuperAdmin())
+          && (examNormalWritesOpen() || tuitionPaymentFieldsOnly());
       }
 
       // Collection legacy; giữ cùng chính sách với profiles.
@@ -716,8 +723,10 @@ service cloud.firestore {
       }
       function cancellationReceiptScopeR15() {
         let club = get(clubPathR14()).data;
-        return club.get('examEnabled', true) != false
-          && !examFencePending(club.get('examHistoryFenceR14', {}));
+        // Exact-receipt cancellation is guarded by receipt + active claim + audit +
+        // checkpoint CAS below. Whole-quarter normalization must not hide/block Hủy
+        // for a concrete payment that still owns its deterministic active claim.
+        return club.get('examEnabled', true) != false;
       }
       function cancellationMarkerR15(marker) {
         return marker is map && marker.keys().hasOnly(['receiptId', 'profileId', 'period', 'revision', 'amount', 'actorUid', 'reason', 'at'])
@@ -772,10 +781,50 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      function validTuitionMonthR16(month) {
+        return month is string && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+      }
+      function tuitionClaimReceiptR16(data) {
+        return /databases/$(database)/documents/clubs/$(clubId)/transactions/$(data.receiptId);
+      }
+      function tuitionClaimProfileR16(data) {
+        return /databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileDocId);
+      }
+      function createTuitionClaimR16(data, claimId) {
+        let profile = tuitionClaimProfileR16(data);
+        let receipt = tuitionClaimReceiptR16(data);
+        let before = get(profile).data;
+        let after = getAfter(profile).data;
+        let written = getAfter(receipt).data;
+        return isClubAdmin(clubId)
+          && data.keys().hasOnly(['receiptId','profileDocId','profileId','month','amount','branch','schema'])
+          && data.schema == 'tuition-claim-v1' && validExamKey(data.receiptId)
+          && validExamKey(data.profileDocId) && validExamKey(data.profileId) && validTuitionMonthR16(data.month)
+          && data.amount is int && data.amount > 0 && data.branch is string
+          && claimId == data.profileDocId + '__' + data.month
+          && exists(profile) && !exists(receipt)
+          && written.get('profileId','') == data.profileId
+          && (written.get('studentName','') == data.profileDocId || written.get('description','') == data.profileDocId)
+          && data.month in written.get('packageMonths', [])
+          && !(data.month in before.get('paidMonths', []))
+          && data.month in after.get('paidMonths', []);
+      }
+      function deleteTuitionClaimR16(data) {
+        let receipt = tuitionClaimReceiptR16(data);
+        return isClubAdmin(clubId) && exists(receipt) && !existsAfter(receipt);
+      }
+
+      match /tuitionClaims/{claimId} {
+        allow get, list: if isClubAdmin(clubId) || isSuperAdmin();
+        allow create: if createTuitionClaimR16(request.resource.data, claimId);
+        allow update: if false;
+        allow delete: if deleteTuitionClaimR16(resource.data);
+      }
+
       match /transactions/{transactionId} {
         allow get, list: if isSuperAdmin() || isAdminOrViewer(clubId);
         allow create: if !request.resource.data.keys().hasAny(['examCancellationR15']) && (((request.resource.data.get('financialSchemaR14', '') == 'typed-payment-parts-v2'
-            && ordinaryFinance(request.resource.data) && !request.resource.data.keys().hasAny(['examPeriod']) && examNormalWritesOpen() && (isClubAdmin(clubId) || isSuperAdmin()))
+            && ordinaryFinance(request.resource.data) && !request.resource.data.keys().hasAny(['examPeriod']) && (isClubAdmin(clubId) || isSuperAdmin()))
           || (request.resource.data.get('financialSchemaR14', '') == 'typed-payment-parts-v2'
             && request.resource.data.get('examAmount', 0) > 0
             && createGuardedExam(request.resource.data, transactionId))));
@@ -788,7 +837,8 @@ service cloud.firestore {
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['examCancellationR15'])
           ? markCancelledReceiptR15(transactionId)
           : !resource.data.keys().hasAny(['examCancellationR15']) && updateTransactionR14();
-        allow delete: if !resource.data.keys().hasAny(['examCancellationR15']) && examNormalWritesOpen() && (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data))
+        allow delete: if !resource.data.keys().hasAny(['examCancellationR15'])
+          && (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data))
           && (isClubAdmin(clubId) || isSuperAdmin());
       }
 

@@ -70,7 +70,18 @@ async function runTransaction(_db,handler){
   return result;
 }
 function writeBatch(){
-  const writes=[]; return {set:(r,d,o)=>writes.push(['set',r,d,o]),update:(r,d)=>writes.push(['update',r,d]),async commit(){for(const [op,r,d,o] of writes){state.set(r.path,op==='set'&&!o?.merge?d:applyUpdate(state.get(r.path),d));}}};
+  const writes=[]; return {set:(r,d,o)=>writes.push(['set',r,d,o]),update:(r,d)=>writes.push(['update',r,d]),delete:r=>writes.push(['delete',r]),async commit(){
+    // Minimal Rules/CAS simulation for R6 deterministic tuition claims and exam participant claims.
+    for(const [op,r] of writes){
+      if(op==='set' && (r.path.includes('/tuitionClaims/') || r.path.includes('/participants/')) && state.has(r.path)){
+        const e=new Error('permission-denied'); e.code='permission-denied'; throw e;
+      }
+    }
+    for(const [op,r,d,o] of writes){
+      if(op==='delete') state.delete(r.path);
+      else state.set(r.path,op==='set'&&!o?.merge?d:applyUpdate(state.get(r.path),d));
+    }
+  }};
 }
 
 globalThis.document={getElementById:id=>id==='filterMonth'?{value:'2026-12'}:null};
@@ -111,7 +122,7 @@ await FinanceService.commitAtomicWritePlan({expectedContext:ctx,
 globalThis.__store.profiles[student]=state.get(profilePath);
 await assert.rejects(()=>FinanceService.commitAtomicWritePlan({expectedContext:ctx,
   transactions:[{data:{type:'Học phí',description:student,studentName:student,profileId:student,branch:'CS1',amount:300000,date:'2026-12-08',txMonth:'2026-12',packageMonths:['2026-12']}}],
-  profileUpdates:[{studentName:student,guardTuition:{studentName:student,targetMonths:['2026-12'],branch:'CS1',profileId:student},data:{paidUntil:'2026-12',paidMonths:arrayUnion('2026-12')}}]}),e=>e?.code==='tuition/already-paid');
+  profileUpdates:[{studentName:student,guardTuition:{studentName:student,targetMonths:['2026-12'],branch:'CS1',profileId:student},data:{paidUntil:'2026-12',paidMonths:arrayUnion('2026-12')}}]}),e=>e?.code==='permission-denied');
 
 // Reset tuition fields for independent exam test.
 state.set(profilePath,{...state.get(profilePath),paidUntil:'2026-11',paidMonths:['2026-11']});

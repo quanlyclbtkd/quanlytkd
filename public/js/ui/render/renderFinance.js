@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-batch-authority-r6-20261208";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 

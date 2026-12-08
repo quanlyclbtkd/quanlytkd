@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-batch-authority-r6-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-batch-authority-r6-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-batch-authority-r6-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -951,10 +951,17 @@ export const FinanceService = {
                 throw _examError('finance/write-context-stale', 'Tài khoản, CLB hoặc quý thi đã thay đổi.');
             }
         };
-        // The exact receipt + active claim are re-read inside commitExamCancellation.
-        // Local quarter completeness/freshness is only presentation state and is never
-        // write authority for a concrete cancellation.
-        const id = { receiptId: receiptKey, profileId: profileKey, period };
+        // R6: Hủy no longer performs client transaction.get()/batchGet. Use the
+        // exact receipt identity already rendered to the operator; Firestore Rules
+        // re-check receipt + active claim atomically at batch commit time.
+        const localTx = (window.__store?.transactions || []).find(row => String(row?.id || row?.txId || '') === receiptKey) || {};
+        const candidate = this.examCancellationCandidate(profileKey) || {};
+        const revision = String(localTx.examWriteRevision || localTx.paymentRevision || candidate.examWriteRevision || candidate.paymentRevision || candidate.revision || '').trim();
+        const amount = Number(localTx.examAmount || candidate.examAmount || candidate.amount || (localTx.type === 'Lệ phí thi' ? localTx.amount : 0) || 0);
+        if (!revision || !Number.isSafeInteger(amount) || amount <= 0) {
+            throw _examError('exam/cancel-evidence-missing', 'Phiếu Thi đai chưa đủ dữ liệu để Hủy. Hãy tải lại danh sách rồi thử lại.');
+        }
+        const id = { receiptId: receiptKey, profileId: profileKey, period, revision, amount };
         const flight = Promise.resolve().then(() => {
             assertCurrent();
             if (globalThis.navigator?.onLine === false) throw _examError('exam/cancel-offline', _examCheckpointStatus('offline').message);
@@ -1674,6 +1681,32 @@ export const FinanceService = {
         return decision;
     },
 
+    stageTuitionClaims(writer, receiptRef, guard, amount = 0) {
+        const studentName = String(guard?.studentName || '').trim();
+        const profileId = String(guard?.profileId || studentName).trim();
+        const branch = String(guard?.branch || '').trim();
+        const months = [...new Set((Array.isArray(guard?.targetMonths) ? guard.targetMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const numericAmount = Number(amount || 0);
+        if (!writer?.set || !receiptRef?.id || !studentName || !profileId || !months.length
+            || !Number.isSafeInteger(numericAmount) || numericAmount <= 0) {
+            throw Object.assign(new Error('Không thể tạo khóa chống thu trùng học phí.'), { code:'tuition/claim-plan-invalid' });
+        }
+        const db = _db(), clubId = _clubId(), sdk = _sdk();
+        for (const month of months) {
+            const claimId = `${studentName}__${month}`;
+            writer.set(sdk.doc(db, 'clubs', clubId, 'tuitionClaims', claimId), {
+                receiptId: receiptRef.id,
+                profileDocId: studentName,
+                profileId,
+                month,
+                amount: numericAmount,
+                branch,
+                schema: 'tuition-claim-v1',
+            });
+        }
+        return months.length;
+    },
+
     stageExamReceipt(batch, ref, data, intent) {
         if (!intent) throw _examError();
         if (!_currentExamIntent(intent)) throw _examError('finance/write-context-stale', 'Phiên hoặc hồ sơ đã thay đổi. Vui lòng mở lại khoản thu.');
@@ -1971,7 +2004,9 @@ export const FinanceService = {
         }
         const transactions = Array.isArray(plan.transactions) ? plan.transactions : [];
         const profileUpdates = Array.isArray(plan.profileUpdates) ? plan.profileUpdates : [];
-        const operationCount = transactions.length + profileUpdates.length + transactions.filter(item => hasExamPayment(item?.data)).length;
+        const tuitionClaimCount = profileUpdates.reduce((total, entry) => total + (entry?.guardTuition
+            ? [...new Set((Array.isArray(entry.guardTuition.targetMonths) ? entry.guardTuition.targetMonths : []).map(_normalizeMonth).filter(Boolean))].length : 0), 0);
+        const operationCount = transactions.length + profileUpdates.length + transactions.filter(item => hasExamPayment(item?.data)).length + tuitionClaimCount;
         const SAFE_LIMIT = 400;
         if (operationCount <= 0) return { committed: 0, txIds: [] };
         if (operationCount > SAFE_LIMIT) {
@@ -1996,6 +2031,24 @@ export const FinanceService = {
         const tuitionGuards = profileUpdates.filter(entry => entry?.guardTuition).map(entry => entry.guardTuition);
         const examPrepared = prepared.filter(entry => entry.exam);
         const guarded = tuitionGuards.length > 0 || examPrepared.length > 0;
+        const tuitionClaimPlans = tuitionGuards.map(guard => {
+            const studentName = String(guard?.studentName || '').trim();
+            const profileId = String(guard?.profileId || studentName).trim();
+            const months = [...new Set((Array.isArray(guard?.targetMonths) ? guard.targetMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+            const receiptEntry = prepared.find(entry => {
+                const payload = entry.payload || {};
+                const receiptName = String(payload.studentName || payload.description || '').trim();
+                const receiptProfile = String(payload.profileId || receiptName).trim();
+                const receiptMonths = [...new Set((Array.isArray(payload.packageMonths) ? payload.packageMonths : []).map(_normalizeMonth).filter(Boolean))];
+                return (receiptName === studentName || receiptProfile === profileId) && months.every(month => receiptMonths.includes(month));
+            });
+            if (!studentName || !profileId || !months.length || !receiptEntry) {
+                throw Object.assign(new Error('Không thể tạo khóa chống thu trùng cho học phí.'), { code:'tuition/claim-plan-invalid' });
+            }
+            receiptEntry.payload = { ...receiptEntry.payload, tuitionClaimSchema: 'tuition-claim-v1' };
+            return { guard, receiptEntry };
+        });
+
 
         const applyWrites = writer => {
             for (const entry of prepared) {
@@ -2009,30 +2062,23 @@ export const FinanceService = {
                 if (!name) throw new Error('[FinanceService] Atomic plan thiếu profileKey.');
                 writer.update(doc(db, 'clubs', clubId, 'profiles', name), entry.data || {});
             }
+            for (const plan of tuitionClaimPlans) this.stageTuitionClaims(writer, plan.receiptEntry.ref, plan.guard, Number(plan.receiptEntry.payload?.amount || 0));
         };
 
         if (transactions.length) this.invalidateMonthProjection();
         try {
-            if (guarded) {
-                if (typeof runTransaction !== 'function') {
-                    throw Object.assign(new Error('Chưa tải được Firestore transaction để chống thu trùng.'), { code:'finance/transaction-guard-unavailable' });
-                }
-                await runTransaction(db, async transaction => {
-                    if (expectedContext && !_financialWriteContextCurrent(expectedContext)) {
-                        throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
-                    }
-                    for (const guard of tuitionGuards) {
-                        await this.guardAtomicPaymentTransaction(transaction, { expectedContext, tuition:guard });
-                    }
-                    for (const entry of examPrepared) {
-                        await this.guardAtomicPaymentTransaction(transaction, { expectedContext, examIntent:entry.input.examIntent });
-                    }
-                    applyWrites(transaction);
-                }, { maxAttempts: 1 });
-            } else {
-                if (typeof writeBatch !== 'function') throw new Error('[FinanceService] Firestore atomic batch chưa sẵn sàng.');
-                const batch = writeBatch(db); applyWrites(batch); await batch.commit();
+            // R6: payment commits intentionally avoid client-side Firestore transactions.
+            // The previous transaction guard issued batchGet before every commit; on the
+            // hosted tenant this endpoint is currently throttled (429), so Thu/Hủy failed
+            // before any write. Duplicate protection now lives in deterministic tuition
+            // claim creates and the existing exam participant claim + Firestore Rules.
+            if (typeof writeBatch !== 'function') throw new Error('[FinanceService] Firestore atomic batch chưa sẵn sàng.');
+            if (expectedContext && !_financialWriteContextCurrent(expectedContext)) {
+                throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
             }
+            const batch = writeBatch(db);
+            applyWrites(batch);
+            await batch.commit();
         } catch (error) {
             const recovered = expectedContext && newReceiptRef
                 && await this.confirmReceiptAfterCommitError(error, newReceiptRef, expectedContext);
@@ -2272,6 +2318,14 @@ export const FinanceService = {
                 allowRegression: true, removedMonths: removeMonths,
             }) || '';
             transaction.delete(receiptRef);
+            // R6 tuition claims are the deterministic duplicate lock. Delete the
+            // corresponding month claims in the same atomic reversal so the debt
+            // can be collected again after a legitimate receipt deletion.
+            if (stored.tuitionClaimSchema === 'tuition-claim-v1') {
+                for (const month of storedMonths) {
+                    transaction.delete(doc(db, 'clubs', context.clubId, 'tuitionClaims', `${name}__${month}`));
+                }
+            }
             transaction.update(profileRef, {
                 paidUntil,
                 paidMonths: remainingPaidMonths,

@@ -1,6 +1,6 @@
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isTypedFinancialDocument, isExamComponent, isExamPeriod, resolveExamPeriod } from "./examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { createExamParticipantResolver, examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+import { EXAM_CANCELLATION_FIELD, receiptExamCancellation } from "./examCancellation.js?v=a9r18-r15-1-batch-authority-r6-20261208";
 
 const FEE = 'Lệ phí thi';
 const EXPENSE = 'Chi phí kỳ thi';

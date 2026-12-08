@@ -43,7 +43,7 @@ state.set(root,{examEnabled:true}); state.set(ppath,{displayName:'Võ Sinh A',st
 globalThis.__store={db,clubId,auth:{currentUser:{uid}},currentUser:{uid},profiles:{[profileId]:state.get(ppath)},transactions:[{...decodeFinancialDocument(original,receiptId),id:receiptId}],selectedMonth:'2026-12'};
 
 const context={clubId,uid,role:'admin'};
-const cancel=await commitExamCancellation({sdk:globalThis._fb_init,db,context,id:{receiptId,profileId,period},reason:'Hủy để thu lại',assertCurrent:()=>{}});
+const cancel=await commitExamCancellation({sdk:globalThis._fb_init,db,context,id:{receiptId,profileId,period,revision:'direct-payment-v1',amount:250000},reason:'Hủy để thu lại',assertCurrent:()=>{}});
 assert.equal(cancel.status,'CANCELLED');
 assert.equal(state.has(claim),false,'active claim must be deleted');
 assert(state.get(txpath).examCancellationR15,'receipt must retain cancellation history');

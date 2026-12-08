@@ -15,7 +15,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-batch-authority-r6-20261208";
 
 // ── Internal helpers (không export) ──────────────────────────────
 

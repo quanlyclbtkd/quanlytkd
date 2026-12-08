@@ -1,6 +1,6 @@
 # A9R18 R15.1 — Transaction Retry + Cancel UI R5
 
-Build: `a9r18-r15-1-transaction-retry-cancel-r5-20261208`
+Build: `a9r18-r15-1-batch-authority-r6-20261208`
 
 ## Root causes
 
