@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});

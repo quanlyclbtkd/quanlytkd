@@ -284,8 +284,11 @@ service cloud.firestore {
         allow create, delete: if examNormalWritesOpen() && (isClubAdmin(clubId) || isSuperAdmin());
         // Tuition settlement is independent from exam-history normalization. A pending
         // Thi đai fence must not freeze paidUntil/paidMonths for ordinary tuition.
+        // Evaluate the zero-read tuition-only branch first. This is logically
+        // equivalent to the previous OR but avoids an unnecessary club document
+        // lookup for every paidUntil/paidMonths rollback in a batched delete.
         allow update: if (isClubAdmin(clubId) || isSuperAdmin())
-          && (examNormalWritesOpen() || tuitionPaymentFieldsOnly());
+          && (tuitionPaymentFieldsOnly() || examNormalWritesOpen());
       }
 
       // Collection legacy; giữ cùng chính sách với profiles.
@@ -905,7 +908,8 @@ service cloud.firestore {
           && (type == 'Học phí'
             || (months is list && months.size() > 0)
             || validTuitionMonthR16(receipt.get('paymentMonth', ''))
-            || validTuitionMonthR16(receipt.get('txMonth', '')));
+            || validTuitionMonthR16(receipt.get('txMonth', ''))
+            || validTuitionMonthR16(receipt.get('month', '')));
       }
       function validTuitionDeleteAuditR18(data, receiptId) {
         let receiptPath = examReceipt(receiptId);
@@ -916,14 +920,21 @@ service cloud.firestore {
         let packageMonths = receipt.get('packageMonths', []);
         let receiptMonthsMatch = (packageMonths is list && packageMonths.toSet() == data.receiptMonths.toSet())
           || (data.receiptMonths.size() == 1
-            && (receipt.get('paymentMonth', '') == data.receiptMonths[0] || receipt.get('txMonth', '') == data.receiptMonths[0]));
+            && (receipt.get('paymentMonth', '') == data.receiptMonths[0]
+              || receipt.get('txMonth', '') == data.receiptMonths[0]
+              || receipt.get('month', '') == data.receiptMonths[0]));
         let receiptMonthsRawMatch = (packageMonths is list && packageMonths.size() > 0 && packageMonths == data.receiptMonthsRaw)
           || (packageMonths is list && packageMonths.size() == 0 && data.receiptMonthsRaw.size() == 1
-            && (receipt.get('paymentMonth', null) == data.receiptMonthsRaw[0] || receipt.get('txMonth', null) == data.receiptMonthsRaw[0]));
+            && (receipt.get('paymentMonth', null) == data.receiptMonthsRaw[0]
+              || receipt.get('txMonth', null) == data.receiptMonthsRaw[0]
+              || receipt.get('month', null) == data.receiptMonthsRaw[0]));
         let actualClaimSchema = receipt.get('tuitionClaimSchema', '');
         let paidUntilPresent = beforeProfile.keys().hasAny(['paidUntil']);
         let paidMonthsPresent = beforeProfile.keys().hasAny(['paidMonths']);
-        return (isSuperAdmin() || isClubAdmin(clubId))
+        // Normal club admins are the common path for tuition deletion. Check
+        // that authority first so Rules can short-circuit without probing the
+        // separate SuperAdmin principal document on every valid admin delete.
+        return (isClubAdmin(clubId) || isSuperAdmin())
           && data.keys().hasOnly(['schema','receiptId','profileDocId','profileId','receiptMonths','receiptMonthsRaw','removedMonths',
             'expectedPaidUntil','expectedPaidUntilPresent','expectedPaidUntilRaw',
             'expectedPaidMonths','expectedPaidMonthsPresent','expectedPaidMonthsRaw',
@@ -984,8 +995,9 @@ service cloud.firestore {
 
       match /tuitionDeleteAudits/{receiptId} {
         allow get, list: if isSuperAdmin() || isClubAdmin(clubId);
-        allow create: if !exists(tuitionDeleteAuditPathR18(receiptId))
-          && validTuitionDeleteAuditR18(request.resource.data, receiptId);
+        // `create` already means the document does not exist before this request;
+        // the explicit exists() check was redundant and consumed one Rules access.
+        allow create: if validTuitionDeleteAuditR18(request.resource.data, receiptId);
         allow update, delete: if false;
       }
 

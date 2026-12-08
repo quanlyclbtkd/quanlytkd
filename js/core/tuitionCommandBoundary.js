@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -821,7 +821,8 @@ export const TuitionCommandBoundary = Object.freeze({
         const rawReceiptMonths = Array.isArray(exactServerReceipt.packageMonths) && exactServerReceipt.packageMonths.length
           ? exactServerReceipt.packageMonths.slice()
           : [Object.hasOwn(exactServerReceipt, 'paymentMonth') ? exactServerReceipt.paymentMonth
-            : (Object.hasOwn(exactServerReceipt, 'txMonth') ? exactServerReceipt.txMonth : (deletedMonths[0] || ''))]
+            : (Object.hasOwn(exactServerReceipt, 'txMonth') ? exactServerReceipt.txMonth
+              : (Object.hasOwn(exactServerReceipt, 'month') ? exactServerReceipt.month : (deletedMonths[0] || '')))]
               .filter(value => value !== undefined && value !== null && value !== '');
         const paidUntilPresent = Object.hasOwn(latestProfile, 'paidUntil');
         const paidMonthsPresent = Object.hasOwn(latestProfile, 'paidMonths');

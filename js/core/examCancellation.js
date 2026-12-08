@@ -1,4 +1,4 @@
-export const EXAM_EXPORT_RELEASE = 'a9r18-r15-1-finance-integrity-r10-20261208';
+export const EXAM_EXPORT_RELEASE = 'a9r18-r15-1-finance-delete-rules-r11-20261208';
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from './examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 

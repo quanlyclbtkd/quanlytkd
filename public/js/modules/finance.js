@@ -7,8 +7,8 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
-import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-payment-incident-20261207";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 
@@ -292,7 +292,7 @@ export function initFinance() {
             if (!isTuitionOnly) window.recordFinancialActionAudit?.('transaction.delete','error',{...genericAuditPayload,error:error?.message||String(error)},{intent:intent});
             console.error('[deleteTx] failed:', error);
             if (denied) {
-                window.showToast?.('❌ Firestore Rules hiện tại không khớp luồng xóa/hoàn nợ. Hãy deploy firestore.rules cùng đúng build tài chính đang chạy.', 'error');
+                window.showToast?.('❌ Firestore từ chối gói xóa/hoàn nợ (permission-denied). Không có dữ liệu nào được ghi. Hãy kiểm tra Rules cùng build, quyền Admin và CAS của phiếu.', 'error');
             } else if (error?.partialWrite === true && error?.transactionDeleted === true) {
                 window.showToast?.('⚠️ Giao dịch đã được xóa nhưng hồ sơ học phí chưa đối chiếu xong. Hệ thống đã làm mới dữ liệu; không bấm Xóa lại.', 'error');
             } else {
@@ -810,7 +810,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r10-20261208").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -993,7 +993,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-finance-integrity-r10-20261208");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1108,7 +1108,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-finance-integrity-r10-20261208");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

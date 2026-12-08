@@ -29,4 +29,4 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
+export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";

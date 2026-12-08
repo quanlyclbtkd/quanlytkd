@@ -1,4 +1,4 @@
-import { AUTOMATIC_EXAM_SCHEMA, automaticExamCoverage } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
+import { AUTOMATIC_EXAM_SCHEMA, automaticExamCoverage } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { isExamPeriod, resolveExamPeriod } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { buildInventoryBody, encodeFirestore, transactionInventoryFields }
     from '../core/examHistoryInventory.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
