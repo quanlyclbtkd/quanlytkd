@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "cases": [
+    "quickpay-no-client-batchGet",
+    "multiitem-no-payment-batchGet",
+    "cancel-no-client-batchGet",
+    "finance-exam-row-huy",
+    "ordinary-tuition-delete-preserved",
+    "paid-section-hidden",
+    "r7-build-token"
+  ]
+}

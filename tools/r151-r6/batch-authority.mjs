@@ -40,7 +40,7 @@ for (const token of [
   'allow delete: if deleteTuitionClaimR16(resource.data);',
 ]) assert(rules.includes(token), `rules token missing: ${token}`);
 
-assert(finance.includes("transaction.delete(doc(db, 'clubs', context.clubId, 'tuitionClaims'"), 'tuition delete must release deterministic month claims');
+assert(finance.includes("transaction.delete(doc(db, 'clubs', context.clubId, 'tuitionClaims'") || finance.includes("batch.delete(doc(db, 'clubs', context.clubId, 'tuitionClaims'"), 'tuition delete must release deterministic month claims');
 
 assert(rules.includes("tuitionPaymentFieldsOnly()"), 'profile tuition payment update must be independent from exam fence');
 assert(!rules.includes("function cancellationReceiptScopeR15() {\n        let club = get(clubPathR14()).data;\n        return club.get('examEnabled', true) != false\n          && !examFencePending"), 'exact cancellation must not depend on whole-quarter fence');

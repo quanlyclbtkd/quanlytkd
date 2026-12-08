@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -777,7 +777,8 @@ export const TuitionCommandBoundary = Object.freeze({
         // Read only this athlete's authoritative server profile + bounded receipt lanes
         // BEFORE destructive mutation. Unlike the old path, a missing month-wide coverage
         // marker can no longer leave the receipt deleted while paidUntil/paidMonths remain stale.
-        const server = await service.getTuitionProfileForWrite?.({ studentName, expectedContext: operationContext });
+        const server = await (service.getTuitionProfileForDelete?.({ studentName, expectedContext: operationContext })
+          || service.getTuitionProfileForWrite?.({ studentName, expectedContext: operationContext }));
         if (!server?.profile || !contextCurrent()) throw staleError();
         const latestProfile = server.profile;
         // getTuitionProfileForWrite() reads the exact Firestore document at profiles/{studentName}.
@@ -798,6 +799,10 @@ export const TuitionCommandBoundary = Object.freeze({
           throw new Error('[TuitionCommandBoundary] Canonical delete reconciliation helper chưa sẵn sàng.');
         }
         const profileWithId = { ...latestProfile, profileId: deleteProfileId };
+        const exactServerReceipt = (evidence.rows || []).find(row => String(row.id || '') === id);
+        if (!exactServerReceipt) {
+          throw Object.assign(new Error('Không xác minh được phiếu học phí cần xóa trên máy chủ.'), { code:'tuition/delete-receipt-unverified' });
+        }
         const projection = _settlementReceiptProjection(profileWithId, studentName, deletedMonths,
           (evidence.rows || []).filter(row => String(row.id || '') !== id));
         if (projection.ambiguous) {
@@ -805,6 +810,11 @@ export const TuitionCommandBoundary = Object.freeze({
         }
         const remainingTxMonths = canonical.extractTuitionTransactionMonths(profileWithId, studentName, { transactions: projection.rows });
         const monthsToRemove = deletedMonths.filter(month => !remainingTxMonths.includes(month));
+        const currentPaidMonths = _normalizeMonths(latestProfile.paidMonths || []);
+        const nextPaidMonths = currentPaidMonths.filter(month => !monthsToRemove.includes(month));
+        const nextPaidUntil = canonical.reconcilePaidUntilFromMonthEvidence(latestProfile, nextPaidMonths, {
+          allowRegression: true, removedMonths: monthsToRemove,
+        }) || '';
         server.assertCurrent?.(); evidence.assertCurrent?.();
 
         const atomic = await service.deleteTuitionReceiptAtomic?.({
@@ -814,8 +824,11 @@ export const TuitionCommandBoundary = Object.freeze({
           expectedReceiptMonths: deletedMonths,
           monthsToRemove,
           expectedPaidUntil: normalizeYYYYMM(latestProfile.paidUntil) || '',
-          expectedPaidMonths: _normalizeMonths(latestProfile.paidMonths || []),
+          expectedPaidMonths: currentPaidMonths,
           expectedMutationRevision: String(latestProfile.tuitionMutationRevision || ''),
+          nextPaidUntil,
+          nextPaidMonths,
+          claimSchema: String(exactServerReceipt.tuitionClaimSchema || ''),
           expectedContext: operationContext,
         });
         if (!atomic?.primaryCommitted) throw new Error('Không xác nhận được giao dịch xóa học phí nguyên tử.');

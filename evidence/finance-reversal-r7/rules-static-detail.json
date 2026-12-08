@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "layer": "static Firestore Rules contract; not emulator execution",
+  "cases": [
+    {
+      "name": "Cancellation requires deleting active participant claim",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation claim delete helper exists",
+      "status": "PASS"
+    },
+    {
+      "name": "Participant claim delete is explicitly allowed through cancellation helper",
+      "status": "PASS"
+    },
+    {
+      "name": "Legacy retained-cancelled-claim helper is absent",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation still requires admin-or-owner operator",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation still requires matching cancellation audit create",
+      "status": "PASS"
+    }
+  ]
+}

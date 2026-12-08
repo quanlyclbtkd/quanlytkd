@@ -7,7 +7,7 @@ globalThis.window=globalThis;
 window.getBranchNameDisplay=x=>x;
 window.normalizeVNForSearch=x=>String(x||'').toLowerCase();
 const read=p=>fs.readFileSync(p,'utf8');
-const build='a9r18-r15-1-batch-authority-r6-20261208';
+const build='a9r18-r15-1-finance-reversal-r7-20261208';
 const finance=read('js/services/finance.service.js');
 const cancel=read('js/services/examCancellationTransaction.js');
 const app=read('app.js');
@@ -36,5 +36,5 @@ assert(trow.includes('legacy-delete'),'Ordinary tuition delete must remain');
 
 console.log(JSON.stringify({status:'PASS',cases:[
  'quickpay-no-client-batchGet','multiitem-no-payment-batchGet','cancel-no-client-batchGet',
- 'finance-exam-row-huy','ordinary-tuition-delete-preserved','paid-section-hidden','r6-build-token'
+ 'finance-exam-row-huy','ordinary-tuition-delete-preserved','paid-section-hidden','r7-build-token'
 ]},null,2));

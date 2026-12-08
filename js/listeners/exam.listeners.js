@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-batch-authority-r6-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;

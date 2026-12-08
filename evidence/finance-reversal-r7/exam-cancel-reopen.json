@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "cases": [
+    "cancel-deletes-active-claim",
+    "cancelled-history-reopens-unpaid",
+    "recollect-after-cancel-creates-new-claim",
+    "active-after-cancel-is-valid"
+  ]
+}

@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});

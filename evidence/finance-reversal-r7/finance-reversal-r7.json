@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "cases": [
+    "exam-receipt-single-encode-storage-ref",
+    "tuition-delete-no-client-batchGet",
+    "tuition-delete-no-runTransaction",
+    "tuition-delete-restores-paidUntil-and-paidMonths",
+    "tuition-delete-removes-month-claim",
+    "tuition-delete-audit-companion",
+    "cancel-checkpoint-v1-to-v2-migration",
+    "cancel-legacy-receipt-compatibility"
+  ]
+}

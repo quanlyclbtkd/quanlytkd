@@ -414,9 +414,12 @@ service cloud.firestore {
       match /settings/exam_export_checkpoint_r15 {
         allow create: if openCancellationCheckpointR15(request.resource.data)
           || advanceCancellationCheckpointR15(request.resource.data);
-        allow update: if resource.data.get('schema', '') == 'exam-cancellation-checkpoint-v2'
-          ? advanceCancellationCheckpointR15(request.resource.data)
-          : openCancellationCheckpointR15(request.resource.data);
+        // A legacy/v1 checkpoint must not permanently block a valid exact-receipt
+        // cancellation. `advanceCancellationCheckpointR15` is still bound to the
+        // same-batch cancellation audit + receipt transition, so this is not a free
+        // checkpoint overwrite.
+        allow update: if advanceCancellationCheckpointR15(request.resource.data)
+          || openCancellationCheckpointR15(request.resource.data);
         allow delete: if false;
       }
 
@@ -717,9 +720,9 @@ service cloud.firestore {
         return checkpointShapeR15(next) && next.period == marker.period && next.receiptId == marker.receiptId;
       }
       function cancellationOperatorR15() {
-        let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-        return user.get('clubId', '') == clubId && user.get('role', '') in ['admin', 'owner']
-          && !(user.get('status', 'active') in ['disabled', 'locked', 'suspended']);
+        // Reuse the canonical authorization helper so Owner/Admin/SuperAdmin follow
+        // the same server-authoritative role normalization as every other write.
+        return isSuperAdmin() || isClubAdmin(clubId);
       }
       function cancellationReceiptScopeR15() {
         let club = get(clubPathR14()).data;
@@ -749,6 +752,26 @@ service cloud.firestore {
           && !previous.keys().hasAny(['examCancellationR15']) && !existsAfter(claim)
           && !exists(record) && getAfter(record).data == marker;
       }
+      function cancellableExamReceiptR17(before, marker) {
+        let schema = before.get('financialSchemaR14', '');
+        let revision = before.get('examWriteRevision', '') != ''
+          ? before.get('examWriteRevision', '') : before.get('paymentRevision', '');
+        let profile = before.get('profileId', '') != '' ? before.get('profileId', '')
+          : (before.get('studentId', '') != '' ? before.get('studentId', '')
+          : (before.get('memberId', '') != '' ? before.get('memberId', '')
+          : (before.get('studentName', '') != '' ? before.get('studentName', '') : before.get('description', ''))));
+        let recordedExam = before.get('examAmount', 0);
+        let amount = recordedExam is int && recordedExam > 0 ? recordedExam
+          : (before.get('type', '') == 'Lệ phí thi' ? before.get('amount', 0) : 0);
+        let supportedShape = typedFinancialDocumentR14(before)
+          || schema == 'typed-payment-parts-v1'
+          || (schema == '' && recordedExam is int && recordedExam > 0);
+        return supportedShape && before.get('examPaidCancelled', false) == false
+          && before.get('type', '') != 'Chi phí kỳ thi'
+          && before.get('examPeriod', '') == marker.period && profile == marker.profileId
+          && revision == marker.revision && amount == marker.amount;
+      }
+
       function markCancelledReceiptR15(transactionId) {
         let before = resource.data;
         let after = request.resource.data;
@@ -756,9 +779,7 @@ service cloud.firestore {
         return signedIn() && !before.keys().hasAny(['examCancellationR15'])
           && after.diff(before).affectedKeys().hasOnly(['examCancellationR15'])
           && cancellationMarkerR15(marker) && marker.receiptId == transactionId
-          && typedFinancialDocumentR14(before) && before.get('examPaidCancelled', false) == false
-          && before.get('examPeriod', '') == marker.period && before.get('profileId', '') == marker.profileId
-          && before.get('examWriteRevision', '') == marker.revision && before.examAmount == marker.amount
+          && cancellableExamReceiptR17(before, marker)
           && cancellationOperatorR15() && cancellationReceiptScopeR15() && cancellationCompanionsR15(marker)
           && cancellationCheckpointMatchesR15(marker);
       }
@@ -814,6 +835,53 @@ service cloud.firestore {
         return isClubAdmin(clubId) && exists(receipt) && !existsAfter(receipt);
       }
 
+      function tuitionDeleteAuditPathR17(receiptId) {
+        return /databases/$(database)/documents/clubs/$(clubId)/tuitionDeleteAudits/$(receiptId);
+      }
+      function validTuitionDeleteAuditR17(data, receiptId) {
+        let receiptPath = examReceipt(receiptId);
+        let receipt = get(receiptPath).data;
+        let profilePath = /databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileDocId);
+        let beforeProfile = get(profilePath).data;
+        let afterProfile = getAfter(profilePath).data;
+        let receiptMonthsMatch = receipt.get('packageMonths', []) == data.receiptMonths
+          || (data.receiptMonths.size() == 1 && receipt.get('paymentMonth', '') == data.receiptMonths[0]);
+        return (isSuperAdmin() || isClubAdmin(clubId))
+          && data.keys().hasOnly(['schema','receiptId','profileDocId','profileId','receiptMonths','removedMonths',
+            'expectedPaidUntil','expectedPaidMonths','expectedMutationRevision','nextPaidUntil','nextPaidMonths',
+            'mutationRevision','actorUid','at'])
+          && data.schema == 'tuition-delete-audit-v1' && data.receiptId == receiptId
+          && validExamKey(data.profileDocId) && validExamKey(data.profileId)
+          && data.receiptMonths is list && data.receiptMonths.size() > 0 && data.receiptMonths.size() <= 12
+          && data.removedMonths is list && data.expectedPaidMonths is list && data.nextPaidMonths is list
+          && data.expectedPaidUntil is string && data.nextPaidUntil is string
+          && data.expectedMutationRevision is string && validExamKey(data.mutationRevision)
+          && data.actorUid == request.auth.uid && data.at == request.time
+          && exists(receiptPath) && !existsAfter(receiptPath) && ordinaryFinance(receipt)
+          && receipt.get('type', '') == 'Học phí' && receipt.get('tuitionClaimSchema', '') == 'tuition-claim-v1'
+          && (receipt.get('profileId', '') == data.profileId || receipt.get('studentName', '') == data.profileDocId
+            || receipt.get('description', '') == data.profileDocId)
+          && receiptMonthsMatch && exists(profilePath)
+          && beforeProfile.get('paidUntil', '') == data.expectedPaidUntil
+          && beforeProfile.get('paidMonths', []) == data.expectedPaidMonths
+          && beforeProfile.get('tuitionMutationRevision', '') == data.expectedMutationRevision
+          && afterProfile.get('paidUntil', '') == data.nextPaidUntil
+          && afterProfile.get('paidMonths', []) == data.nextPaidMonths
+          && afterProfile.get('tuitionMutationRevision', '') == data.mutationRevision
+          && afterProfile.diff(beforeProfile).affectedKeys().hasOnly(['paidUntil','paidMonths','tuitionMutationRevision']);
+      }
+      function tuitionDeleteCompanionR17(receiptId) {
+        let audit = tuitionDeleteAuditPathR17(receiptId);
+        return !exists(audit) && existsAfter(audit) && validTuitionDeleteAuditR17(getAfter(audit).data, receiptId);
+      }
+
+      match /tuitionDeleteAudits/{receiptId} {
+        allow get, list: if isSuperAdmin() || isClubAdmin(clubId);
+        allow create: if !exists(tuitionDeleteAuditPathR17(receiptId))
+          && validTuitionDeleteAuditR17(request.resource.data, receiptId);
+        allow update, delete: if false;
+      }
+
       match /tuitionClaims/{claimId} {
         allow get, list: if isClubAdmin(clubId) || isSuperAdmin();
         allow create: if createTuitionClaimR16(request.resource.data, claimId);
@@ -838,8 +906,10 @@ service cloud.firestore {
           ? markCancelledReceiptR15(transactionId)
           : !resource.data.keys().hasAny(['examCancellationR15']) && updateTransactionR14();
         allow delete: if !resource.data.keys().hasAny(['examCancellationR15'])
-          && (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data))
-          && (isClubAdmin(clubId) || isSuperAdmin());
+          && (isClubAdmin(clubId) || isSuperAdmin())
+          && (resource.data.get('tuitionClaimSchema', '') == 'tuition-claim-v1'
+            ? tuitionDeleteCompanionR17(transactionId)
+            : (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data)));
       }
 
       match /examObligations/{period}/cancellations/{receiptId} {

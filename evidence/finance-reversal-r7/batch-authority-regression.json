@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "cases": [
+    "tuition-batch-no-client-batchGet",
+    "tuition-deterministic-month-claims",
+    "multiitem-no-payment-transactionGuard",
+    "exam-payment-existing-claim-CAS-retained",
+    "cancel-batch-no-client-batchGet",
+    "cancel-rules-CAS-retained",
+    "tuition-delete-releases-month-claim"
+  ]
+}

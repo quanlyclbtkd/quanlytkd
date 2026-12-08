@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-batch-authority-r6-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-batch-authority-r6-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-reversal-r7-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -1119,6 +1119,35 @@ export const FinanceService = {
         return { profile:{ ...snapshot.data(), id:name }, assertCurrent, readCount:1 };
     },
 
+    async getTuitionProfileForDelete({ studentName, expectedContext = null } = {}) {
+        const name = String(studentName || '').trim();
+        const context = expectedContext || _financialWriteContext();
+        if (!name || !_financialWriteContextCurrent(context)) {
+            throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+        }
+        const assertCurrent = () => {
+            if (!_financialWriteContextCurrent(context)) {
+                throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+            }
+        };
+        const sdk = _sdk();
+        if (typeof sdk.getDocsFromServer !== 'function' || typeof sdk.query !== 'function'
+            || typeof sdk.where !== 'function' || typeof sdk.documentId !== 'function' || typeof sdk.limit !== 'function') {
+            return this.getTuitionProfileForWrite({ studentName:name, expectedContext:context });
+        }
+        const col = sdk.collection(context.db || _db(), 'clubs', context.clubId, 'profiles');
+        const q = sdk.query(col, sdk.where(sdk.documentId(), '==', name), sdk.limit(1));
+        const snapshot = await readWithDeadline(() => sdk.getDocsFromServer(q), undefined, assertCurrent);
+        assertCurrent();
+        if (!isServerConfirmedSnapshot(snapshot) || !Array.isArray(snapshot.docs)) {
+            throw Object.assign(new Error('Chưa xác minh được hồ sơ học phí từ máy chủ.'), { code:'finance/snapshot-unverified' });
+        }
+        if (snapshot.docs.length !== 1 || snapshot.docs[0].id !== name) {
+            throw Object.assign(new Error('Không tìm thấy hồ sơ võ sinh trên máy chủ.'), { code:'tuition/profile-missing' });
+        }
+        return { profile:{ ...snapshot.docs[0].data(), id:name }, assertCurrent, readCount:1, transport:'run-query' };
+    },
+
     async getTuitionReceiptEvidenceForWrite({ studentName, profileId = '', targetMonths = [], expectedContext = null } = {}) {
         const name = String(studentName || '').trim();
         const stableId = String(profileId || name).trim();
@@ -1727,7 +1756,12 @@ export const FinanceService = {
         if (fee !== intent.amount || ledger.byProfile[intent.profileId]?.amount !== fee) {
             throw _examError('exam/payment-changed', 'Quý thi hoặc lệ phí đã thay đổi. Vui lòng kiểm tra lại khoản thu.');
         }
-        batch.set(ref, payload);
+        // The transactions DocumentReference carries the financial converter.
+        // `payload` above is already encoded for storage, so writing it through the
+        // converter would encode it a second time and reject paymentPartsR14/examDisplayR14.
+        // Write the already-encoded bytes through a raw reference exactly once.
+        const storageRef = typeof ref?.withConverter === 'function' ? ref.withConverter(null) : ref;
+        batch.set(storageRef, payload);
         batch.set(_claimRef(intent, intent.period, intent.profileId), { receiptId: ref.id, amount: fee, origin: 'payment', authorityRevision: intent.revision });
         return payload;
     },
@@ -2247,96 +2281,81 @@ export const FinanceService = {
 
     /**
      * Delete one pure tuition receipt and reverse paidMonths/paidUntil atomically.
-     * The caller supplies direct server evidence for the same athlete; this method
-     * re-reads the exact receipt + profile in the Firestore transaction so a failed
-     * profile rollback can never leave a deleted receipt with stale debt state.
+     * The caller first obtains direct server evidence for this athlete. The commit
+     * itself is one writeBatch with an immutable tuitionDeleteAudit companion; Rules
+     * compare the pre-read profile state to the current server state via get/getAfter.
+     * This removes client batchGet/transaction retry while preserving CAS semantics.
      */
     async deleteTuitionReceiptAtomic({ txId, studentName, profileId = '', expectedReceiptMonths = [], monthsToRemove = [],
-        expectedPaidUntil = '', expectedPaidMonths = [], expectedMutationRevision = '', expectedContext = null } = {}) {
+        expectedPaidUntil = '', expectedPaidMonths = [], expectedMutationRevision = '', nextPaidUntil = '', nextPaidMonths = [],
+        claimSchema = '', expectedContext = null } = {}) {
         const id = String(txId || '').trim();
         const name = String(studentName || '').trim();
         const stableId = String(profileId || name).trim();
         const receiptMonths = [...new Set((Array.isArray(expectedReceiptMonths) ? expectedReceiptMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
         const removeMonths = [...new Set((Array.isArray(monthsToRemove) ? monthsToRemove : []).map(_normalizeMonth).filter(Boolean))].sort();
-        const expectedMonths = [...new Set((Array.isArray(expectedPaidMonths) ? expectedPaidMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
+        const expectedMonths = [...new Set((Array.isArray(expectedPaidMonths) ? expectedPaidMonths : []).map(_normalizeMonth).filter(Boolean))];
+        const finalMonths = [...new Set((Array.isArray(nextPaidMonths) ? nextPaidMonths : []).map(_normalizeMonth).filter(Boolean))];
         const context = expectedContext || _financialWriteContext();
         if (!id || !name || !stableId || !receiptMonths.length || !_financialWriteContextCurrent(context)) {
             throw Object.assign(new Error('Không đủ dữ liệu để hoàn nguyên học phí.'), { code:'tuition/delete-invalid' });
         }
         const sdk = _sdk();
-        const { doc, runTransaction } = sdk;
-        if (typeof doc !== 'function' || typeof runTransaction !== 'function') {
-            throw Object.assign(new Error('Firestore transaction chưa sẵn sàng để xóa học phí.'), { code:'tuition/delete-transaction-unavailable' });
+        const { doc, writeBatch, serverTimestamp } = sdk;
+        if (typeof doc !== 'function' || typeof writeBatch !== 'function' || typeof serverTimestamp !== 'function') {
+            throw Object.assign(new Error('Firestore atomic batch chưa sẵn sàng để xóa học phí.'), { code:'tuition/delete-batch-unavailable' });
         }
         const db = _db();
         const receiptRef = doc(db, 'clubs', context.clubId, 'transactions', id);
+        const rawReceiptRef = typeof receiptRef?.withConverter === 'function' ? receiptRef.withConverter(null) : receiptRef;
         const profileRef = doc(db, 'clubs', context.clubId, 'profiles', name);
-        const canonical = window.TuitionDebtCanonical;
-        const analyzer = window.TransactionDeleteIntegrity?.analyzeTransactionDeleteImpact;
-        if (!canonical?.reconcilePaidUntilFromMonthEvidence || typeof analyzer !== 'function') {
-            throw Object.assign(new Error('Owner hoàn nguyên học phí chưa sẵn sàng.'), { code:'tuition/delete-owner-unavailable' });
-        }
+        const auditRef = doc(db, 'clubs', context.clubId, 'tuitionDeleteAudits', id);
         const expectedUntil = _normalizeMonth(expectedPaidUntil) || '';
+        const resultUntil = _normalizeMonth(nextPaidUntil) || '';
         const expectedRevision = String(expectedMutationRevision || '');
         const mutationRevision = `delete:${id}:${Date.now().toString(36)}`;
-        const sameMonths = (left, right) => JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
         const assertCurrent = () => {
             if (!_financialWriteContextCurrent(context)) {
                 throw Object.assign(new Error('Financial write context đã thay đổi.'), { code:'finance/write-context-stale' });
             }
         };
-        return runTransaction(db, async transaction => {
-            assertCurrent();
-            const receiptSnap = await transaction.get(receiptRef);
-            const profileSnap = await transaction.get(profileRef);
-            assertCurrent();
-            if (!receiptSnap.exists()) {
-                throw Object.assign(new Error('Phiếu học phí đã không còn tồn tại.'), { code:'tuition/delete-receipt-missing' });
+        assertCurrent();
+        const batch = writeBatch(db);
+        batch.delete(rawReceiptRef);
+        if (claimSchema === 'tuition-claim-v1') {
+            for (const month of receiptMonths) {
+                batch.delete(doc(db, 'clubs', context.clubId, 'tuitionClaims', `${name}__${month}`));
             }
-            if (!profileSnap.exists()) {
-                throw Object.assign(new Error('Không tìm thấy hồ sơ võ sinh.'), { code:'tuition/profile-missing' });
-            }
-            const stored = { ...receiptSnap.data(), id };
-            const impact = analyzer(stored);
-            const storedMonths = [...new Set((impact?.tuitionMonths || []).map(_normalizeMonth).filter(Boolean))].sort();
-            if (!impact?.isPureTuition || impact.hasInventory || impact.isMixedBundle || !sameMonths(storedMonths, receiptMonths)) {
-                throw Object.assign(new Error('Phiếu trên máy chủ đã thay đổi; chưa xóa.'), { code:'tuition/delete-receipt-stale' });
-            }
-            const storedProfileId = String(stored.profileId || stored.memberId || name).trim();
-            if (storedProfileId && storedProfileId !== stableId && String(stored.description || stored.studentName || '').trim() !== name) {
-                throw Object.assign(new Error('Phiếu không còn thuộc đúng võ sinh.'), { code:'tuition/delete-profile-mismatch' });
-            }
-            const profile = profileSnap.data() || {};
-            const currentPaidMonths = [...new Set((Array.isArray(profile.paidMonths) ? profile.paidMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
-            const currentUntil = _normalizeMonth(profile.paidUntil) || '';
-            const currentRevision = String(profile.tuitionMutationRevision || '');
-            if (currentUntil !== expectedUntil || !sameMonths(currentPaidMonths, expectedMonths) || currentRevision !== expectedRevision) {
-                throw Object.assign(new Error('Hồ sơ học phí vừa thay đổi; hãy thực hiện lại thao tác xóa.'), { code:'tuition/delete-evidence-stale' });
-            }
-            const remainingPaidMonths = currentPaidMonths.filter(month => !removeMonths.includes(month));
-            const paidUntil = canonical.reconcilePaidUntilFromMonthEvidence(profile, remainingPaidMonths, {
-                allowRegression: true, removedMonths: removeMonths,
-            }) || '';
-            transaction.delete(receiptRef);
-            // R6 tuition claims are the deterministic duplicate lock. Delete the
-            // corresponding month claims in the same atomic reversal so the debt
-            // can be collected again after a legitimate receipt deletion.
-            if (stored.tuitionClaimSchema === 'tuition-claim-v1') {
-                for (const month of storedMonths) {
-                    transaction.delete(doc(db, 'clubs', context.clubId, 'tuitionClaims', `${name}__${month}`));
-                }
-            }
-            transaction.update(profileRef, {
-                paidUntil,
-                paidMonths: remainingPaidMonths,
-                tuitionMutationRevision: mutationRevision,
-            });
-            return {
-                ok:true, transactionDeleted:true, primaryCommitted:true, txId:id,
-                paidUntil, paidMonths:remainingPaidMonths, removedMonths:removeMonths,
-                mutationRevision,
-            };
-        }, { maxAttempts: 1 });
+        }
+        batch.update(profileRef, {
+            paidUntil: resultUntil,
+            paidMonths: finalMonths,
+            tuitionMutationRevision: mutationRevision,
+        });
+        batch.set(auditRef, {
+            schema:'tuition-delete-audit-v1',
+            receiptId:id,
+            profileDocId:name,
+            profileId:stableId,
+            receiptMonths,
+            removedMonths:removeMonths,
+            expectedPaidUntil:expectedUntil,
+            expectedPaidMonths:expectedMonths,
+            expectedMutationRevision:expectedRevision,
+            nextPaidUntil:resultUntil,
+            nextPaidMonths:finalMonths,
+            mutationRevision,
+            actorUid:String(context.uid || ''),
+            at:serverTimestamp(),
+        });
+        assertCurrent();
+        await batch.commit();
+        assertCurrent();
+        return {
+            ok:true, transactionDeleted:true, primaryCommitted:true, txId:id,
+            paidUntil:resultUntil, paidMonths:finalMonths, removedMonths:removeMonths,
+            mutationRevision, transport:'write-batch',
+        };
     },
 
     /**
