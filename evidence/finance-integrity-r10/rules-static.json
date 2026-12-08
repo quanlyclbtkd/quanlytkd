@@ -1,0 +1,13 @@
+{
+  "bytes": 74174,
+  "braceOpen": 231,
+  "braceClose": 231,
+  "parenOpen": 1407,
+  "parenClose": 1407,
+  "auditAccessCalls": 4,
+  "receiptCompanionAccessCalls": 1,
+  "claimCompanionAccessCalls": 1,
+  "estimatedTwoMonthSourceCalls": 7,
+  "estimatedTwelveMonthSourceCalls": 17,
+  "status": "PASS"
+}

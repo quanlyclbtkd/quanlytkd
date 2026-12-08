@@ -15,7 +15,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
+import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
 
 // ── Internal helpers (không export) ──────────────────────────────
 

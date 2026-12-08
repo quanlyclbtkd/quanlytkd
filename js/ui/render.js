@@ -57,7 +57,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
+} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
 import {
     computeAndCacheStudents,
     getStudentsSummary,

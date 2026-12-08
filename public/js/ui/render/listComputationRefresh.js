@@ -43,7 +43,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     isFinanceSemanticSourceFresh,
-} from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
+} from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
 import {
     computeAndCacheStudents,
     getStudentsSummary,

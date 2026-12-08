@@ -919,34 +919,41 @@ service cloud.firestore {
             && (receipt.get('paymentMonth', '') == data.receiptMonths[0] || receipt.get('txMonth', '') == data.receiptMonths[0]));
         let receiptMonthsRawMatch = (packageMonths is list && packageMonths.size() > 0 && packageMonths == data.receiptMonthsRaw)
           || (packageMonths is list && packageMonths.size() == 0 && data.receiptMonthsRaw.size() == 1
-            && (receipt.get('paymentMonth', '') == data.receiptMonthsRaw[0] || receipt.get('txMonth', '') == data.receiptMonthsRaw[0]));
+            && (receipt.get('paymentMonth', null) == data.receiptMonthsRaw[0] || receipt.get('txMonth', null) == data.receiptMonthsRaw[0]));
         let actualClaimSchema = receipt.get('tuitionClaimSchema', '');
+        let paidUntilPresent = beforeProfile.keys().hasAny(['paidUntil']);
+        let paidMonthsPresent = beforeProfile.keys().hasAny(['paidMonths']);
         return (isSuperAdmin() || isClubAdmin(clubId))
           && data.keys().hasOnly(['schema','receiptId','profileDocId','profileId','receiptMonths','receiptMonthsRaw','removedMonths',
-            'expectedPaidUntil','expectedPaidUntilRaw','expectedPaidMonths','expectedPaidMonthsRaw','expectedMutationRevision','nextPaidUntil','nextPaidMonths',
+            'expectedPaidUntil','expectedPaidUntilPresent','expectedPaidUntilRaw',
+            'expectedPaidMonths','expectedPaidMonthsPresent','expectedPaidMonthsRaw',
+            'expectedMutationRevision','nextPaidUntil','nextPaidMonths',
             'mutationRevision','claimSchema','actorUid','at'])
-          && data.schema == 'tuition-delete-audit-v3' && data.receiptId == receiptId
+          && data.schema == 'tuition-delete-audit-v4' && data.receiptId == receiptId
           && validExamKey(data.profileDocId) && validExamKey(data.profileId)
           && data.receiptMonths is list && data.receiptMonths.size() > 0 && data.receiptMonths.size() <= 12
           && data.receiptMonths.toSet().size() == data.receiptMonths.size()
           && data.receiptMonthsRaw is list && data.receiptMonthsRaw.size() > 0 && data.receiptMonthsRaw.size() <= 12
-          && data.removedMonths is list && data.expectedPaidMonths is list && data.expectedPaidMonthsRaw is list && data.nextPaidMonths is list
+          && data.removedMonths is list && data.expectedPaidMonths is list && data.nextPaidMonths is list
           && data.removedMonths.toSet().difference(data.receiptMonths.toSet()).size() == 0
           && data.nextPaidMonths.toSet() == data.expectedPaidMonths.toSet().difference(data.removedMonths.toSet())
-          && data.expectedPaidUntil is string && data.expectedPaidUntilRaw is string && data.nextPaidUntil is string
+          && data.expectedPaidUntil is string && data.nextPaidUntil is string
+          && data.expectedPaidUntilPresent is bool && data.expectedPaidMonthsPresent is bool
           && data.expectedMutationRevision is string && validExamKey(data.mutationRevision)
           && data.claimSchema in ['', 'tuition-claim-v1'] && data.claimSchema == actualClaimSchema
-          && allTuitionClaimsGoneR19(data)
           && data.actorUid == request.auth.uid && data.at == request.time
-          && exists(receiptPath) && !existsAfter(receiptPath) && pureTuitionReceiptR18(receipt)
+          && !existsAfter(receiptPath) && pureTuitionReceiptR18(receipt)
           && (receipt.get('profileId', '') == data.profileId || receipt.get('studentName', '') == data.profileDocId
             || receipt.get('description', '') == data.profileDocId)
-          && (receiptMonthsMatch || receiptMonthsRawMatch) && exists(profilePath)
-          // CAS compares the exact raw server representation. R8 normalized these
-          // fields before Rules saw them, so legacy formats such as 12/2026 were
-          // denied even though the semantic month was the same.
-          && beforeProfile.get('paidUntil', '') == data.expectedPaidUntilRaw
-          && beforeProfile.get('paidMonths', []) == data.expectedPaidMonthsRaw
+          && (receiptMonthsMatch || receiptMonthsRawMatch)
+          // Exact CAS preserves the server value and its type. Historical
+          // profiles may store paidUntil/paidMonths in legacy representations;
+          // R9 coerced them to String/[], causing permission-denied for only
+          // those students even when the semantic month was the same.
+          && data.expectedPaidUntilPresent == paidUntilPresent
+          && (!paidUntilPresent || beforeProfile.get('paidUntil', null) == data.expectedPaidUntilRaw)
+          && data.expectedPaidMonthsPresent == paidMonthsPresent
+          && (!paidMonthsPresent || beforeProfile.get('paidMonths', null) == data.expectedPaidMonthsRaw)
           && beforeProfile.get('tuitionMutationRevision', '') == data.expectedMutationRevision
           && afterProfile.get('paidUntil', '') == data.nextPaidUntil
           && afterProfile.get('paidMonths', []) == data.nextPaidMonths
@@ -955,18 +962,24 @@ service cloud.firestore {
       }
       function tuitionDeleteCompanionR18(receiptId) {
         let audit = tuitionDeleteAuditPathR18(receiptId);
-        return !exists(audit) && existsAfter(audit) && validTuitionDeleteAuditR18(getAfter(audit).data, receiptId);
+        let nextAudit = getAfter(audit).data;
+        // The audit document is validated by its own create rule. Do not invoke
+        // validTuitionDeleteAuditR18() a second time here: R9 duplicated
+        // receipt/profile/claim lookups and could exceed Firestore's 10/20
+        // document-access-call limits for batched writes.
+        return nextAudit.get('schema', '') == 'tuition-delete-audit-v4'
+          && nextAudit.get('receiptId', '') == receiptId;
       }
       function tuitionClaimDeleteCompanionR18(data) {
         let audit = tuitionDeleteAuditPathR18(data.receiptId);
         let nextAudit = getAfter(audit).data;
-        let receipt = tuitionClaimReceiptR16(data);
-        return (isSuperAdmin() || isClubAdmin(clubId)) && existsAfter(audit)
-          && nextAudit.get('schema', '') == 'tuition-delete-audit-v3'
+        // Each claim delete only links to the already-validated audit. The audit
+        // itself proves the receipt is deleted and the profile rollback is atomic.
+        // This keeps multi-month receipts under the batched-write rules budget.
+        return nextAudit.get('schema', '') == 'tuition-delete-audit-v4'
           && nextAudit.get('receiptId', '') == data.receiptId
           && nextAudit.get('profileDocId', '') == data.profileDocId
-          && data.month in nextAudit.get('receiptMonths', [])
-          && exists(receipt) && !existsAfter(receipt);
+          && data.month in nextAudit.get('receiptMonths', []);
       }
 
       match /tuitionDeleteAudits/{receiptId} {

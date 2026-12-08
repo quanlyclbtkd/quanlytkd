@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r9-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-integrity-r10-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -819,8 +819,12 @@ export const TuitionCommandBoundary = Object.freeze({
         server.assertCurrent?.(); evidence.assertCurrent?.();
 
         const rawReceiptMonths = Array.isArray(exactServerReceipt.packageMonths) && exactServerReceipt.packageMonths.length
-          ? exactServerReceipt.packageMonths.map(value => String(value ?? ''))
-          : [exactServerReceipt.paymentMonth || exactServerReceipt.txMonth || deletedMonths[0] || ''].filter(Boolean).map(String);
+          ? exactServerReceipt.packageMonths.slice()
+          : [Object.hasOwn(exactServerReceipt, 'paymentMonth') ? exactServerReceipt.paymentMonth
+            : (Object.hasOwn(exactServerReceipt, 'txMonth') ? exactServerReceipt.txMonth : (deletedMonths[0] || ''))]
+              .filter(value => value !== undefined && value !== null && value !== '');
+        const paidUntilPresent = Object.hasOwn(latestProfile, 'paidUntil');
+        const paidMonthsPresent = Object.hasOwn(latestProfile, 'paidMonths');
         const atomic = await service.deleteTuitionReceiptAtomic?.({
           txId: id,
           studentName,
@@ -829,9 +833,11 @@ export const TuitionCommandBoundary = Object.freeze({
           expectedReceiptMonthsRaw: rawReceiptMonths,
           monthsToRemove,
           expectedPaidUntil: normalizeYYYYMM(latestProfile.paidUntil) || '',
-          expectedPaidUntilRaw: latestProfile.paidUntil == null ? '' : String(latestProfile.paidUntil),
+          expectedPaidUntilPresent: paidUntilPresent,
+          expectedPaidUntilRaw: paidUntilPresent ? latestProfile.paidUntil : null,
           expectedPaidMonths: currentPaidMonths,
-          expectedPaidMonthsRaw: Array.isArray(latestProfile.paidMonths) ? latestProfile.paidMonths.slice() : [],
+          expectedPaidMonthsPresent: paidMonthsPresent,
+          expectedPaidMonthsRaw: paidMonthsPresent ? latestProfile.paidMonths : null,
           expectedMutationRevision: String(latestProfile.tuitionMutationRevision || ''),
           nextPaidUntil,
           nextPaidMonths,
