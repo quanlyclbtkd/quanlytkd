@@ -63,10 +63,14 @@ globalThis.FinanceService=FinanceService;
 const {TuitionCommandBoundary}=await import(pathToFileURL(path.join(source,'js/core/tuitionCommandBoundary.js')).href+`?t=${Date.now()}`);
 globalThis.TuitionCommandBoundary=TuitionCommandBoundary;
 
-function reset({duplicate=false}={}){
+function reset({duplicate=false,legacyMemberOnly=false}={}){
   state.clear(); failAtomic=false;
-  const profile={profileId,displayName:student,status:'active',branch:'CS1',paidUntil:'2026-12',paidMonths:['2026-11','2026-12'],tuitionFee:300000};
-  const tx={id:'tx-dec',type:'Học phí',description:student,studentName:student,profileId,branch:'CS1',amount:300000,date:'2026-12-08',txMonth:'2026-12',packageMonths:['2026-12'],accountingMonths:['2026-12']};
+  const profile=legacyMemberOnly
+    ? {memberId:'VS-001',displayName:student,status:'active',branch:'CS1',paidUntil:'2026-12',paidMonths:['2026-11','2026-12'],tuitionFee:300000}
+    : {profileId,displayName:student,status:'active',branch:'CS1',paidUntil:'2026-12',paidMonths:['2026-11','2026-12'],tuitionFee:300000};
+  const tx=legacyMemberOnly
+    ? {id:'tx-dec',type:'Học phí',description:student,studentName:student,memberId:'VS-001',branch:'CS1',amount:300000,date:'2026-12-08',txMonth:'2026-12',packageMonths:['2026-12'],accountingMonths:['2026-12']}
+    : {id:'tx-dec',type:'Học phí',description:student,studentName:student,profileId,branch:'CS1',amount:300000,date:'2026-12-08',txMonth:'2026-12',packageMonths:['2026-12'],accountingMonths:['2026-12']};
   state.set(ppath,structuredClone(profile)); state.set(`${tbase}/tx-dec`,structuredClone(tx));
   if(duplicate) state.set(`${tbase}/tx-dec-2`,{...structuredClone(tx),id:'tx-dec-2'});
   globalThis.__store={db,clubId,auth:{currentUser:{uid}},currentUser:{uid},profiles:{[student]:structuredClone(profile)},transactions:[structuredClone(tx)]};
@@ -102,8 +106,18 @@ assert.equal(state.has(`${tbase}/tx-dec`),true);
 assert.equal(state.get(ppath).paidUntil,'2026-12');
 assert.deepEqual(state.get(ppath).paidMonths,['2026-11','2026-12']);
 
+
+// 4. Legacy profiles may have memberId but no profileId. memberId is not the Firestore document key.
+tx=reset({legacyMemberOnly:true}); impact=TransactionDeleteIntegrity.analyzeTransactionDeleteImpact(tx);
+result=await TuitionCommandBoundary.deleteTuitionTransaction({txId:'tx-dec',transaction:tx,impact,source:'test'});
+assert.equal(result.primaryCommitted,true);
+assert.equal(state.has(`${tbase}/tx-dec`),false);
+assert.equal(state.get(ppath).paidUntil,'2026-11');
+assert.deepEqual(state.get(ppath).paidMonths,['2026-11']);
+
 console.log(JSON.stringify({status:'PASS',cases:[
   'delete-tuition-atomic-reopens-debt',
   'duplicate-receipt-keeps-month-paid',
-  'atomic-failure-keeps-receipt-and-profile'
+  'atomic-failure-keeps-receipt-and-profile',
+  'legacy-member-id-is-not-profile-document-key'
 ]},null,2));

@@ -893,8 +893,9 @@ window.invCustomCategories = [];
         }
         if (window.__store) { window.__store.financeChartInstance = financeChartInstance; window.__store.memberChartInstance = memberChartInstance; } // [Phase 2c] sync chart instances
         if (tabId === 'exam') {
-            if (window.requestExamQuarterRefresh) window.requestExamQuarterRefresh('exam-legacy-tab-entry');
-            else { window.renderExamList?.(); window.updateNextBeltPreview?.(); }
+            // Quarter reads are owned by mountExamListeners() in js/ui/tabs.js.
+            // Legacy tab presentation renders only; it must not start a second reader.
+            if (!window.requestExamQuarterRefresh) { window.renderExamList?.(); window.updateNextBeltPreview?.(); }
         }
         if(tabId === 'attendance') { const _attD = document.getElementById('att_date'); if(_attD && !_attD.value) _attD.value = getLocalToday(); if(typeof window.renderAttendanceList === 'function') window.renderAttendanceList(); }
         window.scrollTo({top: 0, behavior: 'smooth'});

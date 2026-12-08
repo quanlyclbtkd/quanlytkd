@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -711,8 +711,12 @@ export const TuitionCommandBoundary = Object.freeze({
 
     const deleteStudentName = String(analyzed?.studentName || tx.studentName || tx.description || '').trim();
     const deleteProfile = _profiles()[deleteStudentName] || {};
-    const deleteProfileId = _profileIdentity(deleteProfile, tx.profileId || tx.memberId || deleteStudentName);
-    const deleteProfileLaneKey = _profileLaneKey(operationContext.clubId, deleteProfileId);
+    // Firestore profile documents are keyed by the profile document key (the student name
+    // in this app). memberId is a business/member code and must never be treated as the
+    // document identity. The previous generic _profileIdentity() preferred memberId when
+    // profileId/id were absent, which falsely raised tuition/delete-profile-stale.
+    const deleteProfileId = String(tx.profileId || deleteProfile.profileId || deleteProfile.id || deleteStudentName).trim() || deleteStudentName;
+    const deleteProfileLaneKey = _profileLaneKey(operationContext.clubId, deleteStudentName);
     const operationToken = service.financialWriteContextToken?.(operationContext)
       || [operationContext.clubId, operationContext.uid, operationContext.generation, operationContext.sessionEpoch, operationContext.authGeneration].join('|');
     const deleteIdentity = `${operationToken}|${id}`;
@@ -768,7 +772,10 @@ export const TuitionCommandBoundary = Object.freeze({
         const server = await service.getTuitionProfileForWrite?.({ studentName, expectedContext: operationContext });
         if (!server?.profile || !contextCurrent()) throw staleError();
         const latestProfile = server.profile;
-        if (_profileIdentity(latestProfile, studentName) !== deleteProfileId) {
+        // getTuitionProfileForWrite() reads the exact Firestore document at profiles/{studentName}.
+        // Do not compare that document with memberId/profile aliases from the local cache; the
+        // exact receipt is re-validated against this same document again inside the transaction.
+        if (String(latestProfile.id || studentName).trim() !== studentName) {
           throw Object.assign(new Error('Hồ sơ võ sinh đã thay đổi.'), { code:'tuition/delete-profile-stale' });
         }
         const evidence = await service.getTuitionReceiptEvidenceForWrite?.({

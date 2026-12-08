@@ -55,7 +55,7 @@ import {
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { accountingComponents, getFinancialComponentAmountForMonth, hasExamAndOrdinaryCharges } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { quarterFromMonth, validDateMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { EXAM_EXPORT_RELEASE } from "../core/examCancellation.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { EXAM_EXPORT_RELEASE } from "../core/examCancellation.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 import { getTransactionBookingMonth, loadTransactionsForReportPeriod } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
 const resolveReportDisplayName = function(profileKey, profile) {
@@ -1119,9 +1119,10 @@ export function initReports() {
                 && !candidate.retainedEvidence && Array.isArray(candidate.ledger?.records) ? candidate : null;
         };
         const incomplete = 'Chưa tải đủ chứng từ quý để xuất danh sách đăng ký. Vui lòng tải lại dữ liệu quý.';
-        if (!available()) return window.showToast?.(incomplete);
         await _exportGuard.verifyRuntime();
-        await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true }));
+        // Export is the strict completeness lane. The normal Thi đai tab deliberately
+        // avoids aggregation counts to protect interactive quota and cancellation/payment UI.
+        await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true, strict: true }));
         let view = available();
         if (!view) return window.showToast?.(incomplete);
         if (!view.ledger.records.length) return window.showToast?.('Quý này không còn đăng ký có lệ phí hiệu lực.');

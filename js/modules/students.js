@@ -29,10 +29,10 @@
 
 import { getLocalToday, formatDate, formatMonth, formatMonthCompact, addMonthsToYYYYMM } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { escapeHtml } from '../utils/helpers.js';
-import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
-import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 
 const _registrationForms = new Map();
 const _registrationContext = () => JSON.stringify([window.__store?.clubId,window.__verifiedAuthContextState?.uid,window.__verifiedAuthContextState?.generation]);
@@ -1329,8 +1329,8 @@ export function initStudentPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("./students.js?v=a9r18-r15-1-delete-reversal-candidate-20261208").then(() => {}); // no-op — chỉ để IDE không warn
-        import("../services/students.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208").then(({ StudentService }) => {
+        import("./students.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208").then(() => {}); // no-op — chỉ để IDE không warn
+        import("../services/students.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208").then(({ StudentService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/students] __store chưa sẵn sàng'); return; }

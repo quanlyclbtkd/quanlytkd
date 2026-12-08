@@ -30,4 +30,4 @@
  */
 
 // Re-export tất cả từ file gốc để backward-compatible
-export { initStudents, initStudentPagination } from "../students.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+export { initStudents, initStudentPagination } from "../students.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";

@@ -1,5 +1,4 @@
 import { examParticipantIdentityPin } from './exam-participant-identity-r14/pin.mjs';
-#!/usr/bin/env node
 import { examUsability } from './exam-usability-r13/pin.mjs';
 import { examLegacyScope } from './exam-legacy-scope-r12/pin.mjs';
 import { examAutoCollection } from './exam-auto-collection-r11/pin.mjs';

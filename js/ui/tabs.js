@@ -54,7 +54,7 @@ import { runTabRenders, cleanupTabRenders, flushDirtyRenders } from './render/re
 // Phase 3.6: Listener Ownership Isolation — tab-scoped mount/cleanup
 import { cleanupListenersByTabId } from '../utils/listeners.js';
 import { mountAttendanceListeners, cleanupAttendanceListeners } from "../listeners/attendance.listeners.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 
 // ────────────────────────────────────────────────────────────────
 // PHASE 2C IMPLEMENTATION
@@ -92,7 +92,11 @@ export function switchTab(tabId) {
     const cacheIsReady = cache && Object.keys(cache).length > 0;
     if (!cacheIsReady) {
         if (tabId === 'dashboard' && store) return _switchToDashboard(store);
-        if (typeof window._legacySwitchTab === 'function') return window._legacySwitchTab(tabId);
+        if (typeof window._legacySwitchTab === 'function') {
+            const result = window._legacySwitchTab(tabId);
+            if (tabId === 'exam') mountExamListeners({ clubId: store?.clubId });
+            return result;
+        }
         const result = _minimalTabSwitch(tabId);
         if (tabId === 'exam') mountExamListeners({ clubId: store?.clubId });
         return result;

@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -244,7 +244,7 @@ function _examReadError(code, step) {
     return Object.assign(new Error(code), { code, step });
 }
 
-async function _readCompleteQuerySource({ col, source, constraints, matches, read, current, sealedCount = null, allowRewind }) {
+async function _readCompleteQuerySource({ col, source, constraints, matches, read, current, sealedCount = null, allowRewind, verifyCount = false }) {
     const sdk = _sdk();
     const baseQuery = sdk.query(col, ...constraints, sdk.orderBy(sdk.documentId()));
     const rows = new Map();
@@ -289,8 +289,9 @@ async function _readCompleteQuerySource({ col, source, constraints, matches, rea
             }
             const unique = rows.size + page.size;
             if (docs.length < EXAM_PAGE_SIZE) {
-                // Count before accepting a short page or advancing its cursor.
-                if (sealedCount === null) {
+                if (sealedCount === null && verifyCount) {
+                    // Strict export/audit lane only. Normal tab presentation deliberately avoids
+                    // aggregation queries so opening Thi đai cannot exhaust Firestore quota.
                     const aggregate = await read(`${source}/count`, () => {
                         countCalls++;
                         return sdk.getCountFromServer(baseQuery);
@@ -302,17 +303,20 @@ async function _readCompleteQuerySource({ col, source, constraints, matches, rea
                     if (expected !== null && expected !== count) throw _examReadError('source-count-changed', `${source}/count`);
                     expected = count;
                 }
-                if (unique < expected && allowRewind && !rewinds && pageCount < EXAM_MAX_PAGES) {
-                    suspect = page;
-                    rewinds++;
-                    continue;
+                if (expected !== null) {
+                    if (unique < expected && allowRewind && !rewinds && pageCount < EXAM_MAX_PAGES) {
+                        suspect = page;
+                        rewinds++;
+                        continue;
+                    }
+                    if (unique !== expected) throw _examReadError('source-count-mismatch', `${source}/end`);
                 }
-                if (unique !== expected) throw _examReadError('source-count-mismatch', `${source}/end`);
+                for (const [id, data] of page) rows.set(id, data);
                 complete = true;
-            } else if (expected !== null && unique > expected) {
-                throw _examReadError('source-count-mismatch', `${source}/page`);
+            } else {
+                if (expected !== null && unique > expected) throw _examReadError('source-count-mismatch', `${source}/page`);
+                for (const [id, data] of page) rows.set(id, data);
             }
-            for (const [id, data] of page) rows.set(id, data);
             if (complete) break;
             cursor = docs.at(-1);
         } catch (error) {
@@ -414,7 +418,7 @@ function _quarterSlotCurrent(slot) {
 }
 
 function _rememberExamExportEvidence(view, context, observation, checkedAt) {
-    if (view.verifiedComplete && !view.retainedEvidence && !view.accessDenied) {
+    if (view.verifiedComplete && view.strictCompleteness === true && !view.retainedEvidence && !view.accessDenied) {
         examExportEvidence.set(view, { context, observation, checkedAt });
     }
 }
@@ -517,7 +521,7 @@ async function _serverExamAuthority(context, period, read = (_step, operation) =
     }
 }
 
-async function _loadExamQuarterSlot(slot, current, read) {
+async function _loadExamQuarterSlot(slot, current, read, { verifyCount = false } = {}) {
     const sdk = _sdk(), { clubId, period, db } = slot.context;
     const observation = _examObservation(slot.context);
     const col = sdk.collection(db, 'clubs', clubId, 'transactions');
@@ -535,7 +539,7 @@ async function _loadExamQuarterSlot(slot, current, read) {
     const sealedCount = coverage?.phase === 'sealed-read-only' ? coverage.documents : null;
     if (!current()) return null;
     const exact = (source, constraints, matches, count = null) => _readCompleteQuerySource({ col, source, constraints,
-        matches, read, current, sealedCount:count, allowRewind:active || count !== null });
+        matches, read, current, sealedCount:count, allowRewind:active || count !== null, verifyCount });
     const canonical = await exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)],
         row => row.examPeriod === period.periodKey, sealedCount);
     if (!current()) return null;
@@ -621,7 +625,8 @@ async function _loadExamQuarterSlot(slot, current, read) {
     const directCollectionReady = !accessDenied && _examCollector(slot.context) && globalThis.navigator?.onLine !== false
         && !['exam/feature-disabled','exam/history-preparing'].includes(writeStatus.code);
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
-        verifiedComplete, canCollect: directCollectionReady, directCollectionReady, ledger, writeStatus,
+        verifiedComplete, strictCompleteness: verifyCount || checkedCoverage?.phase === 'sealed-read-only',
+        canCollect: directCollectionReady, directCollectionReady, ledger, writeStatus,
         cancellationTrial: verifiedComplete && slot.cancellationOptInVerified,
         coveragePhase: stableCoverage ? checkedCoverage.phase : '', coverageRevision: stableCoverage ? checkedCoverage.revision : null,
         queryComplete, retainedEvidence, accessDenied, readFailure, readFailureStep: firstFailure?.readFailureStep || null,
@@ -1323,7 +1328,7 @@ export const FinanceService = {
         return view;
     },
 
-    async loadExamQuarterEvidence({ refresh = false, afterPending = false, afterCommit = false, afterDrain = false } = {}) {
+    async loadExamQuarterEvidence({ refresh = false, afterPending = false, afterCommit = false, afterDrain = false, strict = false } = {}) {
         const context = _examContext();
         if (!context) {
             examQuarterSlot = null;
@@ -1332,10 +1337,11 @@ export const FinanceService = {
         const previous = examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db ? examQuarterSlot : null;
         if (previous?.flight) {
             // A commit or an invalidated hidden tab needs one pass after the read already in progress.
-            if ((refresh && afterPending) || previous.needsRefresh) {
+            if ((refresh && afterPending) || previous.needsRefresh || strict) {
                 previous.followupAfterCommit ||= afterCommit || previous.needsRefresh;
+                previous.followupStrict ||= strict;
                 previous.followup ||= previous.flight.then(() => _quarterSlotCurrent(previous)
-                    ? this.loadExamQuarterEvidence({ refresh: true, afterCommit: previous.followupAfterCommit })
+                    ? this.loadExamQuarterEvidence({ refresh: true, afterCommit: previous.followupAfterCommit, strict: previous.followupStrict === true })
                     : null);
             }
             return previous.followup || previous.flight;
@@ -1344,6 +1350,7 @@ export const FinanceService = {
             return { ...this.getExamQuarterView(), readFailure:'previous-read-pending', readFailureStep:'quarter/queue' };
         }
         if (!refresh && !previous?.needsRefresh && previous?.view.freshnessState === 'CURRENT'
+            && (!strict || previous.view.strictCompleteness === true)
             && Date.now() - previous.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS) return this.getExamQuarterView();
         const retained = previous?.lastVerifiedEvidence?.observation === _examObservation(context)
             ? previous.lastVerifiedEvidence : null;
@@ -1351,7 +1358,7 @@ export const FinanceService = {
         const refreshingAfterCommit = !!(retryAfterCommit || previous?.view.refreshingAfterCommit);
         const slot = { context, view: { period: context.period.periodKey, label: examPeriodLabel(context.period.periodKey),
             refreshingAfterCommit,
-            contextKey: context.key, state: 'LOADING', freshnessState: 'LOADING', canCollect: false,
+            contextKey: context.key, state: 'LOADING', freshnessState: 'LOADING', canCollect: false, strictCompleteness: false,
             lastSuccessfulReadAt: previous?.view.lastSuccessfulReadAt ?? null, lastAttemptAt: null,
             ledger:retained?.ledger || null, retainedEvidence:!!retained }, flight:null, lastVerifiedEvidence:retained, rows:[] };
         examQuarterSlot = slot;
@@ -1359,7 +1366,7 @@ export const FinanceService = {
         const currentSlot = () => _quarterSlotCurrent(slot);
         const reading = _startExamQuarterRead(currentSlot, read => {
             slot.view.lastAttemptAt = Date.now();
-            return _loadExamQuarterSlot(slot, currentSlot, read);
+            return _loadExamQuarterSlot(slot, currentSlot, read, { verifyCount: strict });
         });
         const reader = examQuarterRead;
         const flight = reading.then(evidence => {
@@ -1410,7 +1417,7 @@ export const FinanceService = {
             }
             // An acknowledged payment can outlive a transient fetch failure. Retry once in this owner.
             if (retryAfterCommit && !slot.followup && EXAM_TRANSIENT_READ_ERRORS.has(evidence?.readFailure)) {
-                return this.loadExamQuarterEvidence({ refresh:true });
+                return this.loadExamQuarterEvidence({ refresh:true, strict });
             }
             return slot.followup || evidence;
         });
@@ -1429,10 +1436,17 @@ export const FinanceService = {
         const live = examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db ? examQuarterSlot : null;
         if (live?.flight) {
             const view = await live.flight;
-            return current() ? view : null;
+            if (!current()) return null;
+            if (view?.strictCompleteness === true) return view;
+            // A report/export must never inherit the lighter interactive proof.
+            // Wait for the tab read, then perform one strict pass with count verification.
+            return await this.loadExamQuarterEvidence({ refresh:true, strict:true });
+        }
+        if (live?.view?.freshnessState === 'CURRENT' && live.view.strictCompleteness === true && current()) {
+            return live.view;
         }
         try {
-            return await _startExamQuarterRead(current, read => _loadExamQuarterSlot({ context, rows: [] }, current, read));
+            return await _startExamQuarterRead(current, read => _loadExamQuarterSlot({ context, rows: [] }, current, read, { verifyCount: true }));
         } catch (error) {
             // Preserve the other verified workbook sections if this quarter was queued behind a stuck SDK read.
             if (_examReadFailure(error) !== 'previous-read-pending') throw error;
@@ -2252,7 +2266,7 @@ export const FinanceService = {
                 paidUntil, paidMonths:remainingPaidMonths, removedMonths:removeMonths,
                 mutationRevision,
             };
-        }, { maxAttempts: 3 });
+        }, { maxAttempts: 1 });
     },
 
     /**

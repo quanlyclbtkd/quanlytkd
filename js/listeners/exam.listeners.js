@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-delete-reversal-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -201,14 +201,18 @@ export function mountExamListeners(context = {}) {
         || 'unknown';
     const key = _examKey(clubId);
 
-    requestExamQuarterRefresh('exam-tab-entry');
     if (hasListener(key)) {
-        // Đã mount — trigger render thôi
+        // One presentation owner only. Re-entering the tab must not start another
+        // quarter read while the same owner is already mounted. Refresh only when
+        // there is no usable ledger yet; normal post-write paths explicitly refresh.
+        const view = FinanceService.getExamQuarterView?.();
+        if (!view?.ledger && !view?.sdkDraining) requestExamQuarterRefresh('exam-tab-remount-no-ledger');
         markListenerSnapshot(key);
         _triggerExamRender('exam-tab-remount');
         return;
     }
 
+    requestExamQuarterRefresh('exam-tab-entry');
     // [3.6B] safeRegisterSnapshot: kiểm tra key TRƯỚC khi tạo pseudo-entry
     // exam dùng global data → pseudo-listener (noop unsub)
     safeRegisterSnapshot(

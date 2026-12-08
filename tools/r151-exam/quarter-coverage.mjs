@@ -114,7 +114,7 @@ function pass(name,view,mock) {
 
 async function test(name,n,options,check) {
     const f=await setup(n,options);
-    const view=await f.finance.loadExamQuarterEvidence();
+    const view=await f.finance.loadExamQuarterEvidence({ refresh:true, strict:true });
     check(view,f);
     pass(name,view,f.mock);
 }
@@ -140,6 +140,18 @@ function pause() {
 }
 
 try {
+    {
+        const f=await setup(1,{count:()=>{throw Object.assign(new Error('aggregation throttled'),{code:'resource-exhausted'});}});
+        const view=await f.finance.loadExamQuarterEvidence({refresh:true});
+        assert.equal(view.verifiedComplete,true);
+        assert.equal(view.strictCompleteness,false);
+        assert.equal(f.mock.ops.filter(op=>op.kind==='count').length,0);
+        assert.equal(f.finance.examCancellationCandidate('p-0001',view)?.id,'tx-0001');
+        const reads=f.mock.ops.length;
+        assert.equal(await f.finance.loadExamQuarterEvidence(),view);
+        assert.equal(f.mock.ops.length,reads);
+        pass('Interactive Thi đai tab performs no aggregation count and reopens from the same owner cache',view,f.mock);
+    }
     for (const n of [0,199,200,201,400,1500]) {
         await test(`Exact source ${n}`,n,{},(view,f)=>{
             exact(view,n,f);
@@ -241,14 +253,14 @@ try {
             waitForPoint:async parts=>{if (stage==='certificate'&&parts.length===4) await barrier.wait();},
         });
         globalThis.setTimeout=(callback,delay,...args)=>nativeSetTimeout(callback,delay===20000?25:delay,...args);
-        const pending=f.finance.loadExamQuarterEvidence();
+        const pending=f.finance.loadExamQuarterEvidence({ strict:true });
         await barrier.started;
         const view=await pending;
         incomplete(view,'read-timeout');
         const sent=f.mock.ops.length;
         const report=await f.finance.loadExamQuarterForReport(quarter,()=>{});
         incomplete(report,'previous-read-pending');
-        const refresh=await f.finance.loadExamQuarterEvidence({refresh:true});
+        const refresh=await f.finance.loadExamQuarterEvidence({refresh:true, strict:true});
         incomplete(refresh,'previous-read-pending');
         assert.equal(f.mock.ops.length,sent);
         barrier.release();
@@ -288,12 +300,16 @@ try {
     const open=f.finance.loadExamQuarterEvidence();
     const report=f.finance.loadExamQuarterForReport(quarter,()=>{});
     const view=await open;
-    assert.equal(await report,view);
-    assert.equal(f.mock.ops.length,8);
+    const strictReport=await report;
+    assert.equal(view.strictCompleteness,false);
+    assert.equal(strictReport.strictCompleteness,true);
+    assert.equal(strictReport.verifiedComplete,true);
+    const readsAfterStrict=f.mock.ops.length;
+    assert.equal(f.mock.ops.filter(op=>op.kind==='count').length,2);
     f.mock.month='2026-11';
-    assert.equal(await f.finance.loadExamQuarterEvidence(),view);
-    assert.equal(f.mock.ops.length,8);
-    pass('Live report joins the owner and the same verified quarter reopens without reads',view,f.mock);
+    assert.equal(await f.finance.loadExamQuarterEvidence(),strictReport);
+    assert.equal(f.mock.ops.length,readsAfterStrict);
+    pass('Live report waits for the interactive owner then performs one strict pass; same quarter reopens without reads',strictReport,f.mock);
     fs.writeFileSync(output,JSON.stringify({status:'PASS',runtimeSHA256:runtimeHash(source),cases},null,2)+'\n');
 } catch (error) {
     fs.writeFileSync(output,JSON.stringify({status:'FAIL',runtimeSHA256:runtimeHash(source),cases,failure:String(error.stack||error)},null,2)+'\n');
