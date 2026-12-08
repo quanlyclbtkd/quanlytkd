@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -253,6 +253,8 @@ function renderSummary(view, profiles, previousEvidence, admin) {
 function render(profiles, config) {
     const body = document.getElementById('examList');
     const paid = document.getElementById('examQuarterPaidRoster');
+    const paidSection = document.getElementById('examQuarterPaidSection');
+    if (paidSection) paidSection.hidden = true;
     const filter = document.getElementById('exam_filter_belt');
     if (!body || !paid || !filter) return;
     const view = FinanceService.getExamQuarterView();

@@ -18,5 +18,5 @@ for (const e of graph.edges.filter(e=>e.to)) {
 const duplicates = [...groups].filter(([,urls])=>urls.size>1).map(([physicalPath,urls])=>({physicalPath,urls:[...urls]}));
 assert.deepEqual(duplicates, []);
 const tag = buildTag(fs.readFileSync(path.join(root,'js/main.js'),'utf8')).tag;
-assert.equal(tag, 'a9r18-r15-1-delete-sync-r2-candidate-20261208');
+assert.equal(tag, 'a9r18-r15-1-finance-context-cancel-ui-r4-20261208');
 console.log(JSON.stringify({status:'PASS', buildTag:tag, canonicalJS:canonicalJS.length, reachableEdges:graph.edges.length, duplicatePhysicalModuleURLs:0}, null, 2));

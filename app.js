@@ -7757,7 +7757,19 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
             let safeBranch = t.branch || "CS1"; let safeNameEscaped = cleanName.replace(/'/g, "\\'");
             let branchTdHTML = isSingleBranch ? '' : `<td class="col-branch"><span class="badge bg-slate-100 text-slate-600 border border-slate-200">${window.escapeHtml(String(window.getBranchNameDisplay(safeBranch) || ''))}</span></td>`;
-            const btnDel = window.userRole === 'admin' ? `<button type="button" class="btn-sm bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white ml-1" onclick="deleteTx('${t.id}', '${t.relatedInvId || ''}')">🗑</button>` : '';
+            const _canMutateFinance = ['admin','owner'].includes(String(window.userRole || '').toLowerCase());
+            const _examTxActive = !!(window.FinanceService?.isExamPaymentRecord?.(t)) && !(window.FinanceService?.isExamPaymentCancelled?.(t));
+            const _examProfile = allProfiles?.[cleanName] || allProfiles?.[String(t.studentName || '').trim()] || null;
+            // Recent receipts carry profileId. For older visible receipts, derive the same
+            // athlete alias used by the profile store so the Hủy action is not hidden merely
+            // because presentation metadata is incomplete. The cancellation transaction still
+            // re-reads the receipt + active claim and fails closed if they do not match.
+            const _examProfileId = String(t.profileId || t.studentId || t.memberId || t.memberID
+                || _examProfile?.profileId || _examProfile?.id || _examProfile?.memberId || _examProfile?.memberID || cleanName || '').trim();
+            const _examPeriod = String(t.examPeriod || (t.txMonth ? window.FinanceService?.examQuarterForMonth?.(t.txMonth) : '') || '').trim();
+            const btnDel = !_canMutateFinance ? '' : (_examTxActive && _examProfileId && /^\d{4}-Q[1-4]$/.test(_examPeriod)
+                ? `<button type="button" class="btn-sm bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white ml-1" onclick="cancelExamReceiptFromFinance('${t.id}', '${_examProfileId}', '${_examPeriod}', this)">🗑 Hủy</button>`
+                : `<button type="button" class="btn-sm bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white ml-1" onclick="deleteTx('${t.id}', '${t.relatedInvId || ''}')">🗑</button>`);
 
             if (isUniformTx) {
                 if      (_invClass.direction === 'income')  inc_uniform += Number(t.amount) || 0;
@@ -8088,6 +8100,14 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
     window.cancelExamPayment = async function(txId, profileId, button) {
         if (window.ExamCancellationView) return window.ExamCancellationView.confirm(txId, profileId, button);
         if (window.userRole === 'admin') window.showToast(window.FinanceService?.examCancellationMessage?.());
+        return false;
+    };
+
+    // Finance/Học phí tab can cancel the exact exam component without depending on
+    // the Thi đai roster being the currently selected quarter view.
+    window.cancelExamReceiptFromFinance = async function(txId, profileId, period, button) {
+        if (window.ExamCancellationView?.confirmDirect) return window.ExamCancellationView.confirmDirect(txId, profileId, period, button);
+        window.showToast?.('Chức năng Hủy lệ phí thi đang khởi tạo, vui lòng thử lại.');
         return false;
     };
 

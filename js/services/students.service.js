@@ -15,7 +15,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { validateTrainingMutation } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 
 // ── Internal helpers (không export) ──────────────────────────────
 

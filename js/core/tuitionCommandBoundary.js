@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -58,6 +58,14 @@ function _clubIdentity() {
 }
 function _profileIdentity(profile, fallback) {
   return String(profile?.profileId || profile?.id || profile?.uid || profile?.memberId || profile?.memberID || profile?.studentId || fallback || '').trim();
+}
+function _profileIdentityAliases(profile, fallback) {
+  return new Set([profile?.profileId, profile?.id, profile?.uid, profile?.memberId, profile?.memberID, profile?.studentId, fallback]
+    .filter(Boolean).map(value => String(value).trim()).filter(Boolean));
+}
+function _profileIdentityMatches(profile, expected, fallback) {
+  const value = String(expected || '').trim();
+  return !!value && _profileIdentityAliases(profile, fallback).has(value);
 }
 function _sameBranch(left, right) {
   try { if (window.BranchIdentity?.isSameBranch) return window.BranchIdentity.isSameBranch(left, right); } catch (_) {}
@@ -258,7 +266,7 @@ async function _resolveTuitionSettlementForWrite({ profile, studentName, targetM
   }
   if (!server?.profile || !contextCurrent()) return stale(1);
   const latestProfile = server.profile;
-  if (_profileIdentity(latestProfile, name) !== startProfileId) return stale(1);
+  if (!_profileIdentityMatches(latestProfile, startProfileId, name)) return stale(1);
   const serverProfileSettlement = _canonicalSettlementWithEvidence(latestProfile, name, months, [], false);
   const serverProfileDecision = _classifyTuitionWriteSettlement(latestProfile, serverProfileSettlement, {
     source:'direct-server-profile', evidenceReadCount:1,
@@ -572,7 +580,7 @@ export const TuitionCommandBoundary = Object.freeze({
     const normalizedMonthsForKey = paidMonths.slice().map(String).sort();
     const clubId = operationContext.clubId;
     const profileId = _profileIdentity(profile, name);
-    if ((intentProfileId && profileId !== String(intentProfileId)) || clubId !== _clubIdentity()) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'tuition/intent-context-stale' };
+    if ((intentProfileId && !_profileIdentityMatches(profile, String(intentProfileId), name)) || clubId !== _clubIdentity()) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'tuition/intent-context-stale' };
     const profileLaneKey = _profileLaneKey(clubId, profileId);
     const identity = [
       service.financialWriteContextToken?.(operationContext) || [operationContext.clubId, operationContext.uid, operationContext.generation, operationContext.sessionEpoch, operationContext.authGeneration].join('|'),
@@ -607,7 +615,7 @@ export const TuitionCommandBoundary = Object.freeze({
       }
       latestProfile = writeDecision.profile || _profiles()[name] || latestProfile;
       if (service.isFinancialWriteContextCurrent?.(operationContext) !== true) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'finance/write-context-stale' };
-      if (_profileIdentity(latestProfile, name) !== profileId) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'tuition/intent-context-stale' };
+      if (!_profileIdentityMatches(latestProfile, profileId, name)) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'tuition/intent-context-stale' };
       if (!_sameBranch(normalizedBranch, latestProfile.branch || normalizedBranch)) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'tuition/intent-branch-stale' };
       if (tuitionFeeSnapshot != null && Number.isFinite(Number(tuitionFeeSnapshot)) && Number(latestProfile.tuitionFee || 0) !== Number(tuitionFeeSnapshot)) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'tuition/intent-fee-stale' };
       const auditIntent = _guardIntent('tuition.quickPay', auditPayload);

@@ -16,12 +16,12 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { AttendanceService, AttendanceHistoryReadOwner } from "../services/attendance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { AttendanceService, AttendanceHistoryReadOwner } from "../services/attendance.service.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 import { escapeHtml } from '../utils/helpers.js';
-import { AttendanceJournal } from "../data/attendanceJournal.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
-import { HISTORY_AUTHORITY, HISTORY_COACH_ACCESS, attendanceServerVersion, attendanceIntentId } from "../core/attendanceContract.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
-import { shiftAuthority, classifyShiftScope, resolveTrainingShift, isShiftEligibleForBranch, inspectTrainingRegistration } from "../core/trainingRegistration.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { AttendanceJournal } from "../data/attendanceJournal.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { HISTORY_AUTHORITY, HISTORY_COACH_ACCESS, attendanceServerVersion, attendanceIntentId } from "../core/attendanceContract.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { shiftAuthority, classifyShiftScope, resolveTrainingShift, isShiftEligibleForBranch, inspectTrainingRegistration } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 
 const ATTENDANCE_OWNER = 'js/modules/attendance.js';
 const ATTENDANCE_OWNED_GLOBALS = Object.freeze([

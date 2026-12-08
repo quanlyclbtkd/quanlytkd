@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 

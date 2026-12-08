@@ -29,4 +29,4 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";

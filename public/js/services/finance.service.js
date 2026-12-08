@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -60,18 +60,26 @@ function _financialWriteContext() {
     return Object.freeze({
         clubId: String(st.clubId || window.currentClubId || '').trim(),
         uid: String(auth.uid || st.auth?.currentUser?.uid || st.currentUser?.uid || window.currentUser?.uid || '').trim(),
+        role: String(auth.role || window.userRole || st.userRole || '').trim().toLowerCase(),
+        // generation is diagnostic only. It changes on same-principal revalidation and
+        // must not invalidate an in-flight financial action by itself.
         generation: Number(auth.generation || 0), sessionEpoch: Number(auth.sessionEpoch || 0), authGeneration: Number(auth.authGeneration || 0),
     });
 }
 function _financialWriteContextCurrent(ctx) {
     if (!ctx || !ctx.clubId || !ctx.uid) return false;
     const now = _financialWriteContext(), auth = window.__verifiedAuthContextState || {};
-    return auth.ready === true && now.clubId === ctx.clubId && now.uid === ctx.uid
-        && now.generation === ctx.generation && now.sessionEpoch === ctx.sessionEpoch && now.authGeneration === ctx.authGeneration;
+    const firebaseUid = String(window.__store?.auth?.currentUser?.uid || window.__store?.currentUser?.uid || auth.uid || '').trim();
+    // Financial authority follows the verified principal, not auth.generation. The latter
+    // increments during harmless same-user/server revalidation and previously caused
+    // FINANCE_EVIDENCE_CONTEXT_STALE in QuickPay and Thu gộp while nothing actually changed.
+    return auth.ready === true && firebaseUid === ctx.uid
+        && now.clubId === ctx.clubId && now.uid === ctx.uid
+        && (!ctx.role || now.role === ctx.role);
 }
 function _financialWriteContextToken(ctx) {
     const c = ctx || _financialWriteContext();
-    return [c.clubId || '', c.uid || '', Number(c.generation || 0), Number(c.sessionEpoch || 0), Number(c.authGeneration || 0)].join('|');
+    return [c.clubId || '', c.uid || '', c.role || ''].join('|');
 }
 function _projectCommitted(rows, removedIds, scope, reason) {
     if (scope !== _projectionScope()) return;
@@ -396,6 +404,13 @@ function _startExamQuarterRead(current, load) {
     });
     examQuarterRead = owner;
     return flight;
+}
+
+function _examPeriodContext(periodKey) {
+    if (!isExamPeriod(periodKey)) return null;
+    const year = Number(periodKey.slice(0, 4));
+    const quarter = Number(periodKey.at(-1));
+    return quarterFromMonth(`${String(year).padStart(4,'0')}-${String(quarter * 3 - 2).padStart(2,'0')}`);
 }
 
 function _examContext(requestedPeriod) {
@@ -917,7 +932,8 @@ export const FinanceService = {
     },
 
     async cancelExamPayment({ receiptId, profileId, period, reason } = {}) {
-        const context = _examContext();
+        const requestedPeriod = _examPeriodContext(period);
+        const context = _examContext(requestedPeriod || undefined);
         const db = window.__store?.db;
         if (!_examCollector(context)) throw _examError('exam/cancel-held', EXAM_CANCEL_MESSAGE);
         if (globalThis.navigator?.onLine === false) {
@@ -931,7 +947,7 @@ export const FinanceService = {
         const key = JSON.stringify([context.key, receiptKey]);
         if (examCancellationFlights.has(key)) return examCancellationFlights.get(key);
         const assertCurrent = () => {
-            if (_examContext()?.key !== context.key || window.__store?.db !== db) {
+            if (_examContext(requestedPeriod || undefined)?.key !== context.key || window.__store?.db !== db) {
                 throw _examError('finance/write-context-stale', 'Tài khoản, CLB hoặc quý thi đã thay đổi.');
             }
         };

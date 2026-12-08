@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-delete-sync-r2-candidate-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -288,8 +288,9 @@ function renderExamCancellationHistory(view, profiles, cell, branchName, money, 
 }
 
 function renderExamCancelAction(cell, profileId, receiptId, view) {
+    if (!['admin','owner'].includes(String(window.userRole || '').toLowerCase())) return false;
     const record = view?.ledger?.byProfile?.[profileId];
-    if (record?.id !== receiptId || !record.paymentRevision) return false;
+    if (record?.id !== receiptId) return false;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn-sm bg-rose-50 text-rose-800';
@@ -309,7 +310,7 @@ function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, v
     }
     // A cancelled historical receipt is not an active obligation. Keep the history
     // visible but allow Admin/Owner to collect the fee again.
-    if (!['admin', 'owner'].includes(window.userRole)) return;
+    if (!['admin','owner'].includes(String(window.userRole || '').toLowerCase())) return;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn-sm bg-blue-50 text-blue-700';
@@ -322,8 +323,8 @@ function renderExamPaymentAction(cell, profileId, profile, payment, cancelled, v
 export async function confirmExamCancellation(txId, profileId, button) {
     const view = FinanceService.getExamQuarterView();
     const record = view?.ledger?.byProfile?.[profileId];
-    if (!record || record.id !== txId || !record.paymentRevision) {
-        if (['admin', 'owner'].includes(window.userRole)) window.showToast('Phiếu lệ phí chưa đủ định danh để Hủy.');
+    if (!record || record.id !== txId) {
+        if (['admin','owner'].includes(String(window.userRole || '').toLowerCase())) window.showToast('Phiếu lệ phí chưa đủ định danh để Hủy.');
         return false;
     }
     const key = _examCancelKey(view, txId);
@@ -370,12 +371,47 @@ export async function confirmExamCancellation(txId, profileId, button) {
     }
 }
 
+
+export async function confirmExamCancellationDirect(txId, profileId, period, button) {
+    if (!['admin','owner'].includes(String(window.userRole || '').toLowerCase())) return false;
+    const id = String(txId || '').trim(), pid = String(profileId || '').trim(), per = String(period || '').trim();
+    if (!id || !pid || !/^\d{4}-Q[1-4]$/.test(per)) {
+        window.showToast?.('Phiếu Thi đai chưa đủ định danh để Hủy.');
+        return false;
+    }
+    const tx = (window.__store?.transactions || []).find(row => String(row?.id || '') === id) || {};
+    const display = tx.studentName || tx.profileName || tx.description || pid;
+    const amount = Number(tx.examAmount || (tx.type === 'Lệ phí thi' ? tx.amount : 0) || 0);
+    const reason = window.prompt(`Hủy ghi nhận lệ phí thi\nVõ sinh: ${display}\nPhiếu: ${id}${amount > 0 ? `\nLệ phí thi: ${amount.toLocaleString('vi-VN')} ₫` : ''}\n\nNhập lý do Hủy:`, '');
+    if (reason === null) return false;
+    if (button) button.disabled = true;
+    try {
+        const result = await FinanceService.cancelExamPayment({ receiptId:id, profileId:pid, period:per, reason });
+        const ok = result?.status === 'CANCELLED' || result?.status === 'ALREADY_CANCELLED';
+        if (ok) {
+            window.showToast?.('✅ Đã hủy ghi nhận lệ phí thi. Võ sinh trở lại trạng thái chưa đóng phí.');
+            window.requestExamQuarterRefresh?.('exam-cancellation-finance-tab', { refresh:true, afterCommit:true });
+            window.scheduleRender?.('exam-cancellation-finance-tab');
+        }
+        return ok;
+    } catch (error) {
+        const code = String(error?.code || '');
+        window.showToast?.(code.startsWith('exam/') ? error.message
+            : code.endsWith('permission-denied') ? 'Firestore Rules chưa cho phép Hủy phiếu này.'
+            : 'Không Hủy được lệ phí thi. Dữ liệu chưa bị thay đổi.');
+        return false;
+    } finally {
+        if (button?.isConnected) button.disabled = false;
+    }
+}
+
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.ExamCancellationView = {
         renderHistory: renderExamCancellationHistory,
         renderAction: renderExamPaymentAction,
         renderCancelAction: renderExamCancelAction,
         confirm: confirmExamCancellation,
+        confirmDirect: confirmExamCancellationDirect,
     };
     window.ExamRoster = ExamRoster;
     window.requestExamQuarterRefresh = requestExamQuarterRefresh;
