@@ -29,7 +29,7 @@
 import { formatDate, formatMonth } from "../../../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { rankStudentNameSearchResults } from '../../../core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
 import { accountingComponents, getFinancialComponentAmountForMonth, getFinancialBookingMonth } from "../../../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { hasExamPayment } from "../../../core/examQuarterLedger.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { hasExamPayment } from "../../../core/examQuarterLedger.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 
 // ── Phase 4K-4D: Fallback classify (nếu window.classifyInventoryFinanceTx chưa load) ──
 function _fallbackClassifyInvTx(tx, invCats) {
@@ -143,11 +143,37 @@ export function invalidateFinanceRender(section) {
  * @param {string}  opts.btnDel         — pre-built delete button or ''
  * @returns {string}
  */
+function _examPeriodFromTransaction(tx) {
+    const explicit = String(tx?.examPeriod || '').trim();
+    if (/^\d{4}-Q[1-4]$/.test(explicit)) return explicit;
+    const month = String(tx?.txMonth || tx?.paymentMonth || (Array.isArray(tx?.accountingMonths) ? tx.accountingMonths[0] : '')
+        || (Array.isArray(tx?.packageMonths) ? tx.packageMonths[0] : '') || String(tx?.date || '').slice(0, 7)).trim();
+    const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+    if (!match) return '';
+    return `${match[1]}-Q${Math.floor((Number(match[2]) - 1) / 3) + 1}`;
+}
+
+function _examProfileIdFromTransaction(tx) {
+    return String(tx?.profileId || tx?.studentId || tx?.memberId || tx?.memberID
+        || tx?.studentName || tx?.profileName || tx?.description || '').trim();
+}
+
+function _transactionMutationAction(tx, canMutate, fallbackButton) {
+    if (!hasExamPayment(tx)) return fallbackButton;
+    if (tx?.examPaidCancelled === true || tx?.examCancellationR15) return '';
+    if (!canMutate) return '';
+    const receiptId = String(tx?.id || tx?.txId || '').trim();
+    const profileId = _examProfileIdFromTransaction(tx);
+    const period = _examPeriodFromTransaction(tx);
+    if (!receiptId || !profileId || !period) {
+        return '<button type="button" class="btn-sm bg-rose-50 text-rose-400 ml-1" disabled title="Phiếu Thi đai chưa đủ định danh để Hủy">🗑 Hủy</button>';
+    }
+    return `<button type="button" class="btn-sm bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white ml-1" onclick="cancelExamReceiptFromFinance(decodeURIComponent('${_actionToken(receiptId)}'), decodeURIComponent('${_actionToken(profileId)}'), decodeURIComponent('${_actionToken(period)}'), this)">🗑 Hủy</button>`;
+}
+
 export function renderTxRow(tx, opts = {}) {
     const { isSingleBranch = true, isAdmin = false, branchTdHTML = '', btnDel = '' } = opts;
-    const action = hasExamPayment(tx)
-        ? (isAdmin ? '<button type="button" class="btn-sm" onclick="switchTab(\'exam\')">Thi đai</button>' : '')
-        : btnDel;
+    const action = _transactionMutationAction(tx, isAdmin, btnDel);
 
     // Phase 4K-5F: Bundle transactions — 1 hàng, không lặp tên võ sinh
     const isBundle = tx.paymentKind === 'bundle' || (Array.isArray(tx.components) && tx.components.length > 1);

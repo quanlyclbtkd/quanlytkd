@@ -57,7 +57,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+} from "./render/computation/financeRenderer.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
@@ -331,7 +331,7 @@ function renderApp() {
     // bStats and bExamStats are created fresh inside financeRenderer.
     computeAndCacheFinance(allTransactions, {
         curTabId: _curTabId, selBranch, search, isSingleBranch,
-        isAdmin: _isAdmin, invCats, bCount,
+        isAdmin: ['admin','owner'].includes(String(window.userRole || '').toLowerCase()), invCats, bCount,
     });
     const _finSummary    = getFinanceSummary() || {};
     const txCoverage = window.__store?.transactionCoverage;

@@ -8099,7 +8099,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
     // ─── Phase 4K-4H: cancelExamPayment ─────────────────────────────────────
     window.cancelExamPayment = async function(txId, profileId, button) {
         if (window.ExamCancellationView) return window.ExamCancellationView.confirm(txId, profileId, button);
-        if (window.userRole === 'admin') window.showToast(window.FinanceService?.examCancellationMessage?.());
+        if (['admin','owner'].includes(String(window.userRole || '').toLowerCase())) window.showToast(window.FinanceService?.examCancellationMessage?.());
         return false;
     };
 

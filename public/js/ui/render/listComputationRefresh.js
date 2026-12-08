@@ -43,7 +43,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     isFinanceSemanticSourceFresh,
-} from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+} from "./computation/financeRenderer.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
@@ -323,7 +323,7 @@ function _refreshFinance() {
         selBranch:     _getSelBranch(),
         search:        _getSearch(),
         isSingleBranch: bCount <= 1,
-        isAdmin:       _getRole() === 'admin',
+        isAdmin:       ['admin','owner'].includes(String(_getRole() || '').toLowerCase()),
         invCats:       _getInvCats(),
         bCount,
     });

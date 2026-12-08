@@ -21,7 +21,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { getFinanceCachedHtml, renderTxRow } from "./computation/financeRenderer.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 
@@ -89,7 +89,7 @@ export function renderTxIsland() {
         const st = window.__store || {};
         const singleBranch = Number(st.clubConfig?.branchCount || 1) <= 1;
         const selectedBranch = document.getElementById('filterBranch')?.value || 'all';
-        const canDelete = (st.userRole || window.userRole) === 'admin';
+        const canDelete = ['admin','owner'].includes(String(st.userRole || window.userRole || '').toLowerCase());
         const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
         const token = value => encodeURIComponent(String(value ?? '')).replace(/'/g, '%27');
         const rows = pg.currentItems.filter(tx => {

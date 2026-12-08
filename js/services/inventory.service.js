@@ -117,7 +117,11 @@ function _ledgerDeltas(mutations) {
 }
 function _stockError(code, message, details = {}) { return Object.assign(new Error(message), { code, ...details }); }
 async function _runStockTransaction(run, db, callback) {
-    try { return await run(db, callback); }
+    // Financial/payment callers already provide their own single-flight lane.
+    // Firestore's default transaction retries multiply batchGet traffic when the
+    // backend is throttling (429/resource-exhausted). Fail fast and let the caller
+    // surface one retryable error instead of creating a request storm.
+    try { return await run(db, callback, { maxAttempts: 1 }); }
     catch (error) {
         // Let the SDK finish its own conflict retries before mapping final errors.
         if (error?.code?.startsWith('INVENTORY_') || error?.code === 'finance/write-context-stale' || error?.code === 'ADMISSION_DRAFT_STALE') throw error;

@@ -21,17 +21,17 @@ import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
     readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
-import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, claimExamCancellation,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -1534,7 +1534,7 @@ export const FinanceService = {
         const freshPartial = context && view?.freshnessState === 'INCOMPLETE' && positive
             && positive.ids.has(record?.id) && positive.observation === _examObservation(context)
             && Date.now() - positive.checkedAt <= EXAM_CACHE_AGE_MS;
-        const directReceiptCandidate = !!record?.paymentRevision && view?.contextKey === context?.key
+        const directReceiptCandidate = !!(record?.examWriteRevision || record?.paymentRevision) && view?.contextKey === context?.key
             && view === slot?.view;
         // A button candidate is only a pointer to a known receipt. It is not write authority.
         // commitExamCancellation re-reads the exact receipt + deterministic claim + checkpoint
@@ -2028,7 +2028,7 @@ export const FinanceService = {
                         await this.guardAtomicPaymentTransaction(transaction, { expectedContext, examIntent:entry.input.examIntent });
                     }
                     applyWrites(transaction);
-                }, { maxAttempts: 3 });
+                }, { maxAttempts: 1 });
             } else {
                 if (typeof writeBatch !== 'function') throw new Error('[FinanceService] Firestore atomic batch chưa sẵn sàng.');
                 const batch = writeBatch(db); applyWrites(batch); await batch.commit();

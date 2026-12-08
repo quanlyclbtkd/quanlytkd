@@ -1,5 +1,5 @@
 import { EXAM_CANCELLATION_FIELD, EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA,
-    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-context-cancel-ui-r4-20261208";
+    matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-transaction-retry-cancel-r5-20261208";
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { examParticipantKey } from "../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
@@ -119,7 +119,7 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
                 status: 'CANCELLED', receiptId: scope.receiptId, profileId: scope.profileId,
                 period: scope.period, revision: marker.revision, amount: marker.amount,
             };
-        }, { maxAttempts: 2 });
+        }, { maxAttempts: 1 });
     } catch (error) {
         const concurrentDenial = staged && error?.code === 'permission-denied';
         if (!unconfirmedCodes.has(error?.code) && !concurrentDenial) throw error;
