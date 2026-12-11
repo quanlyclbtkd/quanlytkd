@@ -42,7 +42,10 @@ export async function verifyExamCancellationHeld(root = process.cwd()) {
             page.ExamCancellationView = {confirm:confirmExamCancellation};
         }
         assert.equal(await page.cancelExamPayment('demo-receipt','demo-student'),false);
-        assert.deepEqual(toasts,[FinanceService.examCancellationMessage()]);
+        // R121G's UI owner now rejects an under-identified receipt before it can
+        // reach the held FinanceService cancellation path. This is stricter than
+        // the historical hold message and must remain I/O/audit-free.
+        assert.deepEqual(toasts,['Phiếu lệ phí chưa đủ định danh để Hủy.']);
         page.userRole='viewer';
         assert.equal(await page.cancelExamPayment('demo-receipt','demo-student'),false);
         assert.equal(toasts.length,1);

@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "EXAM_RECOLLECT_AFTER_CANCEL",
+      "status": "PASS",
+      "commandPath": "window.quickCollectExam"
+    }
+  ],
+  "at": "2026-12-11T16:29:31.951Z"
+}

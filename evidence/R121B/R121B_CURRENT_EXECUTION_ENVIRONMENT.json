@@ -1,0 +1,10 @@
+{
+  "status": "BLOCKED_ENVIRONMENT",
+  "reason": "Current Linux container has no Firestore Emulator JAR and cannot resolve official download host; Windows R12.1-A evidence is valid but its running workspace is not directly accessible here.",
+  "windowsEnvironmentGateA": "PASS",
+  "currentContainerActualRulesEmulator": "NOT_RUN",
+  "historicalDeleteError": "BLOCKED",
+  "runtimePatchAllowed": false,
+  "fallback": "Complete Windows runner generated under handoff/R121B_FINANCIAL_CLOSURE",
+  "at": "2026-12-09T08:11:42.858861+00:00"
+}

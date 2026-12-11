@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "projectId": "demo-a9r18-r121e",
+  "firestore": "127.0.0.1:8180",
+  "auth": "127.0.0.1:9099",
+  "static": "127.0.0.1:4173",
+  "unexpectedExternalRequestCount": 0,
+  "productionDeployAuthorized": false,
+  "productionHostedWriteAuthorized": false,
+  "at": "2026-12-10T23:44:30.366Z"
+}

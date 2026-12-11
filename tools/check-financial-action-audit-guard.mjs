@@ -72,7 +72,7 @@ must(app.includes('window.markInvPaid = async (invId)'), 'markInvPaid vẫn tồ
 if (currentQuarter && cancellationAdapter === 'txId, profileId, button') {
   const exam = read('js/listeners/exam.listeners.js');
   must(app.includes('window.ExamCancellationView.confirm(txId, profileId, button)') &&
-    exam.includes('FinanceService.cancelExamPayment({ receiptId: txId, profileId, period: view.period, reason })'),
+    /FinanceService\.cancelExamPayment\(\{\s*receiptId:\s*txId,\s*profileId,\s*period:\s*view\.period,\s*reason,\s*revision:[\s\S]{0,160}amount:\s*record\.amount\s*\}\)/.test(exam),
     'cancelExamPayment chuyển đúng ID phiếu, ID hồ sơ và quý cho FinanceService');
 } else {
   must(cancellationAdapter === 'txId, studentName', 'cancelExamPayment vẫn tồn tại');

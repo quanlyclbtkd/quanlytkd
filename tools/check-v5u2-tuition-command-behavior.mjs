@@ -15,7 +15,7 @@ window.__store = { clubId: 'club-A', _activeTxReadMode:'legacy', _activeTxProjec
 window.__store.transactionCoverage.pageEvidence.epoch = window.__store._activeTxProjectionEpoch;
 window.allProfiles = window.__store.profiles;
 window.allTransactions = [];
-const calls = { add:0, update:0, atomic:0, audit:0, del:0, query:0, updateAfterDelete:0, reconcile:0, invalidate:0, auditEvents:[] };
+const calls = { add:0, update:0, atomic:0, audit:0, del:0, atomicDelete:0, query:0, updateAfterDelete:0, reconcile:0, invalidate:0, auditEvents:[] };
 let failAtomicCommit = false;
 let failReconcile = false;
 const _opCtx=()=>({clubId:window.__store.clubId,uid:'admin-1',generation:window.__verifiedAuthContextState.generation,sessionEpoch:window.__verifiedAuthContextState.sessionEpoch,authGeneration:window.__verifiedAuthContextState.authGeneration});
@@ -39,6 +39,10 @@ window.FinanceService = {
   async deleteTransaction(id) { calls.del++; calls.lastDelete = id; await sleep(20); },
   async getStudentTuitionTxs() { calls.query++; return []; },
   async updateProfileAfterTxDelete(name, paidUntil, months) { calls.updateAfterDelete++; calls.lastDeleteProfile = {name,paidUntil,months}; },
+  async getTuitionProfileForWrite({studentName}={}) { calls.query++; return { profile:{...(window.__store.profiles[studentName]||{})}, assertCurrent(){ if(!_opCurrent(_opCtx())) throw Object.assign(new Error('stale'),{code:'finance/write-context-stale'}); } }; },
+  async getTuitionProfileForDelete({studentName}={}) { calls.query++; return { profile:{...(window.__store.profiles[studentName]||{})}, assertCurrent(){ if(!_opCurrent(_opCtx())) throw Object.assign(new Error('stale'),{code:'finance/write-context-stale'}); } }; },
+  async getTuitionReceiptEvidenceForWrite() { calls.query++; return { serverComplete:!failReconcile, readCount:2, rows:(window.__store.transactions||[]).map(row=>({...row,profileId:row.profileId||'p1'})), assertCurrent(){ if(!_opCurrent(_opCtx())) throw Object.assign(new Error('stale'),{code:'finance/write-context-stale'}); } }; },
+  async deleteTuitionReceiptAtomic({txId,nextPaidUntil,nextPaidMonths,monthsToRemove}={}) { calls.atomicDelete++; calls.lastDelete=txId; await sleep(20); const profile=window.__store.profiles['Nguyen A']; if(profile){ profile.paidUntil=nextPaidUntil; profile.paidMonths=[...(nextPaidMonths||[])]; } return {ok:true,transactionDeleted:true,primaryCommitted:true,txId,paidUntil:nextPaidUntil,paidMonths:[...(nextPaidMonths||[])],removedMonths:[...(monthsToRemove||[])],mutationRevision:'test-delete-rev'}; },
   getRuntimeTransactionRowsForEvidence() { return window.__store.transactions || []; },
   getCurrentMonthEvidenceForWrite({month}={}) { return { strictCurrentCoverageComplete:true, serverComplete:true, contextStillCurrent:true, verifiedMonths:[month],rows:window.__store.transactions||[], context:{clubId:'club-A',month,readMode:'legacy'} }; },
   async getCompleteMonthEvidence({month,months=[month]}={}) { calls.query++; if (failReconcile) return {serverComplete:false,contextStillCurrent:true,rows:[],code:'SERVER_EVIDENCE_UNVERIFIED'}; return {serverComplete:true,verifiedMonths:months,contextStillCurrent:true,rows:window.__store.transactions||[],context:{clubId:'club-A',month,readMode:'legacy'}}; },
@@ -70,22 +74,31 @@ check('quickPay invalidates tuition/debt domains once', calls.invalidate === 1 &
 check('quickPay financial audit records before and after', calls.auditEvents.some(x=>x.action==='tuition.quickPay'&&x.stage==='before') && calls.auditEvents.some(x=>x.action==='tuition.quickPay'&&x.stage==='after'));
 
 const tx = { id:'tuition-1', type:'Học phí', description:'Nguyen A', amount:100000, packageMonths:['2026-07'], txMonth:'2026-07' };
+window.__store.transactions = [{...tx,profileId:'p1'}];
+window.__store.allTransactions = window.__store.transactions.slice();
+window.allTransactions = window.__store.transactions.slice();
 const d1 = boundary.deleteTuitionTransaction({ txId:tx.id, transaction:tx });
 const d2 = boundary.deleteTuitionTransaction({ txId:tx.id, transaction:tx });
 await Promise.all([d1,d2]);
-check('identical tuition delete executes Firestore delete once', calls.del === 1, `delete calls=${calls.del}`);
-check('tuition delete bypasses legacy reconcile helper', calls.reconcile === 0 && calls.updateAfterDelete === 1);
-check('tuition delete centralizes invalidation after reconcile', calls.invalidate === 2 && calls.lastInvalidation.reason === 'v5u2-delete-tuition');
+check('identical tuition delete executes one canonical atomic reversal', calls.atomicDelete === 1 && calls.del === 0, `atomicDelete=${calls.atomicDelete}, legacyDelete=${calls.del}`);
+check('tuition delete bypasses legacy reconcile/profile writers', calls.reconcile === 0 && calls.updateAfterDelete === 0);
+check('tuition delete centralizes invalidation after atomic reversal', calls.invalidate === 2 && calls.lastInvalidation.reason === 'tuition-delete-atomic-reversal');
 
 failReconcile = true;
-const partialDeleteTx = { id:'tuition-partial-delete', type:'Học phí', description:'Nguyen A', amount:100000, packageMonths:['2026-06'], txMonth:'2026-06' };
+const partialDeleteTx = { id:'tuition-partial-delete', type:'Học phí', description:'Nguyen A', profileId:'p1', amount:100000, packageMonths:['2026-06'], txMonth:'2026-06' };
 window.__store.transactions = [partialDeleteTx];
 window.__store.allTransactions = [partialDeleteTx];
 window.allTransactions = [partialDeleteTx];
-const deletePartialResult = await boundary.deleteTuitionTransaction({ txId:partialDeleteTx.id, transaction:partialDeleteTx });
-check('delete evidence failure reports transaction-already-deleted reconcile-unverified state', deletePartialResult.transactionDeleted === true && deletePartialResult.profileReconcileVerified === false);
-check('delete evidence failure removes stale local transaction row', window.__store.transactions.length === 0 && window.__store.allTransactions.length === 0 && window.allTransactions.length === 0);
-check('delete evidence failure forces tuition/debt refresh', calls.lastInvalidation.reason === 'v5u2-delete-tuition-unverified-reconcile');
+const atomicDeleteBeforeEvidenceFailure = calls.atomicDelete;
+let evidenceBlockedBeforeDelete = false;
+try {
+  await boundary.deleteTuitionTransaction({ txId:partialDeleteTx.id, transaction:partialDeleteTx });
+} catch (e) {
+  evidenceBlockedBeforeDelete = e?.code === 'tuition/delete-receipts-unverified';
+}
+check('delete evidence failure blocks before destructive mutation', evidenceBlockedBeforeDelete && calls.atomicDelete === atomicDeleteBeforeEvidenceFailure);
+check('delete evidence failure preserves local transaction row', window.__store.transactions.length === 1 && window.__store.allTransactions.length === 1 && window.allTransactions.length === 1);
+check('delete evidence failure does not synthesize a post-delete invalidation', calls.lastInvalidation.reason === 'tuition-delete-atomic-reversal');
 failReconcile = false;
 
 failAtomicCommit = true;

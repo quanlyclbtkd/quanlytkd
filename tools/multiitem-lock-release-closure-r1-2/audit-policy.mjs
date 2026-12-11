@@ -82,13 +82,20 @@ export function verifyOriginalAuditOrder(events, flags, options = {}) {
             assert.ok(after.remote.intentId===before.remote.intentId && ack.seq<after.logical.seq,
                 'AUDIT_AFTER_ACK_ORDER '+op);
             const errors = remote.filter(e=>e.stage==='error');
-            const allowedError = options.receiptError===true ? 1 : 0;
-            assert.equal(errors.length,allowedError,'AUDIT_ERROR_STAGE_COUNT '+op);
-            assert.equal(remote.length,2+allowedError,'AUDIT_UNEXPECTED_REMOTE_STAGE '+op);
-            if (allowedError) {
-                const error = stage('error');
-                assert.ok(error.remote.intentId===before.remote.intentId && after.remote.seq<error.logical.seq,
-                    'AUDIT_RECEIPT_ERROR_CORRELATION '+op);
+            // R121G's post-commit receipt failure is not a failed financial
+            // transaction. A committed operation therefore remains exactly
+            // BEFORE -> AFTER; the warning proves the feedback failure was
+            // handled without reclassifying or retrying the payment.
+            assert.equal(errors.length,0,'AUDIT_ERROR_STAGE_COUNT '+op);
+            assert.equal(remote.length,2,'AUDIT_UNEXPECTED_REMOTE_STAGE '+op);
+            if (options.receiptError===true) {
+                const warning = exactlyOne(
+                    occurrences(events,'toast').filter(e=>String(e.message||'').includes('Khoản thu đã được ghi sổ')),
+                    'AUDIT_POST_COMMIT_WARNING_COUNT',op);
+                assert.match(String(warning.message||''),/Không thu lại khoản tiền này/,
+                    'AUDIT_POST_COMMIT_WARNING_SAFETY '+op);
+                assert.ok(after.remote.seq<warning.seq,'AUDIT_POST_COMMIT_WARNING_ORDER '+op);
+                assert.equal(occurrences(events,'handler-error').length,0,'AUDIT_POST_COMMIT_HANDLER_ERROR '+op);
             }
         }
         const fee = byOperation(op,'fee-audit-addDoc');

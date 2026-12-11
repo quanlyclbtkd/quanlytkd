@@ -1,0 +1,174 @@
+{
+  "status": "PASS",
+  "steps": [
+    {
+      "id": "01_critical_structured_before",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121/run-critical-structured.mjs",
+      "started": "2026-12-10T23:41:40.964Z",
+      "ended": "2026-12-10T23:41:54.986Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/01_critical_structured_before.log"
+    },
+    {
+      "id": "02_static_footprint",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121e/static-footprint.mjs D:\\A9R18_R151_R121E_WORK\\production-source\\evidence\\R121E\\R121E_STATIC_FOOTPRINT.json",
+      "started": "2026-12-10T23:41:54.988Z",
+      "ended": "2026-12-10T23:41:55.212Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/02_static_footprint.log"
+    },
+    {
+      "id": "03_mobile_startup_static",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-mobile-startup-performance.mjs",
+      "started": "2026-12-10T23:41:55.212Z",
+      "ended": "2026-12-10T23:41:55.277Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/03_mobile_startup_static.log"
+    },
+    {
+      "id": "04_login_performance_static",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-login-performance.mjs",
+      "started": "2026-12-10T23:41:55.277Z",
+      "ended": "2026-12-10T23:41:55.346Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/04_login_performance_static.log"
+    },
+    {
+      "id": "05_performance_stability_static",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121e/performance-stability-baseline.mjs",
+      "started": "2026-12-10T23:41:55.346Z",
+      "ended": "2026-12-10T23:41:55.421Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/05_performance_stability_static.log"
+    },
+    {
+      "id": "06_fixture",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121e/fixture.mjs D:\\A9R18_R151_R121E_WORK\\production-source\\evidence\\R121E\\R121E_FIXTURE.json",
+      "started": "2026-12-10T23:41:55.421Z",
+      "ended": "2026-12-10T23:42:05.785Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/06_fixture.log"
+    },
+    {
+      "id": "07_browser_performance",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121e/browser-performance.mjs D:\\A9R18_R151_R121E_WORK\\production-source\\evidence\\R121E\\R121E_FIXTURE.json D:\\A9R18_R151_R121E_WORK\\production-source\\evidence\\R121E\\R121E_BROWSER_PERFORMANCE.json",
+      "started": "2026-12-10T23:42:05.785Z",
+      "ended": "2026-12-10T23:44:14.722Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/07_browser_performance.log"
+    },
+    {
+      "id": "08_critical_structured_after",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121/run-critical-structured.mjs",
+      "started": "2026-12-10T23:44:14.722Z",
+      "ended": "2026-12-10T23:44:30.351Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121E/raw/08_critical_structured_after.log"
+    }
+  ],
+  "baselineVerified": true,
+  "measurementComplete": true,
+  "measurementChecks": {
+    "browserStatusPass": true,
+    "startupAttemptCount": true,
+    "sampleCount": true,
+    "sessionAttemptCount": true,
+    "warmLoginSamples": true,
+    "restoredSessionSamples": true,
+    "startupSummaryGroups": true,
+    "requiredTabsComplete": true
+  },
+  "productionIsolation": true,
+  "structuredPass": true,
+  "attemptCount": 23,
+  "sampleCount": 27,
+  "startupFailureCount": 2,
+  "sessionAttemptCount": 6,
+  "sessionFailureCount": 0,
+  "tabBenchmarkAttempts": [
+    {
+      "attempt": 1,
+      "status": "PASS"
+    }
+  ],
+  "hotspots": [
+    {
+      "kind": "startup",
+      "key": "restored-session",
+      "p95Ms": 1722
+    },
+    {
+      "kind": "startup",
+      "key": "scale-100",
+      "p95Ms": 1439
+    },
+    {
+      "kind": "startup",
+      "key": "scale-1000",
+      "p95Ms": 1276
+    },
+    {
+      "kind": "startup",
+      "key": "scale-1500",
+      "p95Ms": 1258
+    },
+    {
+      "kind": "tab-first-open",
+      "key": "debt",
+      "p95Ms": 1133
+    },
+    {
+      "kind": "startup",
+      "key": "viewport-430",
+      "p95Ms": 991
+    },
+    {
+      "kind": "startup",
+      "key": "viewport-360",
+      "p95Ms": 952
+    },
+    {
+      "kind": "startup",
+      "key": "viewport-320",
+      "p95Ms": 936
+    },
+    {
+      "kind": "startup",
+      "key": "scale-500",
+      "p95Ms": 863
+    },
+    {
+      "kind": "startup",
+      "key": "warm-login",
+      "p95Ms": 714
+    },
+    {
+      "kind": "tab-first-open",
+      "key": "inventory",
+      "p95Ms": 687
+    },
+    {
+      "kind": "tab-first-open",
+      "key": "dashboard",
+      "p95Ms": 667
+    }
+  ],
+  "nextPhase": "R12.1-E REVIEW / OPTIMIZATION DECISION",
+  "at": "2026-12-10T23:44:30.368Z"
+}

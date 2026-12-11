@@ -1,0 +1,38 @@
+{
+  "status": "PASS",
+  "zipSha256": "b4dcf974699afae1a3c25ceb3288bfb076060415626d021d73ac5aea613d4e84",
+  "expectedSha256": "b4dcf974699afae1a3c25ceb3288bfb076060415626d021d73ac5aea613d4e84",
+  "environmentGateA": "PASS",
+  "smoke": {
+    "status": "PASS",
+    "fixture": {
+      "projectId": "demo-a9r18-r121",
+      "clubId": "demo-r121-club"
+    },
+    "result": {
+      "adminReadClub": true,
+      "adminWriteProfile": true,
+      "coachDenied": true,
+      "coachCode": "permission-denied",
+      "unauthDenied": true,
+      "unauthCode": "permission-denied"
+    },
+    "attemptedExternalRequests": [],
+    "requestCount": 32,
+    "allHttpHosts": [
+      "127.0.0.1:4173",
+      "127.0.0.1:9099",
+      "127.0.0.1:8180"
+    ],
+    "browserSDK": "firebase-web-10.7.1-vendored",
+    "at": "2026-12-09T07:38:15.436Z"
+  },
+  "versions": {
+    "firebase": "12.15.0",
+    "rules": "5.0.0",
+    "firebaseTools": "15.22.3",
+    "playwright": "1.62.1"
+  },
+  "summaryStatus": "PASS",
+  "verifiedAt": "2026-12-09T08:11:42.858861+00:00"
+}

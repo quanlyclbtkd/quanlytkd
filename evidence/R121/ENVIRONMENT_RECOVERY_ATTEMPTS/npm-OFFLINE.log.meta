@@ -1,0 +1,5 @@
+ATTEMPT_ID=OFFLINE
+COMMAND=npm ci --offline --ignore-scripts --no-audit --no-fund
+START_TIME=2026-12-08T17:16:56Z
+END_TIME=2026-12-08T17:16:57Z
+EXIT_CODE=1

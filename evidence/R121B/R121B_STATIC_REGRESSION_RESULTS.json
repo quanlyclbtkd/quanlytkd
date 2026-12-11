@@ -1,0 +1,47 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "syntax",
+      "result": "PASS",
+      "count": "322/322"
+    },
+    {
+      "name": "root_public_parity",
+      "result": "PASS",
+      "count": "147/147"
+    },
+    {
+      "name": "parallel_read_authority",
+      "result": "PASS",
+      "count": "48/48"
+    },
+    {
+      "name": "debt_actions_sync",
+      "result": "PASS",
+      "count": "17/17"
+    },
+    {
+      "name": "finance_delete_rules_r11",
+      "result": "PASS",
+      "count": "13/13"
+    },
+    {
+      "name": "tuition_delete_reversal",
+      "result": "PASS",
+      "count": "4/4"
+    },
+    {
+      "name": "exam_cancel_reopen",
+      "result": "PASS",
+      "count": "4/4"
+    },
+    {
+      "name": "cancellation_batch",
+      "result": "PASS",
+      "count": "3/3"
+    }
+  ],
+  "note": "Regression support only; does not substitute for authenticated Rules Emulator or actual browser command acceptance.",
+  "at": "2026-12-09T08:11:42.858861+00:00"
+}

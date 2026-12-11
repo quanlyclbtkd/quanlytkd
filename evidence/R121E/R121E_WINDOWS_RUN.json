@@ -1,0 +1,18 @@
+﻿{
+    "projectId":  "demo-a9r18-r121e",
+    "sourceRoot":  "D:\\A9R18_R151_R121E_WORK\\production-source",
+    "finishedAt":  "2026-12-10T23:44:31.4600024Z",
+    "runnerExitCode":  0,
+    "R12_1_A":  "PASS",
+    "R12_1_B":  "PASS",
+    "R12_1_C":  "PASS",
+    "R12_1_D":  "PASS",
+    "R12_1_E":  "PASS",
+    "rulesSha256":  "8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd",
+    "runtimeSha256":  "7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057",
+    "measurementScope":  "LOCAL_EMULATOR_SYNTHETIC",
+    "optimizationApplied":  false,
+    "productionDeployAuthorized":  false,
+    "productionHostedWriteAuthorized":  false,
+    "createdNodeModulesJunction":  true
+}

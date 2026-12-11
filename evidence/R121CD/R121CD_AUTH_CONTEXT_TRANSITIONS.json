@@ -1,0 +1,136 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "COLD_LOGIN_ADMIN",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "admin",
+      "branch": ""
+    },
+    {
+      "name": "SAME_UID_REENTRY",
+      "status": "PASS"
+    },
+    {
+      "name": "TOKEN_REFRESH",
+      "status": "PASS"
+    },
+    {
+      "name": "LOGOUT",
+      "status": "PASS"
+    },
+    {
+      "name": "WARM_LOGIN_ADMIN",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "admin",
+      "branch": ""
+    },
+    {
+      "name": "RESTORED_SESSION_ADMIN",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "admin",
+      "branch": ""
+    },
+    {
+      "name": "COLD_LOGIN_COACH",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "coach",
+      "branch": "CS1"
+    },
+    {
+      "name": "WARM_LOGIN_COACH",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "coach",
+      "branch": "CS1"
+    },
+    {
+      "name": "RESTORED_SESSION_COACH",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "coach",
+      "branch": "CS1"
+    },
+    {
+      "name": "SUPERADMIN_LOGIN",
+      "status": "PASS",
+      "clubId": "",
+      "role": "super_admin",
+      "branch": ""
+    },
+    {
+      "name": "ACCOUNT_A_TO_ACCOUNT_B",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_B",
+      "role": "admin",
+      "branch": ""
+    },
+    {
+      "name": "CLUB_A_TO_CLUB_B",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_B",
+      "role": "admin",
+      "branch": ""
+    },
+    {
+      "name": "ROLE_CHANGE_ADMIN_TO_COACH",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "coach",
+      "branch": "CS1"
+    },
+    {
+      "name": "ROLE_CHANGE_COACH_TO_ADMIN",
+      "status": "PASS"
+    },
+    {
+      "name": "ROLE_CHANGE_ENABLED_TO_DISABLED",
+      "status": "PASS",
+      "clubId": "",
+      "role": "viewer",
+      "branch": ""
+    },
+    {
+      "name": "BRANCH_CHANGE",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "coach",
+      "branch": "CS2"
+    },
+    {
+      "name": "STALE_CALLBACK_AFTER_LOGOUT",
+      "status": "PASS",
+      "clubId": "",
+      "role": "viewer",
+      "branch": ""
+    },
+    {
+      "name": "LOGOUT_DURING_BOOTSTRAP",
+      "status": "PASS"
+    },
+    {
+      "name": "NETWORK_LOSS_DURING_LOGIN",
+      "status": "PASS"
+    },
+    {
+      "name": "NETWORK_RECOVERY",
+      "status": "PASS",
+      "clubId": "R121CD_CLUB_A",
+      "role": "admin",
+      "branch": ""
+    },
+    {
+      "name": "RAPID_LOGIN_LOGOUT",
+      "status": "PASS"
+    },
+    {
+      "name": "MULTI_TAB_SESSION",
+      "status": "PASS"
+    }
+  ],
+  "at": "2026-12-11T04:26:17.425Z"
+}

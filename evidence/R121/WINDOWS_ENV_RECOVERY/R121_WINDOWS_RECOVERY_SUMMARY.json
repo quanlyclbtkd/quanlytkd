@@ -1,0 +1,63 @@
+﻿{
+    "status":  "PASS",
+    "at":  "2026-12-09T07:38:33.8765084Z",
+    "packageRoot":  "D:\\A9R18_R151_R121_FULL_PARTIAL_BLOCKED_TEST_ONLY",
+    "sourceRoot":  "D:\\A9R18_R151_R121_FULL_PARTIAL_BLOCKED_TEST_ONLY\\production-source",
+    "demoProjectId":  "demo-a9r18-r121",
+    "productionProjectTargeted":  false,
+    "firestoreEmulator":  "127.0.0.1:8180",
+    "authEmulator":  "127.0.0.1:9099",
+    "firebaseCliVersion":  "15.22.3",
+    "lockSha256":  "c1030ff5e36f49acfa7ea0bbe05d7229d71c97129af9158a9e91fa6c8dc1785a",
+    "steps":  [
+                  {
+                      "id":  "ENV_DISCOVERY",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:37:19.0173264Z",
+                      "end":  "2026-12-09T07:37:20.6197914Z"
+                  },
+                  {
+                      "id":  "PORT_PREFLIGHT",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:37:20.6208251Z",
+                      "end":  "2026-12-09T07:37:20.9684810Z"
+                  },
+                  {
+                      "id":  "NPM_CI_LOCKED",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:37:20.9695107Z",
+                      "end":  "2026-12-09T07:37:51.4093022Z"
+                  },
+                  {
+                      "id":  "DEPENDENCY_VERSIONS",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:37:51.4132905Z",
+                      "end":  "2026-12-09T07:37:51.5978672Z"
+                  },
+                  {
+                      "id":  "PLAYWRIGHT_CHROMIUM",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:37:51.5978672Z",
+                      "end":  "2026-12-09T07:37:52.3869070Z"
+                  },
+                  {
+                      "id":  "SEED_DEMO_FIXTURE",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:38:05.1016651Z",
+                      "end":  "2026-12-09T07:38:11.3429871Z"
+                  },
+                  {
+                      "id":  "AUTHENTICATED_BROWSER_SMOKE",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:38:11.4757730Z",
+                      "end":  "2026-12-09T07:38:15.7418952Z"
+                  },
+                  {
+                      "id":  "STRUCTURED_CRITICAL_REGRESSION",
+                      "status":  "PASS",
+                      "start":  "2026-12-09T07:38:15.7428921Z",
+                      "end":  "2026-12-09T07:38:33.8625788Z"
+                  }
+              ],
+    "next":  "Return the entire production-source/evidence/R121/WINDOWS_ENV_RECOVERY folder for R12.1 authenticated financial/session closure."
+}

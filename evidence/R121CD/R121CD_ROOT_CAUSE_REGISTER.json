@@ -1,0 +1,10 @@
+{
+  "status": "PATCH_VERIFIED_NO_OPEN_DEFECTS",
+  "defects": [],
+  "runtimePatchApplied": true,
+  "rulesPatchApplied": false,
+  "financialBoundaryReopened": true,
+  "patchId": "R121CD_EXAM_CANCEL_ACK_RECOVERY_V12",
+  "rootCause": "Server-confirmed exam cancellation could surface permission-denied after durable commit; exact receipt+audit+missing-claim recovery is required before returning failure.",
+  "at": "2026-12-11T04:26:17.428Z"
+}

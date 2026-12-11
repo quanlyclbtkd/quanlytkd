@@ -30,7 +30,7 @@ check('duplicate registration remount is bounded to one explicit retry', (helper
 check('listener remains mounted after accepted first snapshot', helper.includes('_applyAcceptedClubRootSnapshot') && !/_applyAcceptedClubRootSnapshot[\s\S]{0,450}removeListener\(clubKey/.test(helper));
 check('blocked cleanup explicitly preserves root listener key', helper.includes('entry.key !== clubKey'));
 check('same root listener owns future access revalidation', helper.includes('const handleSnapshot = (snap) =>') && helper.includes('_validateClubAccessSnapshot(snap)'));
-check('listener error callback is part of same onSnapshot', /onSnapshot\(clubRef, handleSnapshot, handleError\)/.test(helper));
+check('listener error callback is part of same onSnapshot', /onSnapshot\(clubRef,\s*(?:\{[\s\S]*?\},\s*)?handleSnapshot,\s*handleError\)/.test(helper));
 check('no replacement club listener exists after access await', (init.match(/onSnapshot\s*\(\s*clubRef\b/g) || []).length === 0);
 check('init awaits the root first snapshot before proceeding', init.includes('await _clubBootstrap.firstSnapshotPromise'));
 check('first snapshot acceptance gates protected runtime', /await _clubBootstrap\.firstSnapshotPromise[\s\S]{0,500}if \(!_clubFirstSnapshot\?\.accepted \|\| _clubAccessBootstrapState\.ready !== true\) return false;/.test(init));

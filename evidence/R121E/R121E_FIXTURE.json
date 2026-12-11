@@ -1,0 +1,56 @@
+{
+  "projectId": "demo-a9r18-r121e",
+  "scales": [
+    100,
+    500,
+    1000,
+    1500
+  ],
+  "clubIds": {
+    "100": "R121E_SCALE_100",
+    "500": "R121E_SCALE_500",
+    "1000": "R121E_SCALE_1000",
+    "1500": "R121E_SCALE_1500"
+  },
+  "admins": {
+    "100": {
+      "label": "perfAdmin100",
+      "email": "perfadmin100-mxi7bpide8rkg@example.test",
+      "password": "R121E-Local-Only-2026!",
+      "uid": "bMImntFFrb9V2eOjrVDGcE8H4mFv"
+    },
+    "500": {
+      "label": "perfAdmin500",
+      "email": "perfadmin500-mxi7bpjlyosfw@example.test",
+      "password": "R121E-Local-Only-2026!",
+      "uid": "oDTn66qGEtSqWP4IlANxFMcpqooL"
+    },
+    "1000": {
+      "label": "perfAdmin1000",
+      "email": "perfadmin1000-mxi7bpjsm38s8@example.test",
+      "password": "R121E-Local-Only-2026!",
+      "uid": "7XkE6S9C05hXgkCBDCgTbTTNJwwB"
+    },
+    "1500": {
+      "label": "perfAdmin1500",
+      "email": "perfadmin1500-mxi7bpk1ntrps@example.test",
+      "password": "R121E-Local-Only-2026!",
+      "uid": "Obq4Gd5498o5MJUHpIF5DXygacD8"
+    }
+  },
+  "coach": {
+    "label": "perfCoach1500",
+    "email": "perfcoach1500-mxi7bpk7j2g14@example.test",
+    "password": "R121E-Local-Only-2026!",
+    "uid": "LCXlS5ZYJDp7EP4uDM9s6ELULzUr"
+  },
+  "largeClubId": "R121E_SCALE_1500",
+  "assignmentVersion": "r121e-assignment-v1",
+  "seeded": {
+    "profiles": 3100,
+    "largeClubTransactions": 340,
+    "largeClubInventory": 120,
+    "largeClubExamParticipants": 100
+  },
+  "createdAt": "2026-12-10T23:42:05.720Z"
+}

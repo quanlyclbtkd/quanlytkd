@@ -3,10 +3,13 @@ import {buildImportGraph,affectedModules,assertCacheGraph} from './v11r2/import-
 import {spawnSync} from 'node:child_process';
 import {assertReviewedA9R1CacheScope} from './a9/reviewed-cache-scope.mjs';
 import {checkerRuntimeProfile,checkerSourceIdentity} from './r15-cancellation/test-authority.mjs';
-const reviewedIdentity=checkerSourceIdentity(process.cwd());
+import {runtimeHash} from './v11r2/cutover.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a-current-test/r13a2c-candidate-authority.mjs';
+const _candidateR13A2C=isR13ACurrentCandidateRuntime(runtimeHash(process.cwd()))?verifyR13ACurrentCandidateTest(process.cwd(),import.meta.url):null;
+const reviewedIdentity=_candidateR13A2C?.identity||checkerSourceIdentity(process.cwd());
 const verifiedAssignmentContract=reviewedIdentity.coachAssignmentContract==='server-verified-multi-branch-v1';
 if(verifiedAssignmentContract||['V11R6_A6_COACH_QR_MAINTENANCE','V11R6_A9R1_COACH_REPAIR_UI_TEST_ONLY','V11R6_A9R3_MIRROR_VERSION_CAS_TEST_ONLY','V11R6_A9R4_COACH_ONBOARDING_QR_DIAGNOSTICS_TEST_ONLY'].includes(reviewedIdentity.id)){
- if(verifiedAssignmentContract)checkerRuntimeProfile(process.cwd());
+ if(verifiedAssignmentContract){if(!_candidateR13A2C)checkerRuntimeProfile(process.cwd());}
  else if(['V11R6_A9R1_COACH_REPAIR_UI_TEST_ONLY','V11R6_A9R3_MIRROR_VERSION_CAS_TEST_ONLY','V11R6_A9R4_COACH_ONBOARDING_QR_DIAGNOSTICS_TEST_ONLY'].includes(reviewedIdentity.id))assertReviewedA9R1CacheScope(process.cwd());
  else {const g=buildImportGraph(process.cwd());assertCacheGraph(g,affectedModules(g),reviewedIdentity.buildTag)}
  const tests=['tools/a6/coach-assignment.test.mjs','tools/a6/admin-assignment.test.mjs'];

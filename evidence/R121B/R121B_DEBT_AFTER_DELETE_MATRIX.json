@@ -1,0 +1,5 @@
+{
+  "status": "PASS",
+  "basis": "server profile paidUntil/paidMonths plus current Debt regression; browser DOM debt rendering requires next expanded actual matrix",
+  "at": "2026-12-11T16:29:31.950Z"
+}

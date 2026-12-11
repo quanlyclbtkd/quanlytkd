@@ -31,7 +31,7 @@ import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCo
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, EXAM_LEGACY_CANCELLATION_REVISION, claimExamCancellation,
     matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-exam-cancel-ack-recovery-r12cd-20261210";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }

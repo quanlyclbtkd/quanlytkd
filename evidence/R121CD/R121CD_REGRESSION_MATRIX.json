@@ -1,0 +1,64 @@
+{
+  "status": "PASS",
+  "criticalStructured": {
+    "before": {
+      "total": 38,
+      "pass": 38,
+      "fail": 0,
+      "blocked": 0
+    },
+    "after": {
+      "total": 38,
+      "pass": 38,
+      "fail": 0,
+      "blocked": 0
+    }
+  },
+  "financialActualBrowser": "PASS",
+  "actualBrowserCases": [
+    {
+      "name": "DELETE_TUITION_ACTUAL_FULL_APP",
+      "status": "PASS"
+    },
+    {
+      "name": "DEBT_REFRESH_AFTER_DELETE",
+      "status": "PASS"
+    },
+    {
+      "name": "TUITION_RECOLLECT_ACTUAL_FULL_APP",
+      "status": "PASS"
+    },
+    {
+      "name": "DEBT_REFRESH_AFTER_RECOLLECT",
+      "status": "PASS"
+    },
+    {
+      "name": "DASHBOARD_ACTUAL_BROWSER",
+      "status": "PASS"
+    },
+    {
+      "name": "EXAM_SEARCH_WITHOUT_BELT",
+      "status": "PASS"
+    },
+    {
+      "name": "EXAM_CURRENT_QUARTER_REPORT_AND_PAID_LIST",
+      "status": "PASS"
+    },
+    {
+      "name": "EXAM_REGISTERED_LIST_EXPORT",
+      "status": "PASS"
+    },
+    {
+      "name": "INVENTORY_ACTUAL_BROWSER",
+      "status": "PASS"
+    }
+  ],
+  "attendanceRegression": "PASS",
+  "coachAttendanceBoundary": "PASS",
+  "dashboardRegression": "PASS",
+  "inventoryRegression": "PASS",
+  "examRegression": "PASS",
+  "debtRegression": "PASS",
+  "productionRequestCount": 0,
+  "at": "2026-12-11T04:26:17.425Z"
+}

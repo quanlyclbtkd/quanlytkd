@@ -1,0 +1,26 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "TUITION_EXAM",
+      "status": "PASS"
+    },
+    {
+      "name": "TUITION_INVENTORY",
+      "status": "PASS"
+    },
+    {
+      "name": "EXAM_INVENTORY",
+      "status": "PASS"
+    },
+    {
+      "name": "TUITION_EXAM_INVENTORY",
+      "status": "PASS"
+    },
+    {
+      "name": "MULTI_STUDENT_FAMILY_PAYMENT",
+      "status": "PASS"
+    }
+  ],
+  "at": "2026-12-11T16:29:31.952Z"
+}

@@ -1,0 +1,171 @@
+{
+  "layer": "actual Chromium canvas and production jsQR; isolated module import; independent Python TLV/CRC + OpenCV where decoded",
+  "cases": [
+    {
+      "name": "fixture",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true,
+      "fixturePayloadExact": true
+    },
+    {
+      "name": "one-month",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "two-month-cross-year",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "three-month",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "six-month",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "nine-month",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "twelve-month",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "mixed",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "family",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "40char",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "max-account",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "alternate-bank",
+      "expected": "OK",
+      "actual": "OK",
+      "pass": true,
+      "decoderCount": 1,
+      "opencvDecoded": true,
+      "independentEmv": true
+    },
+    {
+      "name": "unknown-bank",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "numeric-account",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "zero-amount",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "fractional-amount",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "unsafe-amount",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "long-memo",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "non-ascii",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "empty-memo",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    },
+    {
+      "name": "bad-account",
+      "expected": "QR_LOCAL_INTENT_INVALID",
+      "actual": "QR_LOCAL_INTENT_INVALID",
+      "pass": true
+    }
+  ],
+  "pass": 21,
+  "fail": 0,
+  "externalRequests": 0
+}

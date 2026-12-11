@@ -22,6 +22,7 @@ import {runtimeHash} from './v11r2/cutover.mjs';
 import { MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE, verifySourceIdentity } from './v11r2/source-identity.mjs';
 import { APP_SHA256 } from './qr-report-release-closure-r1-1/release-policy.mjs';
 import { revertAuthorizedLockHunks } from './multiitem-single-flight-lock-ownership-r1/policy.mjs';
+import {R13A2B_RUNTIME_SHA256,R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,verifyCurrentQrMultiitemTest} from './r13a-current-test/qr-multiitem-authority.mjs';
 const root=process.cwd();
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
@@ -54,6 +55,17 @@ export function verifyQrMultiitemMemoR1_2DAppWaiver(targetRoot=root){
  try{
   const source=fs.readFileSync(path.join(targetRoot,'app.js'),'utf8');
   const exactRuntime=runtimeHash(targetRoot);
+  if (exactRuntime===R13A2B_RUNTIME_SHA256 || exactRuntime===R13A2C_RUNTIME_SHA256 || exactRuntime===R13A2D_RUNTIME_SHA256) {
+    const authority=verifyCurrentQrMultiitemTest(targetRoot, import.meta.url);
+    if (runtimeHash(path.join(targetRoot,'public'))!==exactRuntime) return {ok:false,reason:'R13A_CURRENT_PUBLIC_RUNTIME_MISMATCH'};
+    if (sha(source)!=='7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057') return {ok:false,reason:'R13A_CURRENT_APP_SHA_MISMATCH'};
+    const slice=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);if(i<0||j<=i)throw Error('R13A2B_QR_GUARD_BOUNDARY_MISSING');return source.slice(i,j);};
+    if (sha(slice('    function _receiptNonTuitionMemo(', '    function _receiptTuitionMemo('))!=='d3e7eec5a01d1b4818c0485dae0b1cb5c44cacc7555ae2194f7d82f669a26b7d') return {ok:false,reason:'R13A2B_NON_TUITION_HELPER_DRIFT'};
+    if (sha(slice('    function _receiptTuitionMemo(', '    function _receiptQrMismatch('))!=='9b81947215cd5ee577397bafa04ce35519c7168de46fb23833bd54573f377bbf') return {ok:false,reason:'R13A2B_TUITION_HELPER_DRIFT'};
+    if (sha(slice('    function _receiptQrMismatch(', '    function _receiptFailureMessage('))!=='f9f6e8c303de502cc8002dd044b27a3b430dd4a8b6b08c15dde801582dfcac29') return {ok:false,reason:'R13A2B_PIXEL_GUARD_DRIFT'};
+    if(!source.includes("breakdown.push({ kind: 'tuition'")||!source.includes("const _tuitionComponent = Array.isArray(breakdown)")) return {ok:false,reason:'R13A2B_MEMO_COVERAGE_HUNK_MISSING'};
+    return {ok:true,appSHA256:sha(source),pin:authority.identity.id,testOnly:true,exactRuntimeAndPublic:true,tuitionHelperUnchanged:true,pixelValidatorUnchanged:true,releaseAuthorized:false};
+  }
   if (trialRequested() && path.resolve(targetRoot) !== path.resolve(process.env.A9R18_R14_R4_G1_ROOT || '.missing')) {
     const profile = verifyExperimentalAuthority(targetRoot);
     const protectedApp = reconstructG1File(targetRoot, 'app.js', profile).toString('utf8');

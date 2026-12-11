@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "fixture": {
+    "projectId": "demo-a9r18-r121",
+    "clubId": "demo-r121-club"
+  },
+  "result": {
+    "adminReadClub": true,
+    "adminWriteProfile": true,
+    "coachDenied": true,
+    "coachCode": "permission-denied",
+    "unauthDenied": true,
+    "unauthCode": "permission-denied"
+  },
+  "attemptedExternalRequests": [],
+  "requestCount": 32,
+  "allHttpHosts": [
+    "127.0.0.1:4173",
+    "127.0.0.1:9099",
+    "127.0.0.1:8180"
+  ],
+  "browserSDK": "firebase-web-10.7.1-vendored",
+  "at": "2026-12-09T07:38:15.436Z"
+}

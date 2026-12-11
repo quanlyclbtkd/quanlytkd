@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "phase": "authenticated-exact-batch",
+  "before": {
+    "claim": true,
+    "audit": false
+  },
+  "after": {
+    "claim": false,
+    "audit": true,
+    "receiptMarked": true,
+    "checkpointReceiptId": "RULES_EXAM_TX"
+  },
+  "at": "2026-12-11T16:29:21.502Z"
+}

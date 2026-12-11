@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "newReaderOwner": false,
+  "newWriterOwner": false,
+  "newListenerOwner": false,
+  "runtimeChangedByR121E": false,
+  "rulesChangedByR121E": false,
+  "note": "R12.1-E adds test-only measurement tooling; application runtime and Rules are frozen.",
+  "at": "2026-12-10T23:44:30.367Z"
+}

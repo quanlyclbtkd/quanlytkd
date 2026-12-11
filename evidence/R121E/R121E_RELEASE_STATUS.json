@@ -1,0 +1,20 @@
+{
+  "R12_1_A": "PASS",
+  "R12_1_B": "PASS",
+  "R12_1_C": "PASS",
+  "R12_1_D": "PASS",
+  "R12_1_E": "PASS",
+  "baselineCapture": "PASS",
+  "measurementScope": "LOCAL_EMULATOR_SYNTHETIC",
+  "optimizationApplied": false,
+  "productionRequestCount": 0,
+  "newReaderOwner": false,
+  "newWriterOwner": false,
+  "newListenerOwner": false,
+  "runtimeChangeCount": 0,
+  "rulesChangeCount": 0,
+  "productionDeployAuthorized": false,
+  "productionHostedWriteAuthorized": false,
+  "nextPhase": "R12.1-E REVIEW / OPTIMIZATION DECISION",
+  "at": "2026-12-10T23:44:30.368Z"
+}

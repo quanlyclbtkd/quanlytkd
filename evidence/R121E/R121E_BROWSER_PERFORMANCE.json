@@ -1,0 +1,5939 @@
+{
+  "status": "PASS",
+  "measurementScope": "LOCAL_EMULATOR_SYNTHETIC",
+  "productionLatencyVerified": false,
+  "billableReadsVerified": false,
+  "attemptCount": 23,
+  "startupFailureCount": 2,
+  "startupFailureRate": 0.08695652173913043,
+  "startupAttempts": [
+    {
+      "label": "scale-100-cold-1",
+      "scale": 100,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1509
+    },
+    {
+      "label": "scale-100-cold-2",
+      "scale": 100,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 808
+    },
+    {
+      "label": "scale-100-cold-3",
+      "scale": 100,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 468
+    },
+    {
+      "label": "scale-500-cold-1",
+      "scale": 500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 759
+    },
+    {
+      "label": "scale-500-cold-2",
+      "scale": 500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 875
+    },
+    {
+      "label": "scale-500-cold-3",
+      "scale": 500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 709
+    },
+    {
+      "label": "scale-1000-cold-1",
+      "scale": 1000,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1067
+    },
+    {
+      "label": "scale-1000-cold-2",
+      "scale": 1000,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 934
+    },
+    {
+      "label": "scale-1000-cold-3",
+      "scale": 1000,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1299
+    },
+    {
+      "label": "scale-1500-cold-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1270
+    },
+    {
+      "label": "scale-1500-cold-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1212
+    },
+    {
+      "label": "scale-1500-cold-3",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1183
+    },
+    {
+      "label": "scale-1500-cold-4",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1025
+    },
+    {
+      "label": "scale-1500-cold-5",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 1080
+    },
+    {
+      "label": "viewport-320-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 320,
+        "height": 844
+      },
+      "status": "FAIL",
+      "elapsedMs": 31182,
+      "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at waitReady (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:68:33)\n    at async loginSample (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:92:5)\n    at async file:///D:/A9R18_R151_R121E_WORK/production-source/tools/r121e/browser-performance.mjs:268:25",
+      "diagnostic": {
+        "auth": {
+          "ready": true,
+          "uid": "Obq4Gd5498o5MJUHpIF5DXygacD8",
+          "role": "admin",
+          "clubId": "R121E_SCALE_1500",
+          "generation": 2
+        },
+        "clubBootstrap": {
+          "ready": true,
+          "status": "ready",
+          "clubId": "R121E_SCALE_1500"
+        },
+        "profiles": {
+          "fullAuthorityComplete": false,
+          "authoritySnapshotVersion": 0,
+          "activeListenerCount": 0,
+          "lastError": null
+        },
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 4,
+          "onSnapshotAttach": 9,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 9,
+          "activeListenerPeak": 9,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+            "clubs/R121E_SCALE_1500/settings/general": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "snapshotPaths": {
+            "clubs/R121E_SCALE_1500": 1,
+            "clubs/R121E_SCALE_1500/settings/main_config": 1,
+            "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/inventory": 1,
+            "clubs/R121E_SCALE_1500/adminNotifications": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "docsReturnedByGetDoc": 1,
+          "docsReturnedByGetDocs": 201,
+          "snapshotDocsObserved": 1552,
+          "getDocsSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946159102
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946159211
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946159213
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946159216
+            }
+          ],
+          "snapshotSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500",
+              "size": 1,
+              "at": 1796946158171
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/inventory",
+              "size": 0,
+              "at": 1796946159090
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946159095
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/adminNotifications",
+              "size": 0,
+              "at": 1796946159413
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946160425
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946160499
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946160507
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946160539
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946160539
+            }
+          ],
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796946158078
+        },
+        "listeners": {
+          "totalRegistered": 7,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 7,
+          "byOwner": {
+            "club": 1,
+            "settings": 1,
+            "inventory": 1,
+            "students": 1,
+            "inventory-debt": 1,
+            "notif": 1,
+            "finance": 1
+          },
+          "byScope": {
+            "global": 7
+          },
+          "snapshotCountByKey": {
+            "global:club:R121E_SCALE_1500": 1,
+            "global:inventoryActiveDebts:R121E_SCALE_1500": 1,
+            "students:profiles:active:R121E_SCALE_1500:admin": 1,
+            "global:notif:R121E_SCALE_1500": 1,
+            "finance:tx:R121E_SCALE_1500:2026-12": 5
+          },
+          "activeEntries": [
+            {
+              "key": "global:club:R121E_SCALE_1500",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "2",
+              "snapshotCount": 1,
+              "ageMs": 30158,
+              "lastSnapAgo": "30s",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            },
+            {
+              "key": "global:settings:R121E_SCALE_1500",
+              "owner": "settings",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30109,
+              "lastSnapAgo": "never",
+              "reason": "init-settings",
+              "removed": false
+            },
+            {
+              "key": "global:invStats:R121E_SCALE_1500",
+              "owner": "inventory",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30109,
+              "lastSnapAgo": "never",
+              "reason": "init-invstats",
+              "removed": false
+            },
+            {
+              "key": "students:profiles:active:R121E_SCALE_1500:admin",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30105,
+              "lastSnapAgo": "29s",
+              "reason": "init-active-profiles",
+              "removed": false
+            },
+            {
+              "key": "global:inventoryActiveDebts:R121E_SCALE_1500",
+              "owner": "inventory-debt",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30104,
+              "lastSnapAgo": "29s",
+              "reason": "phase4k-6v2-active-debts",
+              "removed": false
+            },
+            {
+              "key": "global:notif:R121E_SCALE_1500",
+              "owner": "notif",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 28889,
+              "lastSnapAgo": "29s",
+              "reason": "setup-notif-listener",
+              "removed": false
+            },
+            {
+              "key": "finance:tx:R121E_SCALE_1500:2026-12",
+              "owner": "finance",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 5,
+              "ageMs": 28088,
+              "lastSnapAgo": "28s",
+              "reason": "listenToData",
+              "removed": false
+            }
+          ]
+        },
+        "hydration": {
+          "clubId": "R121E_SCALE_1500",
+          "appContextReady": true,
+          "profilesSnapshotCount": 0,
+          "profilesDocCount": 0,
+          "transactionsSnapshotCount": 3,
+          "transactionsDocCount": 340,
+          "inventorySnapshotCount": 0,
+          "inventoryDocCount": 0,
+          "settingsLoaded": false,
+          "clubLoaded": true,
+          "lastUpdatedAt": 1796946160512,
+          "lastReason": "transactions-merge-render"
+        },
+        "loginPerf": {
+          "loginStartAt": 721.1999998092651,
+          "authReadyAt": 0,
+          "shellShownAt": 844.5999999046326,
+          "contextReadyAt": 842.3999998569489,
+          "firstTabRenderedAt": 0,
+          "dataHydratedAt": 0,
+          "heavyWorkDeferredAt": 0,
+          "totalToShellMs": 123,
+          "totalToFirstTabMs": 0,
+          "totalToDataHydratedMs": 0,
+          "warnings": []
+        }
+      }
+    },
+    {
+      "label": "viewport-320-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 320,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 936
+    },
+    {
+      "label": "viewport-360-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 360,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 846
+    },
+    {
+      "label": "viewport-360-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 360,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 958
+    },
+    {
+      "label": "viewport-430-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 430,
+        "height": 844
+      },
+      "status": "FAIL",
+      "elapsedMs": 31028,
+      "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at waitReady (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:68:33)\n    at async loginSample (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:92:5)\n    at async file:///D:/A9R18_R151_R121E_WORK/production-source/tools/r121e/browser-performance.mjs:268:25",
+      "diagnostic": {
+        "auth": {
+          "ready": true,
+          "uid": "Obq4Gd5498o5MJUHpIF5DXygacD8",
+          "role": "admin",
+          "clubId": "R121E_SCALE_1500",
+          "generation": 2
+        },
+        "clubBootstrap": {
+          "ready": true,
+          "status": "ready",
+          "clubId": "R121E_SCALE_1500"
+        },
+        "profiles": {
+          "fullAuthorityComplete": false,
+          "authoritySnapshotVersion": 0,
+          "activeListenerCount": 0,
+          "lastError": null
+        },
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 4,
+          "onSnapshotAttach": 9,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 9,
+          "activeListenerPeak": 9,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+            "clubs/R121E_SCALE_1500/settings/general": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "snapshotPaths": {
+            "clubs/R121E_SCALE_1500": 1,
+            "clubs/R121E_SCALE_1500/settings/main_config": 1,
+            "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/inventory": 1,
+            "clubs/R121E_SCALE_1500/adminNotifications": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "docsReturnedByGetDoc": 1,
+          "docsReturnedByGetDocs": 201,
+          "snapshotDocsObserved": 1552,
+          "getDocsSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946195634
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946195692
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946195741
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946195743
+            }
+          ],
+          "snapshotSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500",
+              "size": 1,
+              "at": 1796946194724
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/inventory",
+              "size": 0,
+              "at": 1796946195623
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946195628
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/adminNotifications",
+              "size": 0,
+              "at": 1796946195978
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946196959
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946197031
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946197046
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946197075
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946197076
+            }
+          ],
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796946194644
+        },
+        "listeners": {
+          "totalRegistered": 7,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 7,
+          "byOwner": {
+            "club": 1,
+            "settings": 1,
+            "inventory": 1,
+            "students": 1,
+            "inventory-debt": 1,
+            "notif": 1,
+            "finance": 1
+          },
+          "byScope": {
+            "global": 7
+          },
+          "snapshotCountByKey": {
+            "global:club:R121E_SCALE_1500": 1,
+            "global:inventoryActiveDebts:R121E_SCALE_1500": 1,
+            "students:profiles:active:R121E_SCALE_1500:admin": 1,
+            "global:notif:R121E_SCALE_1500": 1,
+            "finance:tx:R121E_SCALE_1500:2026-12": 5
+          },
+          "activeEntries": [
+            {
+              "key": "global:club:R121E_SCALE_1500",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "2",
+              "snapshotCount": 1,
+              "ageMs": 30169,
+              "lastSnapAgo": "30s",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            },
+            {
+              "key": "global:settings:R121E_SCALE_1500",
+              "owner": "settings",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30130,
+              "lastSnapAgo": "never",
+              "reason": "init-settings",
+              "removed": false
+            },
+            {
+              "key": "global:invStats:R121E_SCALE_1500",
+              "owner": "inventory",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30130,
+              "lastSnapAgo": "never",
+              "reason": "init-invstats",
+              "removed": false
+            },
+            {
+              "key": "students:profiles:active:R121E_SCALE_1500:admin",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30128,
+              "lastSnapAgo": "29s",
+              "reason": "init-active-profiles",
+              "removed": false
+            },
+            {
+              "key": "global:inventoryActiveDebts:R121E_SCALE_1500",
+              "owner": "inventory-debt",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30127,
+              "lastSnapAgo": "29s",
+              "reason": "phase4k-6v2-active-debts",
+              "removed": false
+            },
+            {
+              "key": "global:notif:R121E_SCALE_1500",
+              "owner": "notif",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 28899,
+              "lastSnapAgo": "29s",
+              "reason": "setup-notif-listener",
+              "removed": false
+            },
+            {
+              "key": "finance:tx:R121E_SCALE_1500:2026-12",
+              "owner": "finance",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 5,
+              "ageMs": 28097,
+              "lastSnapAgo": "28s",
+              "reason": "listenToData",
+              "removed": false
+            }
+          ]
+        },
+        "hydration": {
+          "clubId": "R121E_SCALE_1500",
+          "appContextReady": true,
+          "profilesSnapshotCount": 0,
+          "profilesDocCount": 0,
+          "transactionsSnapshotCount": 3,
+          "transactionsDocCount": 340,
+          "inventorySnapshotCount": 0,
+          "inventoryDocCount": 0,
+          "settingsLoaded": false,
+          "clubLoaded": true,
+          "lastUpdatedAt": 1796946197051,
+          "lastReason": "transactions-merge-render"
+        },
+        "loginPerf": {
+          "loginStartAt": 596.4000000953674,
+          "authReadyAt": 0,
+          "shellShownAt": 710.6000001430511,
+          "contextReadyAt": 708,
+          "firstTabRenderedAt": 0,
+          "dataHydratedAt": 0,
+          "heavyWorkDeferredAt": 0,
+          "totalToShellMs": 114,
+          "totalToFirstTabMs": 0,
+          "totalToDataHydratedMs": 0,
+          "warnings": []
+        }
+      }
+    },
+    {
+      "label": "viewport-430-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 430,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 991
+    },
+    {
+      "label": "coach-1500-cold-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 277
+    },
+    {
+      "label": "coach-1500-cold-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 291
+    },
+    {
+      "label": "coach-1500-cold-3",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "status": "PASS",
+      "loginReadyMs": 376
+    }
+  ],
+  "startupFailures": [
+    {
+      "label": "viewport-320-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 320,
+        "height": 844
+      },
+      "status": "FAIL",
+      "elapsedMs": 31182,
+      "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at waitReady (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:68:33)\n    at async loginSample (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:92:5)\n    at async file:///D:/A9R18_R151_R121E_WORK/production-source/tools/r121e/browser-performance.mjs:268:25",
+      "diagnostic": {
+        "auth": {
+          "ready": true,
+          "uid": "Obq4Gd5498o5MJUHpIF5DXygacD8",
+          "role": "admin",
+          "clubId": "R121E_SCALE_1500",
+          "generation": 2
+        },
+        "clubBootstrap": {
+          "ready": true,
+          "status": "ready",
+          "clubId": "R121E_SCALE_1500"
+        },
+        "profiles": {
+          "fullAuthorityComplete": false,
+          "authoritySnapshotVersion": 0,
+          "activeListenerCount": 0,
+          "lastError": null
+        },
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 4,
+          "onSnapshotAttach": 9,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 9,
+          "activeListenerPeak": 9,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+            "clubs/R121E_SCALE_1500/settings/general": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "snapshotPaths": {
+            "clubs/R121E_SCALE_1500": 1,
+            "clubs/R121E_SCALE_1500/settings/main_config": 1,
+            "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/inventory": 1,
+            "clubs/R121E_SCALE_1500/adminNotifications": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "docsReturnedByGetDoc": 1,
+          "docsReturnedByGetDocs": 201,
+          "snapshotDocsObserved": 1552,
+          "getDocsSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946159102
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946159211
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946159213
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946159216
+            }
+          ],
+          "snapshotSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500",
+              "size": 1,
+              "at": 1796946158171
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/inventory",
+              "size": 0,
+              "at": 1796946159090
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946159095
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/adminNotifications",
+              "size": 0,
+              "at": 1796946159413
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946160425
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946160499
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946160507
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946160539
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946160539
+            }
+          ],
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796946158078
+        },
+        "listeners": {
+          "totalRegistered": 7,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 7,
+          "byOwner": {
+            "club": 1,
+            "settings": 1,
+            "inventory": 1,
+            "students": 1,
+            "inventory-debt": 1,
+            "notif": 1,
+            "finance": 1
+          },
+          "byScope": {
+            "global": 7
+          },
+          "snapshotCountByKey": {
+            "global:club:R121E_SCALE_1500": 1,
+            "global:inventoryActiveDebts:R121E_SCALE_1500": 1,
+            "students:profiles:active:R121E_SCALE_1500:admin": 1,
+            "global:notif:R121E_SCALE_1500": 1,
+            "finance:tx:R121E_SCALE_1500:2026-12": 5
+          },
+          "activeEntries": [
+            {
+              "key": "global:club:R121E_SCALE_1500",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "2",
+              "snapshotCount": 1,
+              "ageMs": 30158,
+              "lastSnapAgo": "30s",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            },
+            {
+              "key": "global:settings:R121E_SCALE_1500",
+              "owner": "settings",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30109,
+              "lastSnapAgo": "never",
+              "reason": "init-settings",
+              "removed": false
+            },
+            {
+              "key": "global:invStats:R121E_SCALE_1500",
+              "owner": "inventory",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30109,
+              "lastSnapAgo": "never",
+              "reason": "init-invstats",
+              "removed": false
+            },
+            {
+              "key": "students:profiles:active:R121E_SCALE_1500:admin",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30105,
+              "lastSnapAgo": "29s",
+              "reason": "init-active-profiles",
+              "removed": false
+            },
+            {
+              "key": "global:inventoryActiveDebts:R121E_SCALE_1500",
+              "owner": "inventory-debt",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30104,
+              "lastSnapAgo": "29s",
+              "reason": "phase4k-6v2-active-debts",
+              "removed": false
+            },
+            {
+              "key": "global:notif:R121E_SCALE_1500",
+              "owner": "notif",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 28889,
+              "lastSnapAgo": "29s",
+              "reason": "setup-notif-listener",
+              "removed": false
+            },
+            {
+              "key": "finance:tx:R121E_SCALE_1500:2026-12",
+              "owner": "finance",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 5,
+              "ageMs": 28088,
+              "lastSnapAgo": "28s",
+              "reason": "listenToData",
+              "removed": false
+            }
+          ]
+        },
+        "hydration": {
+          "clubId": "R121E_SCALE_1500",
+          "appContextReady": true,
+          "profilesSnapshotCount": 0,
+          "profilesDocCount": 0,
+          "transactionsSnapshotCount": 3,
+          "transactionsDocCount": 340,
+          "inventorySnapshotCount": 0,
+          "inventoryDocCount": 0,
+          "settingsLoaded": false,
+          "clubLoaded": true,
+          "lastUpdatedAt": 1796946160512,
+          "lastReason": "transactions-merge-render"
+        },
+        "loginPerf": {
+          "loginStartAt": 721.1999998092651,
+          "authReadyAt": 0,
+          "shellShownAt": 844.5999999046326,
+          "contextReadyAt": 842.3999998569489,
+          "firstTabRenderedAt": 0,
+          "dataHydratedAt": 0,
+          "heavyWorkDeferredAt": 0,
+          "totalToShellMs": 123,
+          "totalToFirstTabMs": 0,
+          "totalToDataHydratedMs": 0,
+          "warnings": []
+        }
+      }
+    },
+    {
+      "label": "viewport-430-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 430,
+        "height": 844
+      },
+      "status": "FAIL",
+      "elapsedMs": 31028,
+      "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at waitReady (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:68:33)\n    at async loginSample (D:\\A9R18_R151_R121E_WORK\\production-source\\tools\\r121e\\browser-performance.mjs:92:5)\n    at async file:///D:/A9R18_R151_R121E_WORK/production-source/tools/r121e/browser-performance.mjs:268:25",
+      "diagnostic": {
+        "auth": {
+          "ready": true,
+          "uid": "Obq4Gd5498o5MJUHpIF5DXygacD8",
+          "role": "admin",
+          "clubId": "R121E_SCALE_1500",
+          "generation": 2
+        },
+        "clubBootstrap": {
+          "ready": true,
+          "status": "ready",
+          "clubId": "R121E_SCALE_1500"
+        },
+        "profiles": {
+          "fullAuthorityComplete": false,
+          "authoritySnapshotVersion": 0,
+          "activeListenerCount": 0,
+          "lastError": null
+        },
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 4,
+          "onSnapshotAttach": 9,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 9,
+          "activeListenerPeak": 9,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+            "clubs/R121E_SCALE_1500/settings/general": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "snapshotPaths": {
+            "clubs/R121E_SCALE_1500": 1,
+            "clubs/R121E_SCALE_1500/settings/main_config": 1,
+            "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+            "clubs/R121E_SCALE_1500/profiles": 1,
+            "clubs/R121E_SCALE_1500/inventory": 1,
+            "clubs/R121E_SCALE_1500/adminNotifications": 1,
+            "clubs/R121E_SCALE_1500/transactions": 3
+          },
+          "docsReturnedByGetDoc": 1,
+          "docsReturnedByGetDocs": 201,
+          "snapshotDocsObserved": 1552,
+          "getDocsSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946195634
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946195692
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946195741
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 50,
+              "at": 1796946195743
+            }
+          ],
+          "snapshotSizes": [
+            {
+              "path": "clubs/R121E_SCALE_1500",
+              "size": 1,
+              "at": 1796946194724
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/inventory",
+              "size": 0,
+              "at": 1796946195623
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/profiles",
+              "size": 51,
+              "at": 1796946195628
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/adminNotifications",
+              "size": 0,
+              "at": 1796946195978
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946196959
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946197031
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946197046
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 340,
+              "at": 1796946197075
+            },
+            {
+              "path": "clubs/R121E_SCALE_1500/transactions",
+              "size": 240,
+              "at": 1796946197076
+            }
+          ],
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796946194644
+        },
+        "listeners": {
+          "totalRegistered": 7,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 7,
+          "byOwner": {
+            "club": 1,
+            "settings": 1,
+            "inventory": 1,
+            "students": 1,
+            "inventory-debt": 1,
+            "notif": 1,
+            "finance": 1
+          },
+          "byScope": {
+            "global": 7
+          },
+          "snapshotCountByKey": {
+            "global:club:R121E_SCALE_1500": 1,
+            "global:inventoryActiveDebts:R121E_SCALE_1500": 1,
+            "students:profiles:active:R121E_SCALE_1500:admin": 1,
+            "global:notif:R121E_SCALE_1500": 1,
+            "finance:tx:R121E_SCALE_1500:2026-12": 5
+          },
+          "activeEntries": [
+            {
+              "key": "global:club:R121E_SCALE_1500",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "2",
+              "snapshotCount": 1,
+              "ageMs": 30169,
+              "lastSnapAgo": "30s",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            },
+            {
+              "key": "global:settings:R121E_SCALE_1500",
+              "owner": "settings",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30130,
+              "lastSnapAgo": "never",
+              "reason": "init-settings",
+              "removed": false
+            },
+            {
+              "key": "global:invStats:R121E_SCALE_1500",
+              "owner": "inventory",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 30130,
+              "lastSnapAgo": "never",
+              "reason": "init-invstats",
+              "removed": false
+            },
+            {
+              "key": "students:profiles:active:R121E_SCALE_1500:admin",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30128,
+              "lastSnapAgo": "29s",
+              "reason": "init-active-profiles",
+              "removed": false
+            },
+            {
+              "key": "global:inventoryActiveDebts:R121E_SCALE_1500",
+              "owner": "inventory-debt",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 30127,
+              "lastSnapAgo": "29s",
+              "reason": "phase4k-6v2-active-debts",
+              "removed": false
+            },
+            {
+              "key": "global:notif:R121E_SCALE_1500",
+              "owner": "notif",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 1,
+              "ageMs": 28899,
+              "lastSnapAgo": "29s",
+              "reason": "setup-notif-listener",
+              "removed": false
+            },
+            {
+              "key": "finance:tx:R121E_SCALE_1500:2026-12",
+              "owner": "finance",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121E_SCALE_1500",
+              "sessionId": "",
+              "snapshotCount": 5,
+              "ageMs": 28097,
+              "lastSnapAgo": "28s",
+              "reason": "listenToData",
+              "removed": false
+            }
+          ]
+        },
+        "hydration": {
+          "clubId": "R121E_SCALE_1500",
+          "appContextReady": true,
+          "profilesSnapshotCount": 0,
+          "profilesDocCount": 0,
+          "transactionsSnapshotCount": 3,
+          "transactionsDocCount": 340,
+          "inventorySnapshotCount": 0,
+          "inventoryDocCount": 0,
+          "settingsLoaded": false,
+          "clubLoaded": true,
+          "lastUpdatedAt": 1796946197051,
+          "lastReason": "transactions-merge-render"
+        },
+        "loginPerf": {
+          "loginStartAt": 596.4000000953674,
+          "authReadyAt": 0,
+          "shellShownAt": 710.6000001430511,
+          "contextReadyAt": 708,
+          "firstTabRenderedAt": 0,
+          "dataHydratedAt": 0,
+          "heavyWorkDeferredAt": 0,
+          "totalToShellMs": 114,
+          "totalToFirstTabMs": 0,
+          "totalToDataHydratedMs": 0,
+          "warnings": []
+        }
+      }
+    }
+  ],
+  "sessionAttemptCount": 6,
+  "sessionFailureCount": 0,
+  "sessionAttempts": [
+    {
+      "label": "warm-1",
+      "kind": "warm-login",
+      "status": "PASS",
+      "loginReadyMs": 713
+    },
+    {
+      "label": "restored-1",
+      "kind": "restored-session",
+      "status": "PASS",
+      "loginReadyMs": 1443
+    },
+    {
+      "label": "warm-2",
+      "kind": "warm-login",
+      "status": "PASS",
+      "loginReadyMs": 714
+    },
+    {
+      "label": "restored-2",
+      "kind": "restored-session",
+      "status": "PASS",
+      "loginReadyMs": 1576
+    },
+    {
+      "label": "warm-3",
+      "kind": "warm-login",
+      "status": "PASS",
+      "loginReadyMs": 671
+    },
+    {
+      "label": "restored-3",
+      "kind": "restored-session",
+      "status": "PASS",
+      "loginReadyMs": 1738
+    }
+  ],
+  "sessionFailures": [],
+  "tabBenchmarkAttempts": [
+    {
+      "attempt": 1,
+      "status": "PASS"
+    }
+  ],
+  "sampleCount": 27,
+  "samples": [
+    {
+      "kind": "cold-login",
+      "label": "scale-100-cold-1",
+      "scale": 100,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1509,
+      "totalToShellMs": 724,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/bMImntFFrb9V2eOjrVDGcE8H4mFv": 1,
+          "clubs/R121E_SCALE_100/settings/general": 1,
+          "clubs/R121E_SCALE_100/settings/main_config": 1,
+          "clubs/R121E_SCALE_100/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_100": 1,
+          "clubs/R121E_SCALE_100/settings/main_config": 1,
+          "clubs/R121E_SCALE_100/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_100/profiles": 1,
+          "clubs/R121E_SCALE_100/inventory": 1,
+          "clubs/R121E_SCALE_100/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 102,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_100",
+            "size": 1,
+            "at": 1796946128789
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/settings/main_config",
+            "size": 1,
+            "at": 1796946129521
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946129537
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/profiles",
+            "size": 100,
+            "at": 1796946129544
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/inventory",
+            "size": 0,
+            "at": 1796946129564
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946128116
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946129565
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 13623044,
+        "totalJSHeapSize": 18338524,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 449.89999985694885,
+        "load": 975.5999999046326,
+        "responseEnd": 31.799999952316284,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_100",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 100,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946129548,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-100-cold-2",
+      "scale": 100,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 808,
+      "totalToShellMs": 133,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/bMImntFFrb9V2eOjrVDGcE8H4mFv": 1,
+          "clubs/R121E_SCALE_100/settings/general": 1,
+          "clubs/R121E_SCALE_100/settings/main_config": 1,
+          "clubs/R121E_SCALE_100/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_100": 1,
+          "clubs/R121E_SCALE_100/settings/main_config": 1,
+          "clubs/R121E_SCALE_100/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_100/profiles": 1,
+          "clubs/R121E_SCALE_100/inventory": 1,
+          "clubs/R121E_SCALE_100/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 102,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_100",
+            "size": 1,
+            "at": 1796946130918
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/settings/main_config",
+            "size": 1,
+            "at": 1796946131435
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946131484
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/profiles",
+            "size": 100,
+            "at": 1796946131493
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/inventory",
+            "size": 0,
+            "at": 1796946131553
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946130814
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946131555
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 14201228,
+        "totalJSHeapSize": 18077500,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 361,
+        "load": 750.5,
+        "responseEnd": 24.799999952316284,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_100",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 100,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946131500,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-100-cold-3",
+      "scale": 100,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 468,
+      "totalToShellMs": 113,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/bMImntFFrb9V2eOjrVDGcE8H4mFv": 1,
+          "clubs/R121E_SCALE_100/settings/general": 1,
+          "clubs/R121E_SCALE_100/settings/main_config": 1,
+          "clubs/R121E_SCALE_100/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_100": 1,
+          "clubs/R121E_SCALE_100/settings/main_config": 1,
+          "clubs/R121E_SCALE_100/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_100/profiles": 1,
+          "clubs/R121E_SCALE_100/inventory": 1,
+          "clubs/R121E_SCALE_100/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 102,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_100",
+            "size": 1,
+            "at": 1796946132887
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/settings/main_config",
+            "size": 1,
+            "at": 1796946133170
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946133197
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/profiles",
+            "size": 100,
+            "at": 1796946133200
+          },
+          {
+            "path": "clubs/R121E_SCALE_100/inventory",
+            "size": 0,
+            "at": 1796946133224
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946132801
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946133224
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 13426228,
+        "totalJSHeapSize": 18076348,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 327.5,
+        "load": 815.4000000953674,
+        "responseEnd": 18.5,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_100",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 100,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946133204,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-500-cold-1",
+      "scale": 500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 759,
+      "totalToShellMs": 152,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/oDTn66qGEtSqWP4IlANxFMcpqooL": 1,
+          "clubs/R121E_SCALE_500/settings/general": 1,
+          "clubs/R121E_SCALE_500/settings/main_config": 1,
+          "clubs/R121E_SCALE_500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_500": 1,
+          "clubs/R121E_SCALE_500/settings/main_config": 1,
+          "clubs/R121E_SCALE_500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_500/profiles": 1,
+          "clubs/R121E_SCALE_500/inventory": 1,
+          "clubs/R121E_SCALE_500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_500",
+            "size": 1,
+            "at": 1796946134411
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/settings/main_config",
+            "size": 1,
+            "at": 1796946134910
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946134933
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/profiles",
+            "size": 500,
+            "at": 1796946134937
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/inventory",
+            "size": 0,
+            "at": 1796946134983
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946134298
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946134984
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 14994602,
+        "totalJSHeapSize": 24628094,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 242.5,
+        "load": 745.0999999046326,
+        "responseEnd": 15.599999904632568,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946134944,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-500-cold-2",
+      "scale": 500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 875,
+      "totalToShellMs": 193,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/oDTn66qGEtSqWP4IlANxFMcpqooL": 1,
+          "clubs/R121E_SCALE_500/settings/general": 1,
+          "clubs/R121E_SCALE_500/settings/main_config": 1,
+          "clubs/R121E_SCALE_500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_500": 1,
+          "clubs/R121E_SCALE_500/settings/main_config": 1,
+          "clubs/R121E_SCALE_500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_500/profiles": 1,
+          "clubs/R121E_SCALE_500/inventory": 1,
+          "clubs/R121E_SCALE_500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_500",
+            "size": 1,
+            "at": 1796946136081
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/settings/main_config",
+            "size": 1,
+            "at": 1796946136642
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946136669
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/profiles",
+            "size": 500,
+            "at": 1796946136672
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/inventory",
+            "size": 0,
+            "at": 1796946136721
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946135932
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946136721
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 18539782,
+        "totalJSHeapSize": 25283342,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 211.69999980926514,
+        "load": 609.6999998092651,
+        "responseEnd": 10.299999952316284,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946136680,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-500-cold-3",
+      "scale": 500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 709,
+      "totalToShellMs": 148,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/oDTn66qGEtSqWP4IlANxFMcpqooL": 1,
+          "clubs/R121E_SCALE_500/settings/general": 1,
+          "clubs/R121E_SCALE_500/settings/main_config": 1,
+          "clubs/R121E_SCALE_500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_500": 1,
+          "clubs/R121E_SCALE_500/settings/main_config": 1,
+          "clubs/R121E_SCALE_500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_500/profiles": 1,
+          "clubs/R121E_SCALE_500/inventory": 1,
+          "clubs/R121E_SCALE_500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_500",
+            "size": 1,
+            "at": 1796946137993
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/settings/main_config",
+            "size": 1,
+            "at": 1796946138414
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946138441
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/profiles",
+            "size": 500,
+            "at": 1796946138444
+          },
+          {
+            "path": "clubs/R121E_SCALE_500/inventory",
+            "size": 0,
+            "at": 1796946138496
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946137879
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946138496
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 17851734,
+        "totalJSHeapSize": 24909050,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 259.09999990463257,
+        "load": 774.2000000476837,
+        "responseEnd": 13.200000047683716,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946138452,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1000-cold-1",
+      "scale": 1000,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1067,
+      "totalToShellMs": 122,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/7XkE6S9C05hXgkCBDCgTbTTNJwwB": 1,
+          "clubs/R121E_SCALE_1000/settings/general": 1,
+          "clubs/R121E_SCALE_1000/settings/main_config": 1,
+          "clubs/R121E_SCALE_1000/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1000/profiles": 1,
+          "clubs/R121E_SCALE_1000/transactions": 3
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1000": 1,
+          "clubs/R121E_SCALE_1000/settings/main_config": 1,
+          "clubs/R121E_SCALE_1000/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1000/profiles": 1,
+          "clubs/R121E_SCALE_1000/inventory": 1,
+          "clubs/R121E_SCALE_1000/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1002,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1000",
+            "size": 1,
+            "at": 1796946139730
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/settings/main_config",
+            "size": 1,
+            "at": 1796946140496
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946140507
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/profiles",
+            "size": 1000,
+            "at": 1796946140509
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/inventory",
+            "size": 0,
+            "at": 1796946140575
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946139637
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946140576
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 23072176,
+        "totalJSHeapSize": 35542764,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 273.7999999523163,
+        "load": 741.2999999523163,
+        "responseEnd": 15.5,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1000",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1000,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946140522,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1000-cold-2",
+      "scale": 1000,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 934,
+      "totalToShellMs": 135,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/7XkE6S9C05hXgkCBDCgTbTTNJwwB": 1,
+          "clubs/R121E_SCALE_1000/settings/general": 1,
+          "clubs/R121E_SCALE_1000/settings/main_config": 1,
+          "clubs/R121E_SCALE_1000/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1000": 1,
+          "clubs/R121E_SCALE_1000/settings/main_config": 1,
+          "clubs/R121E_SCALE_1000/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1000/profiles": 1,
+          "clubs/R121E_SCALE_1000/inventory": 1,
+          "clubs/R121E_SCALE_1000/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1002,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1000",
+            "size": 1,
+            "at": 1796946142106
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/settings/main_config",
+            "size": 1,
+            "at": 1796946142726
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946142751
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/profiles",
+            "size": 1000,
+            "at": 1796946142754
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/inventory",
+            "size": 0,
+            "at": 1796946142842
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946142002
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946142843
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 20761623,
+        "totalJSHeapSize": 38902683,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 372,
+        "load": 947.1000001430511,
+        "responseEnd": 30.600000143051147,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1000",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1000,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946142772,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1000-cold-3",
+      "scale": 1000,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1299,
+      "totalToShellMs": 271,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/7XkE6S9C05hXgkCBDCgTbTTNJwwB": 1,
+          "clubs/R121E_SCALE_1000/settings/general": 1,
+          "clubs/R121E_SCALE_1000/settings/main_config": 1,
+          "clubs/R121E_SCALE_1000/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1000/profiles": 1,
+          "clubs/R121E_SCALE_1000/transactions": 3
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1000": 1,
+          "clubs/R121E_SCALE_1000/settings/main_config": 1,
+          "clubs/R121E_SCALE_1000/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1000/profiles": 1,
+          "clubs/R121E_SCALE_1000/inventory": 1,
+          "clubs/R121E_SCALE_1000/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1002,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1000",
+            "size": 1,
+            "at": 1796946144368
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/settings/main_config",
+            "size": 1,
+            "at": 1796946145118
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946145155
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/profiles",
+            "size": 1000,
+            "at": 1796946145158
+          },
+          {
+            "path": "clubs/R121E_SCALE_1000/inventory",
+            "size": 0,
+            "at": 1796946145268
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946144139
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946145269
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 23673696,
+        "totalJSHeapSize": 37386404,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 300.2000000476837,
+        "load": 768,
+        "responseEnd": 19.09999990463257,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1000",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1000,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946145183,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1500-cold-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1270,
+      "totalToShellMs": 170,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946146631
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946147375
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946147396
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946147399
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946147512
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946146504
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946147513
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 31818256,
+        "totalJSHeapSize": 43855620,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 251.89999985694885,
+        "load": 689.2999999523163,
+        "responseEnd": 13.899999856948853,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946147418,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1500-cold-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1212,
+      "totalToShellMs": 148,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946148956
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946149693
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946149712
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946149716
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946149833
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946148839
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946149834
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 35358576,
+        "totalJSHeapSize": 45823884,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 321.09999990463257,
+        "load": 728.7999999523163,
+        "responseEnd": 20.299999952316284,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946149732,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1500-cold-3",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1183,
+      "totalToShellMs": 134,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946151441
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946152172
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946152195
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946152198
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946152312
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946151337
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946152312
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 26602434,
+        "totalJSHeapSize": 39032014,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 353.09999990463257,
+        "load": 867.2999999523163,
+        "responseEnd": 34.5,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946152215,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1500-cold-4",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1025,
+      "totalToShellMs": 159,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 1,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946153865
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946154523
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946154543
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946154546
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946154655
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946153747
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946154656
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 34868846,
+        "totalJSHeapSize": 45025986,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 308,
+        "load": 916.1999998092651,
+        "responseEnd": 20.399999856948853,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946154561,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "scale-1500-cold-5",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1080,
+      "totalToShellMs": 116,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946155916
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946156564
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946156592
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946156595
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946156747
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946155834
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946156748
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 35066099,
+        "totalJSHeapSize": 45799843,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 264.59999990463257,
+        "load": 701.7999999523163,
+        "responseEnd": 16.09999990463257,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946156614,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "viewport-320-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 320,
+        "height": 844
+      },
+      "loginReadyMs": 936,
+      "totalToShellMs": 115,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 1,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946189222
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946189817
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946189838
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946189843
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946189956
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946189137
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946189957
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 37430209,
+        "totalJSHeapSize": 48307145,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 241.79999995231628,
+        "load": 615,
+        "responseEnd": 12,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946189861,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "viewport-360-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 360,
+        "height": 844
+      },
+      "loginReadyMs": 846,
+      "totalToShellMs": 117,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946191212
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946191748
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946191766
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946191769
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946191866
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946191128
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946191866
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 27905477,
+        "totalJSHeapSize": 38957949,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 247.90000009536743,
+        "load": 625,
+        "responseEnd": 14,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946191783,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "viewport-360-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 360,
+        "height": 844
+      },
+      "loginReadyMs": 958,
+      "totalToShellMs": 109,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946192881
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946193441
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946193476
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946193483
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946193615
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946192798
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946193616
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 20844935,
+        "totalJSHeapSize": 38187387,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 220.90000009536743,
+        "load": 583.1000001430511,
+        "responseEnd": 15.400000095367432,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946193501,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "viewport-430-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 430,
+        "height": 844
+      },
+      "loginReadyMs": 991,
+      "totalToShellMs": 117,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 1,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946225805
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946226447
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946226475
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946226480
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946226588
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946225714
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryDebts",
+            "docCount": 0,
+            "reason": "inventory-debt-initial",
+            "at": 1796946226589
+          }
+        ]
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 35064146,
+        "totalJSHeapSize": 45488814,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 227.79999995231628,
+        "load": 608.0999999046326,
+        "responseEnd": 12.5,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 1,
+        "profilesDocCount": 1500,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946226495,
+        "lastReason": "profiles-sync-active"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "coach-1500-cold-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 277,
+      "totalToShellMs": 130,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 3,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 3,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 3,
+        "activeListenerPeak": 3,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/LCXlS5ZYJDp7EP4uDM9s6ELULzUr": 1,
+          "clubs/R121E_SCALE_1500/coaches/LCXlS5ZYJDp7EP4uDM9s6ELULzUr": 1,
+          "clubs/R121E_SCALE_1500/settings/shifts": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/profiles": 2
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946227833
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946227732
+      },
+      "readScale": {
+        "reads": []
+      },
+      "listenerActive": 3,
+      "listenerPeak": 3,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 10860093,
+        "totalJSHeapSize": 13966025,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 254.40000009536743,
+        "load": 610.4000000953674,
+        "responseEnd": 14.600000143051147,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 0,
+        "profilesDocCount": 0,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946227838,
+        "lastReason": "coach-main-config-skipped"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "coach-1500-cold-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 291,
+      "totalToShellMs": 137,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 3,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 3,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 3,
+        "activeListenerPeak": 3,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/LCXlS5ZYJDp7EP4uDM9s6ELULzUr": 1,
+          "clubs/R121E_SCALE_1500/coaches/LCXlS5ZYJDp7EP4uDM9s6ELULzUr": 1,
+          "clubs/R121E_SCALE_1500/settings/shifts": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/profiles": 2
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946228935
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946228830
+      },
+      "readScale": {
+        "reads": []
+      },
+      "listenerActive": 3,
+      "listenerPeak": 3,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 10689954,
+        "totalJSHeapSize": 12906794,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 229.19999980926514,
+        "load": 590.7999999523163,
+        "responseEnd": 13.799999952316284,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 0,
+        "profilesDocCount": 0,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946228945,
+        "lastReason": "coach-main-config-skipped"
+      }
+    },
+    {
+      "kind": "cold-login",
+      "label": "coach-1500-cold-3",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 376,
+      "totalToShellMs": 178,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 3,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 3,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 3,
+        "activeListenerPeak": 3,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/LCXlS5ZYJDp7EP4uDM9s6ELULzUr": 1,
+          "clubs/R121E_SCALE_1500/coaches/LCXlS5ZYJDp7EP4uDM9s6ELULzUr": 1,
+          "clubs/R121E_SCALE_1500/settings/shifts": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/profiles": 2
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946230318
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946230186
+      },
+      "readScale": {
+        "reads": []
+      },
+      "listenerActive": 3,
+      "listenerPeak": 3,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 10688310,
+        "totalJSHeapSize": 12906814,
+        "jsHeapSizeLimit": 4395630592
+      },
+      "navigation": {
+        "domContentLoaded": 230.5,
+        "load": 695.2999999523163,
+        "responseEnd": 18.90000009536743,
+        "transferSize": 244551,
+        "encodedBodySize": 244251,
+        "decodedBodySize": 244251
+      },
+      "hydration": {
+        "clubId": "R121E_SCALE_1500",
+        "appContextReady": true,
+        "profilesSnapshotCount": 0,
+        "profilesDocCount": 0,
+        "transactionsSnapshotCount": 0,
+        "transactionsDocCount": 0,
+        "inventorySnapshotCount": 0,
+        "inventoryDocCount": 0,
+        "settingsLoaded": true,
+        "clubLoaded": true,
+        "lastUpdatedAt": 1796946230334,
+        "lastReason": "coach-main-config-skipped"
+      }
+    },
+    {
+      "kind": "warm-login",
+      "label": "warm-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 713,
+      "totalToShellMs": 69,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946232684
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946233126
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946233133
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946233134
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946233231
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946232627
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 40490024,
+        "totalJSHeapSize": 63145340,
+        "jsHeapSizeLimit": 4395630592
+      }
+    },
+    {
+      "kind": "restored-session",
+      "label": "restored-1",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1443,
+      "totalToShellMs": null,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946234148
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946234727
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946234754
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946234759
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946234876
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946233948
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 31092732,
+        "totalJSHeapSize": 41644980,
+        "jsHeapSizeLimit": 4395630592
+      }
+    },
+    {
+      "kind": "warm-login",
+      "label": "warm-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 714,
+      "totalToShellMs": 86,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946237465
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946237927
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946237934
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946237936
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946238020
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946237398
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 40808224,
+        "totalJSHeapSize": 63147008,
+        "jsHeapSizeLimit": 4395630592
+      }
+    },
+    {
+      "kind": "restored-session",
+      "label": "restored-2",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1576,
+      "totalToShellMs": null,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 5,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/shifts": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946238802
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946239559
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946239592
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946239599
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946239760
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946238600
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 24093435,
+        "totalJSHeapSize": 36844759,
+        "jsHeapSizeLimit": 4395630592
+      }
+    },
+    {
+      "kind": "warm-login",
+      "label": "warm-3",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 671,
+      "totalToShellMs": 70,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946242706
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946243118
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946243125
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946243127
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946243222
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946242650
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 53191544,
+        "totalJSHeapSize": 80354880,
+        "jsHeapSizeLimit": 4395630592
+      }
+    },
+    {
+      "kind": "restored-session",
+      "label": "restored-3",
+      "scale": 1500,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "loginReadyMs": 1738,
+      "totalToShellMs": null,
+      "totalToFirstTabMs": null,
+      "totalToDataHydratedMs": null,
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 1,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+          "clubs/R121E_SCALE_1500/settings/general": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121E_SCALE_1500": 1,
+          "clubs/R121E_SCALE_1500/settings/main_config": 1,
+          "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+          "clubs/R121E_SCALE_1500/profiles": 1,
+          "clubs/R121E_SCALE_1500/inventory": 1,
+          "clubs/R121E_SCALE_1500/transactions": 3
+        },
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 1502,
+        "getDocsSizes": [],
+        "snapshotSizes": [
+          {
+            "path": "clubs/R121E_SCALE_1500",
+            "size": 1,
+            "at": 1796946244211
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/main_config",
+            "size": 1,
+            "at": 1796946244964
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+            "size": 0,
+            "at": 1796946244991
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/profiles",
+            "size": 1500,
+            "at": 1796946244999
+          },
+          {
+            "path": "clubs/R121E_SCALE_1500/inventory",
+            "size": 0,
+            "at": 1796946245162
+          }
+        ],
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796946243925
+      },
+      "listenerActive": 6,
+      "listenerPeak": 8,
+      "duplicates": [],
+      "heap": {
+        "usedJSHeapSize": 34240973,
+        "totalJSHeapSize": 45193605,
+        "jsHeapSizeLimit": 4395630592
+      }
+    }
+  ],
+  "summaries": {
+    "scale-100": {
+      "loginReadyMs": {
+        "n": 3,
+        "min": 468,
+        "median": 808,
+        "p90": 1369,
+        "p95": 1439,
+        "max": 1509,
+        "avg": 928
+      },
+      "totalToShellMs": {
+        "n": 3,
+        "min": 113,
+        "median": 133,
+        "p90": 606,
+        "p95": 665,
+        "max": 724,
+        "avg": 323
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 102,
+        "median": 102,
+        "p90": 102,
+        "p95": 102,
+        "max": 102,
+        "avg": 102
+      },
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "scale-500": {
+      "loginReadyMs": {
+        "n": 3,
+        "min": 709,
+        "median": 759,
+        "p90": 852,
+        "p95": 863,
+        "max": 875,
+        "avg": 781
+      },
+      "totalToShellMs": {
+        "n": 3,
+        "min": 148,
+        "median": 152,
+        "p90": 185,
+        "p95": 189,
+        "max": 193,
+        "avg": 164
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 502,
+        "median": 502,
+        "p90": 502,
+        "p95": 502,
+        "max": 502,
+        "avg": 502
+      },
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "scale-1000": {
+      "loginReadyMs": {
+        "n": 3,
+        "min": 934,
+        "median": 1067,
+        "p90": 1253,
+        "p95": 1276,
+        "max": 1299,
+        "avg": 1100
+      },
+      "totalToShellMs": {
+        "n": 3,
+        "min": 122,
+        "median": 135,
+        "p90": 244,
+        "p95": 257,
+        "max": 271,
+        "avg": 176
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 3
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1002,
+        "median": 1002,
+        "p90": 1002,
+        "p95": 1002,
+        "max": 1002,
+        "avg": 1002
+      },
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "scale-1500": {
+      "loginReadyMs": {
+        "n": 5,
+        "min": 1025,
+        "median": 1183,
+        "p90": 1247,
+        "p95": 1258,
+        "max": 1270,
+        "avg": 1154
+      },
+      "totalToShellMs": {
+        "n": 5,
+        "min": 116,
+        "median": 148,
+        "p90": 166,
+        "p95": 168,
+        "max": 170,
+        "avg": 145
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 5,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 5,
+        "min": 1,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 3
+      },
+      "observedSnapshotDocs": {
+        "n": 5,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      },
+      "listenerPeak": {
+        "n": 5,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "viewport-320": {
+      "loginReadyMs": {
+        "n": 1,
+        "min": 936,
+        "median": 936,
+        "p90": 936,
+        "p95": 936,
+        "max": 936,
+        "avg": 936
+      },
+      "totalToShellMs": {
+        "n": 1,
+        "min": 115,
+        "median": 115,
+        "p90": 115,
+        "p95": 115,
+        "max": 115,
+        "avg": 115
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 1,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 1,
+        "min": 1,
+        "median": 1,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 1
+      },
+      "observedSnapshotDocs": {
+        "n": 1,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      },
+      "listenerPeak": {
+        "n": 1,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "viewport-360": {
+      "loginReadyMs": {
+        "n": 2,
+        "min": 846,
+        "median": 902,
+        "p90": 947,
+        "p95": 952,
+        "max": 958,
+        "avg": 902
+      },
+      "totalToShellMs": {
+        "n": 2,
+        "min": 109,
+        "median": 113,
+        "p90": 116,
+        "p95": 117,
+        "max": 117,
+        "avg": 113
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 2,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 2,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 2,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      },
+      "listenerPeak": {
+        "n": 2,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "viewport-430": {
+      "loginReadyMs": {
+        "n": 1,
+        "min": 991,
+        "median": 991,
+        "p90": 991,
+        "p95": 991,
+        "max": 991,
+        "avg": 991
+      },
+      "totalToShellMs": {
+        "n": 1,
+        "min": 117,
+        "median": 117,
+        "p90": 117,
+        "p95": 117,
+        "max": 117,
+        "avg": 117
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 1,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 1,
+        "min": 1,
+        "median": 1,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 1
+      },
+      "observedSnapshotDocs": {
+        "n": 1,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      },
+      "listenerPeak": {
+        "n": 1,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "coach-1500": {
+      "loginReadyMs": {
+        "n": 3,
+        "min": 277,
+        "median": 291,
+        "p90": 359,
+        "p95": 368,
+        "max": 376,
+        "avg": 315
+      },
+      "totalToShellMs": {
+        "n": 3,
+        "min": 130,
+        "median": 137,
+        "p90": 170,
+        "p95": 174,
+        "max": 178,
+        "avg": 148
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 3,
+        "median": 3,
+        "p90": 3,
+        "p95": 3,
+        "max": 3,
+        "avg": 3
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1,
+        "median": 1,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 1
+      },
+      "listenerPeak": {
+        "n": 3,
+        "min": 3,
+        "median": 3,
+        "p90": 3,
+        "p95": 3,
+        "max": 3,
+        "avg": 3
+      }
+    },
+    "warm-login": {
+      "loginReadyMs": {
+        "n": 3,
+        "min": 671,
+        "median": 713,
+        "p90": 714,
+        "p95": 714,
+        "max": 714,
+        "avg": 699
+      },
+      "totalToShellMs": {
+        "n": 3,
+        "min": 69,
+        "median": 70,
+        "p90": 83,
+        "p95": 84,
+        "max": 86,
+        "avg": 75
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      },
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "restored-session": {
+      "loginReadyMs": {
+        "n": 3,
+        "min": 1443,
+        "median": 1576,
+        "p90": 1706,
+        "p95": 1722,
+        "max": 1738,
+        "avg": 1586
+      },
+      "totalToShellMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToFirstTabMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "totalToDataHydratedMs": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "p90": null,
+        "p95": null,
+        "max": null,
+        "avg": null
+      },
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 5,
+        "p95": 5,
+        "max": 5,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      },
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    }
+  },
+  "tabSamples": [
+    {
+      "name": "tx",
+      "phase": "first-open",
+      "durationMs": 70,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 3,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 6,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "perfStats": {
+        "renders": {
+          "render:finance.compute": {
+            "count": 1,
+            "lastMs": 0,
+            "maxMs": 0,
+            "totalMs": 0,
+            "avgMs": 0,
+            "lastAt": "2026-12-10T23:44:07.733Z",
+            "lastMeta": {
+              "tab": "tx",
+              "txCount": 0,
+              "selectedMonth": "2026-12",
+              "cacheHit": false
+            }
+          }
+        },
+        "actions": {},
+        "searches": {},
+        "firestore": {},
+        "dashboard": {},
+        "warnings": []
+      },
+      "readScale": {
+        "reads": []
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "debt",
+      "phase": "first-open",
+      "durationMs": 1133,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 1,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 351,
+        "snapshotDocsObserved": 1502
+      },
+      "activeListeners": 7,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "perfStats": {
+        "renders": {
+          "render:finance.compute": {
+            "count": 4,
+            "lastMs": 19.600000143051147,
+            "maxMs": 23.40000009536743,
+            "totalMs": 63.40000009536743,
+            "avgMs": 15.850000023841858,
+            "lastAt": "2026-12-10T23:44:08.549Z",
+            "lastMeta": {
+              "tab": "tx",
+              "txCount": 340,
+              "selectedMonth": "2026-12",
+              "cacheHit": false
+            }
+          },
+          "render:students.compute": {
+            "count": 4,
+            "lastMs": 79,
+            "maxMs": 79,
+            "totalMs": 248.79999995231628,
+            "avgMs": 62.19999998807907,
+            "lastAt": "2026-12-10T23:44:08.798Z",
+            "lastMeta": {
+              "tab": "debt",
+              "activeTotal": 50,
+              "debtTotal": 1125,
+              "quitTotal": 0,
+              "cacheHit": false
+            }
+          }
+        },
+        "actions": {},
+        "searches": {},
+        "firestore": {},
+        "dashboard": {},
+        "warnings": []
+      },
+      "readScale": {
+        "reads": []
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "active",
+      "phase": "first-open",
+      "durationMs": 211,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 7,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "perfStats": {
+        "renders": {
+          "render:finance.compute": {
+            "count": 4,
+            "lastMs": 19.600000143051147,
+            "maxMs": 23.40000009536743,
+            "totalMs": 63.40000009536743,
+            "avgMs": 15.850000023841858,
+            "lastAt": "2026-12-10T23:44:08.549Z",
+            "lastMeta": {
+              "tab": "tx",
+              "txCount": 340,
+              "selectedMonth": "2026-12",
+              "cacheHit": false
+            }
+          },
+          "render:students.compute": {
+            "count": 5,
+            "lastMs": 69.59999990463257,
+            "maxMs": 79,
+            "totalMs": 318.39999985694885,
+            "avgMs": 63.67999997138977,
+            "lastAt": "2026-12-10T23:44:09.091Z",
+            "lastMeta": {
+              "tab": "active",
+              "activeTotal": 1500,
+              "debtTotal": 1125,
+              "quitTotal": 0,
+              "cacheHit": false
+            }
+          }
+        },
+        "actions": {},
+        "searches": {},
+        "firestore": {},
+        "dashboard": {},
+        "warnings": []
+      },
+      "readScale": {
+        "reads": []
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "exam",
+      "phase": "first-open",
+      "durationMs": 629,
+      "sdkDelta": {
+        "getDocCalls": 2,
+        "getDocsCalls": 1,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "perfStats": {
+        "renders": {
+          "render:finance.compute": {
+            "count": 4,
+            "lastMs": 19.600000143051147,
+            "maxMs": 23.40000009536743,
+            "totalMs": 63.40000009536743,
+            "avgMs": 15.850000023841858,
+            "lastAt": "2026-12-10T23:44:08.549Z",
+            "lastMeta": {
+              "tab": "tx",
+              "txCount": 340,
+              "selectedMonth": "2026-12",
+              "cacheHit": false
+            }
+          },
+          "render:students.compute": {
+            "count": 5,
+            "lastMs": 69.59999990463257,
+            "maxMs": 79,
+            "totalMs": 318.39999985694885,
+            "avgMs": 63.67999997138977,
+            "lastAt": "2026-12-10T23:44:09.091Z",
+            "lastMeta": {
+              "tab": "active",
+              "activeTotal": 1500,
+              "debtTotal": 1125,
+              "quitTotal": 0,
+              "cacheHit": false
+            }
+          }
+        },
+        "actions": {},
+        "searches": {},
+        "firestore": {},
+        "dashboard": {
+          "dashboard:examBranchFees": {
+            "count": 1,
+            "lastMs": 0.09999990463256836,
+            "maxMs": 0.09999990463256836,
+            "totalMs": 0.09999990463256836,
+            "avgMs": 0.09999990463256836,
+            "lastAt": "2026-12-10T23:44:09.721Z",
+            "lastMeta": {}
+          }
+        },
+        "warnings": []
+      },
+      "readScale": {
+        "reads": []
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "inventory",
+      "phase": "first-open",
+      "durationMs": 687,
+      "sdkDelta": {
+        "getDocCalls": 2,
+        "getDocsCalls": 2,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 200,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "perfStats": {
+        "renders": {
+          "render:finance.compute": {
+            "count": 4,
+            "lastMs": 19.600000143051147,
+            "maxMs": 23.40000009536743,
+            "totalMs": 63.40000009536743,
+            "avgMs": 15.850000023841858,
+            "lastAt": "2026-12-10T23:44:08.549Z",
+            "lastMeta": {
+              "tab": "tx",
+              "txCount": 340,
+              "selectedMonth": "2026-12",
+              "cacheHit": false
+            }
+          },
+          "render:students.compute": {
+            "count": 5,
+            "lastMs": 69.59999990463257,
+            "maxMs": 79,
+            "totalMs": 318.39999985694885,
+            "avgMs": 63.67999997138977,
+            "lastAt": "2026-12-10T23:44:09.091Z",
+            "lastMeta": {
+              "tab": "active",
+              "activeTotal": 1500,
+              "debtTotal": 1125,
+              "quitTotal": 0,
+              "cacheHit": false
+            }
+          }
+        },
+        "actions": {},
+        "searches": {},
+        "firestore": {},
+        "dashboard": {
+          "dashboard:examBranchFees": {
+            "count": 2,
+            "lastMs": 0.39999985694885254,
+            "maxMs": 0.39999985694885254,
+            "totalMs": 0.4999997615814209,
+            "avgMs": 0.24999988079071045,
+            "lastAt": "2026-12-10T23:44:09.993Z",
+            "lastMeta": {}
+          }
+        },
+        "warnings": []
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryHistory",
+            "docCount": 100,
+            "reason": "inventory-history-first-page",
+            "at": 1796946250420
+          }
+        ]
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "dashboard",
+      "phase": "first-open",
+      "durationMs": 667,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "perfStats": {
+        "renders": {
+          "render:finance.compute": {
+            "count": 5,
+            "lastMs": 6.700000047683716,
+            "maxMs": 23.40000009536743,
+            "totalMs": 70.10000014305115,
+            "avgMs": 14.02000002861023,
+            "lastAt": "2026-12-10T23:44:11.061Z",
+            "lastMeta": {
+              "tab": "dashboard",
+              "txCount": 340,
+              "selectedMonth": "2026-12",
+              "cacheHit": false
+            }
+          },
+          "render:students.compute": {
+            "count": 6,
+            "lastMs": 70.80000019073486,
+            "maxMs": 79,
+            "totalMs": 389.2000000476837,
+            "avgMs": 64.86666667461395,
+            "lastAt": "2026-12-10T23:44:11.132Z",
+            "lastMeta": {
+              "tab": "dashboard",
+              "activeTotal": 50,
+              "debtTotal": 1125,
+              "quitTotal": 0,
+              "cacheHit": false
+            }
+          }
+        },
+        "actions": {},
+        "searches": {},
+        "firestore": {},
+        "dashboard": {
+          "dashboard:examBranchFees": {
+            "count": 2,
+            "lastMs": 0.39999985694885254,
+            "maxMs": 0.39999985694885254,
+            "totalMs": 0.4999997615814209,
+            "avgMs": 0.24999988079071045,
+            "lastAt": "2026-12-10T23:44:09.993Z",
+            "lastMeta": {}
+          },
+          "dashboard:branchStats": {
+            "count": 2,
+            "lastMs": 0.39999985694885254,
+            "maxMs": 0.39999985694885254,
+            "totalMs": 0.7000000476837158,
+            "avgMs": 0.3500000238418579,
+            "lastAt": "2026-12-10T23:44:11.167Z",
+            "lastMeta": {}
+          },
+          "dashboard:charts": {
+            "count": 3,
+            "lastMs": 0.20000004768371582,
+            "maxMs": 0.8999998569488525,
+            "totalMs": 1.0999999046325684,
+            "avgMs": 0.36666663487752277,
+            "lastAt": "2026-12-10T23:44:11.180Z",
+            "lastMeta": {}
+          }
+        },
+        "warnings": []
+      },
+      "readScale": {
+        "reads": [
+          {
+            "collection": "inventoryHistory",
+            "docCount": 100,
+            "reason": "inventory-history-first-page",
+            "at": 1796946250420
+          }
+        ]
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "tx",
+      "phase": "revisit",
+      "durationMs": 261,
+      "sdkDelta": {
+        "getDocCalls": 7,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "debt",
+      "phase": "revisit",
+      "durationMs": 343,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "active",
+      "phase": "revisit",
+      "durationMs": 355,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "exam",
+      "phase": "revisit",
+      "durationMs": 681,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 8,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "inventory",
+      "phase": "revisit",
+      "durationMs": 654,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 7,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duplicateScopes": []
+    },
+    {
+      "name": "dashboard",
+      "phase": "revisit",
+      "durationMs": 821,
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      },
+      "activeListeners": 7,
+      "navigationSurface": "mobile-shell",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "duplicateScopes": []
+    }
+  ],
+  "tabSummary": {
+    "tx": {
+      "firstOpen": {
+        "n": 1,
+        "min": 70,
+        "median": 70,
+        "p90": 70,
+        "p95": 70,
+        "max": 70,
+        "avg": 70
+      },
+      "revisit": {
+        "n": 1,
+        "min": 261,
+        "median": 261,
+        "p90": 261,
+        "p95": 261,
+        "max": 261,
+        "avg": 261
+      }
+    },
+    "debt": {
+      "firstOpen": {
+        "n": 1,
+        "min": 1133,
+        "median": 1133,
+        "p90": 1133,
+        "p95": 1133,
+        "max": 1133,
+        "avg": 1133
+      },
+      "revisit": {
+        "n": 1,
+        "min": 343,
+        "median": 343,
+        "p90": 343,
+        "p95": 343,
+        "max": 343,
+        "avg": 343
+      }
+    },
+    "active": {
+      "firstOpen": {
+        "n": 1,
+        "min": 211,
+        "median": 211,
+        "p90": 211,
+        "p95": 211,
+        "max": 211,
+        "avg": 211
+      },
+      "revisit": {
+        "n": 1,
+        "min": 355,
+        "median": 355,
+        "p90": 355,
+        "p95": 355,
+        "max": 355,
+        "avg": 355
+      }
+    },
+    "exam": {
+      "firstOpen": {
+        "n": 1,
+        "min": 629,
+        "median": 629,
+        "p90": 629,
+        "p95": 629,
+        "max": 629,
+        "avg": 629
+      },
+      "revisit": {
+        "n": 1,
+        "min": 681,
+        "median": 681,
+        "p90": 681,
+        "p95": 681,
+        "max": 681,
+        "avg": 681
+      }
+    },
+    "inventory": {
+      "firstOpen": {
+        "n": 1,
+        "min": 687,
+        "median": 687,
+        "p90": 687,
+        "p95": 687,
+        "max": 687,
+        "avg": 687
+      },
+      "revisit": {
+        "n": 1,
+        "min": 654,
+        "median": 654,
+        "p90": 654,
+        "p95": 654,
+        "max": 654,
+        "avg": 654
+      }
+    },
+    "dashboard": {
+      "firstOpen": {
+        "n": 1,
+        "min": 667,
+        "median": 667,
+        "p90": 667,
+        "p95": 667,
+        "max": 667,
+        "avg": 667
+      },
+      "revisit": {
+        "n": 1,
+        "min": 821,
+        "median": 821,
+        "p90": 821,
+        "p95": 821,
+        "max": 821,
+        "avg": 821
+      }
+    }
+  },
+  "finalTabSnapshot": {
+    "sdk": {
+      "getDocCalls": 15,
+      "getDocsCalls": 10,
+      "onSnapshotAttach": 9,
+      "onSnapshotDetach": 0,
+      "activeSnapshotListeners": 9,
+      "activeListenerPeak": 9,
+      "authObserverAttach": 1,
+      "userDocReads": 1,
+      "queryPaths": {
+        "users/Obq4Gd5498o5MJUHpIF5DXygacD8": 1,
+        "clubs/R121E_SCALE_1500/settings/general": 1,
+        "clubs/R121E_SCALE_1500/settings/main_config": 2,
+        "clubs/R121E_SCALE_1500/settings/inv_categories": 1,
+        "clubs/R121E_SCALE_1500/profiles": 1,
+        "clubs/R121E_SCALE_1500/transactions": 8,
+        "clubs/R121E_SCALE_1500": 2,
+        "clubs/R121E_SCALE_1500/examObligations/2026-Q4": 2,
+        "clubs/R121E_SCALE_1500/inventory": 1,
+        "clubs/R121E_SCALE_1500/stats/2026_07": 1,
+        "clubs/R121E_SCALE_1500/stats/2026_08": 1,
+        "clubs/R121E_SCALE_1500/stats/2026_09": 1,
+        "clubs/R121E_SCALE_1500/stats/2026_10": 1,
+        "clubs/R121E_SCALE_1500/stats/2026_11": 1,
+        "clubs/R121E_SCALE_1500/stats/2026_12": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121E_SCALE_1500": 1,
+        "clubs/R121E_SCALE_1500/settings/main_config": 1,
+        "clubs/R121E_SCALE_1500/settings/inventory_stats": 1,
+        "clubs/R121E_SCALE_1500/profiles": 1,
+        "clubs/R121E_SCALE_1500/inventory": 1,
+        "clubs/R121E_SCALE_1500/transactions": 3,
+        "clubs/R121E_SCALE_1500/adminNotifications": 1
+      },
+      "docsReturnedByGetDoc": 8,
+      "docsReturnedByGetDocs": 551,
+      "snapshotDocsObserved": 3004,
+      "getDocsSizes": [
+        {
+          "path": "clubs/R121E_SCALE_1500/profiles",
+          "size": 51,
+          "at": 1796946248319
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 50,
+          "at": 1796946248506
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 50,
+          "at": 1796946248510
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 50,
+          "at": 1796946248510
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 50,
+          "at": 1796946248513
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 50,
+          "at": 1796946248513
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 50,
+          "at": 1796946248518
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 100,
+          "at": 1796946249853
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 0,
+          "at": 1796946249932
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/inventory",
+          "size": 100,
+          "at": 1796946250419
+        }
+      ],
+      "snapshotSizes": [
+        {
+          "path": "clubs/R121E_SCALE_1500",
+          "size": 1,
+          "at": 1796946246607
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/settings/main_config",
+          "size": 1,
+          "at": 1796946247332
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/settings/inventory_stats",
+          "size": 0,
+          "at": 1796946247353
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/profiles",
+          "size": 1500,
+          "at": 1796946247356
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/inventory",
+          "size": 0,
+          "at": 1796946247470
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 340,
+          "at": 1796946248025
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 340,
+          "at": 1796946248226
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 240,
+          "at": 1796946248231
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 340,
+          "at": 1796946248318
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/transactions",
+          "size": 240,
+          "at": 1796946248318
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500",
+          "size": 1,
+          "at": 1796946248655
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500/adminNotifications",
+          "size": 0,
+          "at": 1796946248849
+        },
+        {
+          "path": "clubs/R121E_SCALE_1500",
+          "size": 1,
+          "at": 1796946248873
+        }
+      ],
+      "hooks": {
+        "userGetDocDelayMs": 0
+      },
+      "userReadStartedAt": 1796946246518
+    },
+    "listeners": {
+      "totalRegistered": 8,
+      "totalRemoved": 1,
+      "duplicatePrevented": 0,
+      "duplicateAttempted": 0,
+      "duplicatePreventedBeforeCreate": 0,
+      "duplicateAutoUnsubbed": 0,
+      "unsubscribeErrors": 0,
+      "createErrors": 0,
+      "legacyActiveListeners": 0,
+      "legacyActiveListenerAdded": 0,
+      "activeCount": 7,
+      "byOwner": {
+        "club": 1,
+        "settings": 1,
+        "inventory": 1,
+        "students": 1,
+        "inventory-debt": 1,
+        "finance": 1,
+        "notif": 1,
+        "exam": 0
+      },
+      "byScope": {
+        "global": 7,
+        "tab": 0
+      },
+      "snapshotCountByKey": {
+        "global:club:R121E_SCALE_1500": 3,
+        "global:settings:R121E_SCALE_1500": 1,
+        "global:invStats:R121E_SCALE_1500": 1,
+        "students:profiles:active:R121E_SCALE_1500:admin": 1,
+        "global:inventoryActiveDebts:R121E_SCALE_1500": 1,
+        "finance:tx:R121E_SCALE_1500:2026-12": 5,
+        "global:notif:R121E_SCALE_1500": 1,
+        "exam:tab:R121E_SCALE_1500": 2
+      },
+      "activeEntries": [
+        {
+          "key": "global:club:R121E_SCALE_1500",
+          "owner": "club",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "2",
+          "snapshotCount": 3,
+          "ageMs": 7855,
+          "lastSnapAgo": "6s",
+          "reason": "v5u6h5-club-bootstrap-realtime-authority",
+          "removed": false
+        },
+        {
+          "key": "global:settings:R121E_SCALE_1500",
+          "owner": "settings",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "",
+          "snapshotCount": 1,
+          "ageMs": 7814,
+          "lastSnapAgo": "7s",
+          "reason": "init-settings",
+          "removed": false
+        },
+        {
+          "key": "global:invStats:R121E_SCALE_1500",
+          "owner": "inventory",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "",
+          "snapshotCount": 1,
+          "ageMs": 7814,
+          "lastSnapAgo": "7s",
+          "reason": "init-invstats",
+          "removed": false
+        },
+        {
+          "key": "students:profiles:active:R121E_SCALE_1500:admin",
+          "owner": "students",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "",
+          "snapshotCount": 1,
+          "ageMs": 7813,
+          "lastSnapAgo": "7s",
+          "reason": "init-active-profiles",
+          "removed": false
+        },
+        {
+          "key": "global:inventoryActiveDebts:R121E_SCALE_1500",
+          "owner": "inventory-debt",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "",
+          "snapshotCount": 1,
+          "ageMs": 7812,
+          "lastSnapAgo": "7s",
+          "reason": "phase4k-6v2-active-debts",
+          "removed": false
+        },
+        {
+          "key": "finance:tx:R121E_SCALE_1500:2026-12",
+          "owner": "finance",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "",
+          "snapshotCount": 5,
+          "ageMs": 7088,
+          "lastSnapAgo": "6s",
+          "reason": "listenToData",
+          "removed": false
+        },
+        {
+          "key": "global:notif:R121E_SCALE_1500",
+          "owner": "notif",
+          "scope": "global",
+          "tabId": "",
+          "clubId": "R121E_SCALE_1500",
+          "sessionId": "",
+          "snapshotCount": 1,
+          "ageMs": 5924,
+          "lastSnapAgo": "6s",
+          "reason": "setup-notif-listener",
+          "removed": false
+        }
+      ]
+    },
+    "readScale": {
+      "reads": [
+        {
+          "collection": "inventoryHistory",
+          "docCount": 100,
+          "reason": "inventory-history-first-page",
+          "at": 1796946250420
+        }
+      ]
+    },
+    "perfStats": {
+      "renders": {
+        "render:finance.compute": {
+          "count": 7,
+          "lastMs": 17.799999952316284,
+          "maxMs": 23.40000009536743,
+          "totalMs": 106.90000009536743,
+          "avgMs": 15.27142858505249,
+          "lastAt": "2026-12-10T23:44:14.207Z",
+          "lastMeta": {
+            "tab": "dashboard",
+            "txCount": 340,
+            "selectedMonth": "2026-12",
+            "cacheHit": false
+          }
+        },
+        "render:students.compute": {
+          "count": 10,
+          "lastMs": 81.40000009536743,
+          "maxMs": 81.40000009536743,
+          "totalMs": 683.3000001907349,
+          "avgMs": 68.33000001907348,
+          "lastAt": "2026-12-10T23:44:14.289Z",
+          "lastMeta": {
+            "tab": "dashboard",
+            "activeTotal": 50,
+            "debtTotal": 1125,
+            "quitTotal": 0,
+            "cacheHit": false
+          }
+        }
+      },
+      "actions": {},
+      "searches": {},
+      "firestore": {},
+      "dashboard": {
+        "dashboard:examBranchFees": {
+          "count": 3,
+          "lastMs": 0.2999999523162842,
+          "maxMs": 0.39999985694885254,
+          "totalMs": 0.7999997138977051,
+          "avgMs": 0.26666657129923504,
+          "lastAt": "2026-12-10T23:44:12.767Z",
+          "lastMeta": {}
+        },
+        "dashboard:branchStats": {
+          "count": 4,
+          "lastMs": 0.20000004768371582,
+          "maxMs": 0.39999985694885254,
+          "totalMs": 1,
+          "avgMs": 0.25,
+          "lastAt": "2026-12-10T23:44:14.297Z",
+          "lastMeta": {}
+        },
+        "dashboard:charts": {
+          "count": 6,
+          "lastMs": 0,
+          "maxMs": 0.8999998569488525,
+          "totalMs": 1.0999999046325684,
+          "avgMs": 0.18333331743876138,
+          "lastAt": "2026-12-10T23:44:14.296Z",
+          "lastMeta": {}
+        }
+      },
+      "warnings": []
+    },
+    "heap": {
+      "usedJSHeapSize": 27814539,
+      "totalJSHeapSize": 94818367,
+      "jsHeapSizeLimit": 4395630592
+    }
+  },
+  "attemptedExternalRequests": [],
+  "browserErrors": [],
+  "at": "2026-12-10T23:44:14.450Z"
+}

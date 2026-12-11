@@ -1,0 +1,19 @@
+{
+  "delete": [
+    "window.deleteTx",
+    "TuitionCommandBoundary.deleteTuitionTransaction",
+    "FinanceService.deleteTuitionReceiptAtomic",
+    "writeBatch.commit",
+    "firestore.rules",
+    "local publication/invalidation"
+  ],
+  "exam": [
+    "confirmExamCancellationDirect",
+    "FinanceService.cancelExamPayment",
+    "commitExamCancellation",
+    "firestore.rules",
+    "refresh/invalidation"
+  ],
+  "actualBrowserCommandExecuted": true,
+  "at": "2026-12-11T16:29:31.954Z"
+}

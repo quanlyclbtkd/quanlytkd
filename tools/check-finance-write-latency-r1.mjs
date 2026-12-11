@@ -7,10 +7,14 @@ import crypto from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {parse} from './v11r2/vendor/acorn.mjs';
 import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
+import { runtimeHash } from './v11r2/cutover.mjs';
+import { R13A2D_RUNTIME_SHA256, verifyR13A2DCandidateTest } from './r13a-current-test/r13a2d-candidate-authority.mjs';
 
 // Same executable assertions run against the untouched parent and candidate.
 const root = path.resolve(process.env.FINANCE_LATENCY_SOURCE_ROOT || process.cwd());
-const { identity, currentManifest } = checkerFinancialAuthority(root);
+const currentA2D = runtimeHash(root) === R13A2D_RUNTIME_SHA256;
+const authority = currentA2D ? (() => { const verified=verifyR13A2DCandidateTest(root, import.meta.url); const m=JSON.parse(fs.readFileSync(path.join(root,'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json'),'utf8')); return {identity:verified.identity,currentManifest:{...m,canonicalRuntimeFiles:m.files}}; })() : checkerFinancialAuthority(root);
+const { identity, currentManifest } = authority;
 console.log(`FINANCE_LATENCY_SOURCE_IDENTITY=${identity.id}`);
 if (currentManifest) console.log(`FINANCE_LATENCY_CURRENT_MANIFEST_SHA256=${identity.manifestSHA256}`);
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
@@ -139,8 +143,12 @@ window.__store={clubId:'A',db:{},profiles:{S:{profileId:'pS',branch:'CS1',tuitio
 window.getCanonicalTransactionReadMode=()=> 'legacy';window.allTransactions=[];
 let calls=[], provider, config={};
 window._fb_init={collection:(...args)=>({args,parent:{id:args[2]}}),doc:(...args)=>({args}),
-  async getDocFromServer(ref){calls.push({source:'settings'});const ack=await provider({source:'settings',ref});return {...ack,data:()=>config};},
-  async getCountFromServer(q){calls.push({source:'count'});await provider({source:'count',q});return {data:()=>({count:0})};},where:(field,op,value)=>({field,op,value}),or:(...filters)=>({filters}),limit:n=>({limit:n}),startAfter:cursor=>({cursor}),query:(ref,...constraints)=>({ref,constraints}),getDocs:q=>{
+  async getDocFromServer(ref){
+    if (ref?.args?.includes('profiles')) { calls.push({source:'profile'}); await provider({source:'profile',ref}); return {metadata:{fromCache:false,hasPendingWrites:false},exists:()=>true,data:()=>({...window.__store.profiles.S,paidMonths:[],paidUntil:''})}; }
+    calls.push({source:'settings'});const ack=await provider({source:'settings',ref});return {...ack,data:()=>config};
+  },
+  async getDocsFromServer(q){const w=(q.constraints||[]).flatMap(c=>c.filters||[c]).filter(c=>c.field);const source=w.some(x=>x.field==='profileId')?'tuition-profileId':w.some(x=>x.field==='description')?'tuition-description':w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':w.some(x=>x.field==='accountingMonths')?'canonical':'byDate';calls.push({source});return provider({source,q});},
+  async getCountFromServer(q){calls.push({source:'count'});await provider({source:'count',q});return {data:()=>({count:0})};},where:(field,op,value)=>({field,op,value}),documentId:()=> '__name__',or:(...filters)=>({filters}),limit:n=>({limit:n}),startAfter:cursor=>({cursor}),query:(ref,...constraints)=>({ref,constraints}),getDocs:q=>{
   const w=q.constraints.flatMap(c=>c.filters || [c]).filter(c=>c.field), source=w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':w.some(x=>x.field==='accountingMonths')?'canonical':'byDate';
   calls.push({source,month:w[0]?.value,cursor:q.constraints.some(c=>c.cursor)});return provider({source,q});
 }};

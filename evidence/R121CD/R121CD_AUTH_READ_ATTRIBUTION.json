@@ -1,0 +1,772 @@
+{
+  "status": "PASS",
+  "terminology": "observed document reads / observed queries / listener lifecycle; NOT billable reads",
+  "sessions": [
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "before-same-uid",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 4,
+      "listenerAttachCount": 9,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 7,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3,
+        "clubs/R121CD_CLUB_A/adminNotifications": 1
+      }
+    },
+    {
+      "session": "same-uid-reentry",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 4,
+      "listenerAttachCount": 9,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 7,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3,
+        "clubs/R121CD_CLUB_A/adminNotifications": 1
+      }
+    },
+    {
+      "session": "before-token",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 4,
+      "listenerAttachCount": 9,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 7,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3,
+        "clubs/R121CD_CLUB_A/adminNotifications": 1
+      }
+    },
+    {
+      "session": "token-refresh",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 4,
+      "listenerAttachCount": 9,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 7,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3,
+        "clubs/R121CD_CLUB_A/adminNotifications": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 4,
+      "listenerAttachCount": 9,
+      "listenerDetachCount": 9,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3,
+        "clubs/R121CD_CLUB_A/adminNotifications": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "admin-restored",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:coachA",
+      "role": "coach",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 3,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 3,
+      "listenerDetachCount": 3,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/settings/shifts": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/profiles": 2
+      }
+    },
+    {
+      "session": "login:coachA",
+      "role": "coach",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 3,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 3,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 3,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/settings/shifts": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/profiles": 2
+      }
+    },
+    {
+      "session": "coach-restored",
+      "role": "coach",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:superAdmin",
+      "role": "super_admin",
+      "clubId": "",
+      "observedUserDocumentReads": 0,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 0,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "super_admins/1Qvxo4f0Fun0Jqcn5czojISnsTzH": 1
+      },
+      "snapshotPaths": {}
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "direct-signin:adminB",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_B",
+      "observedUserDocumentReads": 2,
+      "observedGetDocCalls": 3,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 6,
+      "listenerDetachCount": 5,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "users/Bfrbb35GQpmznz1fL2Yzt666PMbs": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_B": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 1,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_B",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_B": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 5,
+      "listenerDetachCount": 5,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "coach",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/coaches/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 3,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 3,
+      "listenerDetachCount": 3,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/coaches/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/shifts": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/profiles": 2
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 5,
+      "listenerDetachCount": 5,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1
+      }
+    },
+    {
+      "session": "login:coachA",
+      "role": "coach",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 3,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 3,
+      "listenerDetachCount": 3,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/settings/shifts": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/profiles": 2
+      }
+    },
+    {
+      "session": "login:coachA",
+      "role": "coach",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+        "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "stale-after-logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 0,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {}
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 2,
+      "observedGetDocCalls": 2,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 2
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 1,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 1,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 1,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "login:adminA",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "multitab-b-restored",
+      "role": "admin",
+      "clubId": "R121CD_CLUB_A",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 1,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 1,
+      "listenerDetachCount": 0,
+      "activeListenerCount": 1,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1
+      }
+    },
+    {
+      "session": "logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 1,
+      "listenerAttachCount": 8,
+      "listenerDetachCount": 8,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      }
+    },
+    {
+      "session": "multitab-b-after-logout",
+      "role": "viewer",
+      "clubId": "",
+      "observedUserDocumentReads": 1,
+      "observedGetDocCalls": 4,
+      "observedGetDocsCalls": 0,
+      "listenerAttachCount": 8,
+      "listenerDetachCount": 8,
+      "activeListenerCount": 0,
+      "queryPaths": {
+        "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+        "clubs/R121CD_CLUB_A/settings/general": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inv_categories": 1
+      },
+      "snapshotPaths": {
+        "clubs/R121CD_CLUB_A": 1,
+        "clubs/R121CD_CLUB_A/settings/main_config": 1,
+        "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+        "clubs/R121CD_CLUB_A/profiles": 1,
+        "clubs/R121CD_CLUB_A/inventory": 1,
+        "clubs/R121CD_CLUB_A/transactions": 3
+      }
+    }
+  ],
+  "at": "2026-12-11T04:26:17.426Z"
+}

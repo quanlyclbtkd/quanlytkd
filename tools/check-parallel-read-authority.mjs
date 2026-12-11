@@ -11,7 +11,7 @@ const auto=srv.slice(srv.indexOf('async function maybeAutoRefreshSuperAdminSumma
 c('Production policy selects one client stats writer', policy.includes("mode: 'client-only'") && policy.includes("statsWriter: 'client'") && policy.includes('superAdminServerRefresh: false'));
 c('SuperAdmin render has no automatic callable owner', !superadmin.includes('maybeAutoRefreshSuperAdminSummaries(clubDataList'));
 c('Callable compatibility path fails closed before lookup', auto.includes('production-policy-client-only') && auto.indexOf('production-policy-client-only') < auto.indexOf('_getFunctionsCallable'));
-c('Stats writer requires same-club/month complete coverage', statsWriter.includes('sameClub && sameMonth') && statsWriter.includes('coverage.complete === true'));
+c('Stats writer requires same-club/month complete coverage', statsWriter.includes('sameClub && sameMonth') && statsWriter.includes('proof?.complete === true') && statsWriter.includes('proof.context?.clubId === clubId'));
 c('Incomplete RAM omits financial root and stats payload fields', statsWriter.includes('if (financeComplete)') && statsWriter.includes('financeWriteSkipped'));
 c('Normal bootstrap has no automatic legacy recovery owner', !main.includes("runRuntimeDataRecovery?.('app-context-ready')") && !main.includes("runRuntimeDataRecovery('main-replay-context-ready')"));
 
@@ -77,7 +77,7 @@ try {
   c('Dashboard hydration reconciliation performs no Firestore read', reconcileStart >= 0 && !/\bgetDoc(?:s)?\s*\(/.test(reconcileBlock));
   c('Dashboard hydration reconciliation creates no second network owner', !reconcileBlock.includes('fetchHistoricalDashboardFallback(') && !reconcileBlock.includes('scheduleDashboardHistoryFetch('));
   c('Dashboard dirty backoff is eligibility-only with no polling owner', dash.includes('nextRevalidateAt') && !/setInterval\s*\(/.test(dash));
-  c('Dashboard dirty refresh does not create a second stats reader', dash.includes('monthsToFetch') && dash.includes('Promise.all(monthsToFetch.map') && (dash.slice(dash.indexOf('export async function fetchHistoricalDashboardFallback'), dash.indexOf('export function scheduleDashboardHistoryFetch')).match(/\bgetDoc\s*\(/g)||[]).length===1);
+  c('Dashboard dirty refresh does not create a second stats reader', dash.includes('monthsToFetch') && dash.includes('Promise.all(monthsToFetch.map') && (dash.slice(dash.indexOf('export async function fetchHistoricalDashboardFallback'), dash.indexOf('export function scheduleDashboardHistoryFetch')).match(/readConfirmedServerSnapshot\s*\(/g)||[]).length===1);
   c('Dashboard same freshness revision preserves single-flight ownership', dash.includes('const _sparkHistoryInFlight = new Map()') && dash.includes('_sparkHistoryInFlight.has(key)'));
   c('Dashboard running flight token remains immutable across newer mutation revision', dash.includes('Object.freeze({ ...requestToken })') && !dash.includes('flight.token = requestToken') && dash.includes('pendingRevision'));
 } catch(e) { c('Dashboard parallel-read authority audit completed', false); console.error(e); }

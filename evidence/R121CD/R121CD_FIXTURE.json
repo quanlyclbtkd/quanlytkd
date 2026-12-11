@@ -1,0 +1,39 @@
+{
+  "projectId": "demo-a9r18-r121cd",
+  "clubA": "R121CD_CLUB_A",
+  "clubB": "R121CD_CLUB_B",
+  "users": {
+    "adminA": {
+      "label": "adminA",
+      "email": "admina-mxihg0pbxch7@example.test",
+      "password": "R121CD-Local-Only-2026!",
+      "uid": "SotMe25XY86BtfMSoteDkTJXDM0F"
+    },
+    "adminB": {
+      "label": "adminB",
+      "email": "adminb-mxihg0pfiww8@example.test",
+      "password": "R121CD-Local-Only-2026!",
+      "uid": "Bfrbb35GQpmznz1fL2Yzt666PMbs"
+    },
+    "coachA": {
+      "label": "coachA",
+      "email": "coacha-mxihg0pji0ub@example.test",
+      "password": "R121CD-Local-Only-2026!",
+      "uid": "k1UUv1Uno5tQjfzTs47rGFay0Kri"
+    },
+    "coachB": {
+      "label": "coachB",
+      "email": "coachb-mxihg0pyoqm1@example.test",
+      "password": "R121CD-Local-Only-2026!",
+      "uid": "q4FqeVE8lJe3BryAqcaXennDMwaC"
+    },
+    "superAdmin": {
+      "label": "superAdmin",
+      "email": "admin@tstquynhon.com",
+      "password": "R121CD-Local-Only-2026!",
+      "uid": "1Qvxo4f0Fun0Jqcn5czojISnsTzH"
+    }
+  },
+  "assignmentVersion": "r121cd-assignment-20261210-v1",
+  "createdAt": "2026-12-11T04:25:19.450Z"
+}

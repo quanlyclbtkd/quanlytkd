@@ -1,0 +1,443 @@
+{
+  "status": "PASS",
+  "terminology": "Observed local-emulator SDK calls/document deliveries; NOT billable Firestore reads.",
+  "groups": {
+    "scale-100": {
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 102,
+        "median": 102,
+        "p90": 102,
+        "p95": 102,
+        "max": 102,
+        "avg": 102
+      }
+    },
+    "scale-500": {
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 502,
+        "median": 502,
+        "p90": 502,
+        "p95": 502,
+        "max": 502,
+        "avg": 502
+      }
+    },
+    "scale-1000": {
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 3
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1002,
+        "median": 1002,
+        "p90": 1002,
+        "p95": 1002,
+        "max": 1002,
+        "avg": 1002
+      }
+    },
+    "scale-1500": {
+      "observedGetDocCalls": {
+        "n": 5,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 5,
+        "min": 1,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 3
+      },
+      "observedSnapshotDocs": {
+        "n": 5,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      }
+    },
+    "viewport-320": {
+      "observedGetDocCalls": {
+        "n": 1,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 1,
+        "min": 1,
+        "median": 1,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 1
+      },
+      "observedSnapshotDocs": {
+        "n": 1,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      }
+    },
+    "viewport-360": {
+      "observedGetDocCalls": {
+        "n": 2,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 2,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 2,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      }
+    },
+    "viewport-430": {
+      "observedGetDocCalls": {
+        "n": 1,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 1,
+        "min": 1,
+        "median": 1,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 1
+      },
+      "observedSnapshotDocs": {
+        "n": 1,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      }
+    },
+    "coach-1500": {
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 3,
+        "median": 3,
+        "p90": 3,
+        "p95": 3,
+        "max": 3,
+        "avg": 3
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1,
+        "median": 1,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 1
+      }
+    },
+    "warm-login": {
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 4,
+        "p95": 4,
+        "max": 4,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 0,
+        "p95": 0,
+        "max": 0,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      }
+    },
+    "restored-session": {
+      "observedGetDocCalls": {
+        "n": 3,
+        "min": 4,
+        "median": 4,
+        "p90": 5,
+        "p95": 5,
+        "max": 5,
+        "avg": 4
+      },
+      "observedGetDocsCalls": {
+        "n": 3,
+        "min": 0,
+        "median": 0,
+        "p90": 1,
+        "p95": 1,
+        "max": 1,
+        "avg": 0
+      },
+      "observedSnapshotDocs": {
+        "n": 3,
+        "min": 1502,
+        "median": 1502,
+        "p90": 1502,
+        "p95": 1502,
+        "max": 1502,
+        "avg": 1502
+      }
+    }
+  },
+  "tabs": [
+    {
+      "name": "tx",
+      "phase": "first-open",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 3,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "debt",
+      "phase": "first-open",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 1,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 351,
+        "snapshotDocsObserved": 1502
+      }
+    },
+    {
+      "name": "active",
+      "phase": "first-open",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "exam",
+      "phase": "first-open",
+      "sdkDelta": {
+        "getDocCalls": 2,
+        "getDocsCalls": 1,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "inventory",
+      "phase": "first-open",
+      "sdkDelta": {
+        "getDocCalls": 2,
+        "getDocsCalls": 2,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 200,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "dashboard",
+      "phase": "first-open",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "tx",
+      "phase": "revisit",
+      "sdkDelta": {
+        "getDocCalls": 7,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 2,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "debt",
+      "phase": "revisit",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "active",
+      "phase": "revisit",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "exam",
+      "phase": "revisit",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "inventory",
+      "phase": "revisit",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    },
+    {
+      "name": "dashboard",
+      "phase": "revisit",
+      "sdkDelta": {
+        "getDocCalls": 0,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 0,
+        "docsReturnedByGetDoc": 0,
+        "docsReturnedByGetDocs": 0,
+        "snapshotDocsObserved": 0
+      }
+    }
+  ],
+  "at": "2026-12-10T23:44:30.358Z"
+}

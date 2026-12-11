@@ -30,6 +30,7 @@ import {verifyMobileProfileFix} from '../exam-mobile-profile-fix/check-governanc
 import {verifyExamReadFix} from '../exam-quarter-evidence-fix/check-governance.mjs';
 import {verifyExamQuarterRecovery} from '../exam-quarter-recovery-r8/check-governance.mjs';
 import {verifyExamGuardedCollection} from '../exam-collection-r9/check-governance.mjs';
+import {R13A2B_RUNTIME_SHA256,R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,verifyCurrentQrMultiitemTest} from '../r13a-current-test/qr-multiitem-authority.mjs';
 
 const root = path.resolve(process.argv[2] ?? process.cwd());
 const runtime = runtimeHash(root);
@@ -74,6 +75,8 @@ if (quarterVerifiers.has(runtime) || trialRequested()) {
     process.exitCode = fixture.status ?? 1;
 } else if (runtime === runtimeSHA256) {
     console.log(JSON.stringify(verifyCandidate(root), null, 2));
+} else if (runtime === R13A2B_RUNTIME_SHA256 || runtime === R13A2C_RUNTIME_SHA256 || runtime === R13A2D_RUNTIME_SHA256) {
+    console.log(JSON.stringify(verifyCurrentQrMultiitemTest(root, import.meta.url), null, 2));
 } else {
     const historical = path.resolve(root, 'tools/multiitem-single-flight-lock-ownership-r1/check-governance.mjs');
     const result = spawnSync(process.execPath, [historical, root], {cwd: root, stdio: 'inherit'});

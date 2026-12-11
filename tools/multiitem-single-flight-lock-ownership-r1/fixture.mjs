@@ -185,15 +185,21 @@ export function openFixture(auth,id,options={}) {
         or:(...clauses)=>({operator:'or',clauses}),
         limit:value=>({limit:value}),
         getDoc:deniedApi('getDoc'),
-        getDocFromServer(ref) {
+        async getDocFromServer(ref) {
             if (supportsMonthProof && ref.path === 'clubs/A/settings/main_config') return Promise.resolve({
-                metadata:{fromCache:false,hasPendingWrites:false},data:()=>window.__receiptSettingsAuthority?.config || {},
+                exists:()=>true, metadata:{fromCache:false,hasPendingWrites:false},data:()=>window.__receiptSettingsAuthority?.config || {},
             });
             if (ref.path === 'clubs/A') return Promise.resolve({
                 exists: () => true,
                 metadata: { fromCache: false, hasPendingWrites: false },
                 data: () => window.__store.clubData,
             });
+            if (ref.path?.startsWith('clubs/A/profiles/')) {
+                emit('evidence-getDocFromServer',{path:ref.path});
+                if(firstRead && eventsOf('evidence-getDocFromServer').length + eventsOf('evidence-getDocsFromServer').length === 1) await firstRead.promise;
+                const name=ref.path.slice('clubs/A/profiles/'.length), data=profiles[name];
+                return {exists:()=>!!data,metadata:{fromCache:options.reads==='cache',hasPendingWrites:false},data:()=>data};
+            }
             if (auth.financialDocument && ref.path === 'clubs/A/examObligations/2026-Q4') {
                 // Test only the committed snapshot interface used by the actual FinanceService.
                 return Promise.resolve({
@@ -211,7 +217,16 @@ export function openFixture(auth,id,options={}) {
         },
         setDoc:deniedApi('setDoc'), updateDoc:deniedApi('updateDoc'), deleteDoc:deniedApi('deleteDoc'),
         onSnapshot:deniedApi('onSnapshot'),
+        documentId:()=> '__name__', orderBy:(...args)=>({orderBy:args}), startAfter:value=>({startAfter:value}),
         getCountFromServer:async()=>({data:()=>({count:0})}),
+        async getDocsFromServer(query) {
+            if (query?.ref?.path === 'clubs/A/transactions') {
+                emit('evidence-getDocsFromServer',{path:query.ref.path,clauses:query.clauses});
+                if(firstRead && eventsOf('evidence-getDocFromServer').length + eventsOf('evidence-getDocsFromServer').length === 1) await firstRead.promise;
+                return {docs:[],size:0,empty:true,metadata:{fromCache:false,hasPendingWrites:false}};
+            }
+            throw new assert.AssertionError({message:'Unexpected getDocsFromServer '+String(query?.ref?.path||'')});
+        },
         async getDocs(query) {
             assert.ok(options.reads || alwaysReadsMonth,'Unexpected evidence query');
             emit('evidence-getDocs',{path:query.ref.path,clauses:query.clauses});
@@ -347,7 +362,8 @@ export function openFixture(auth,id,options={}) {
     function snapshot() {
         return {lock:pay.__atomicInFlight===true,guard:eventsOf('guard-call').length,
             before:eventsOf('audit-addDoc').filter(e=>e.stage==='before').length,native:eventsOf('native-submit').length,
-            evidenceEntries:eventsOf('settlement-entry').length,evidenceReads:eventsOf('evidence-getDocs').length,
+            evidenceEntries:eventsOf('settlement-entry').length,
+            evidenceReads:eventsOf('evidence-getDocs').length+eventsOf('evidence-getDocFromServer').length+eventsOf('evidence-getDocsFromServer').length,
             primaryAcks:eventsOf('primary-ack').length,receipts:receipts.length,
             warning:eventsOf('toast').filter(e=>e.message.includes('Giao dịch đang được xử lý')).length,
             success:eventsOf('toast').filter(e=>e.message.startsWith('✅')).length,

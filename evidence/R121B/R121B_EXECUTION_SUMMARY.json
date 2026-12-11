@@ -1,0 +1,143 @@
+{
+  "status": "PASS",
+  "steps": [
+    {
+      "id": "01_fixture",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121b-financial/fixture.mjs D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_FIXTURE.json",
+      "started": "2026-12-11T16:28:40.717Z",
+      "ended": "2026-12-11T16:28:47.955Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/01_fixture.log"
+    },
+    {
+      "id": "02_browser_actual_command",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121b-financial/browser-financial.mjs D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_FIXTURE.json D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_BROWSER_ACTUAL_COMMAND_RESULTS.json",
+      "started": "2026-12-11T16:28:47.957Z",
+      "ended": "2026-12-11T16:29:13.794Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/02_browser_actual_command.log"
+    },
+    {
+      "id": "03_rules_negative",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121b-financial/rules-negative.mjs D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_FIXTURE.json D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_SECURITY_NEGATIVE_CONTROLS.json",
+      "started": "2026-12-11T16:29:13.794Z",
+      "ended": "2026-12-11T16:29:19.547Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/03_rules_negative.log"
+    },
+    {
+      "id": "03b_exam_cancel_rules_probe",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121b-financial/exam-rules-probe.mjs D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_FIXTURE.json D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_EXAM_CANCELLATION_RULES_PROBE.json",
+      "started": "2026-12-11T16:29:19.547Z",
+      "ended": "2026-12-11T16:29:21.530Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/03b_exam_cancel_rules_probe.log"
+    },
+    {
+      "id": "04_access_budget",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121b-financial/access-budget.mjs D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_RULES_ACCESS_BUDGET.json D:\\A9R18_R13A2D_ACCEPTANCE\\A9R18_R13A2D\\SOURCE\\evidence\\R121B\\R121B_BROWSER_ACTUAL_COMMAND_RESULTS.json",
+      "started": "2026-12-11T16:29:21.530Z",
+      "ended": "2026-12-11T16:29:21.631Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/04_access_budget.log"
+    },
+    {
+      "id": "reg_syntax",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-syntax.mjs",
+      "started": "2026-12-11T16:29:21.631Z",
+      "ended": "2026-12-11T16:29:30.987Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_syntax.log"
+    },
+    {
+      "id": "reg_root_public",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-root-public-parity.mjs",
+      "started": "2026-12-11T16:29:30.988Z",
+      "ended": "2026-12-11T16:29:31.247Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_root_public.log"
+    },
+    {
+      "id": "reg_parallel_read",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-parallel-read-authority.mjs",
+      "started": "2026-12-11T16:29:31.249Z",
+      "ended": "2026-12-11T16:29:31.377Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_parallel_read.log"
+    },
+    {
+      "id": "reg_debt_sync",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-debt-actions-sync.mjs",
+      "started": "2026-12-11T16:29:31.378Z",
+      "ended": "2026-12-11T16:29:31.490Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_debt_sync.log"
+    },
+    {
+      "id": "reg_r11_rules",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-r11/finance-delete-rules-r11.mjs",
+      "started": "2026-12-11T16:29:31.491Z",
+      "ended": "2026-12-11T16:29:31.594Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_r11_rules.log"
+    },
+    {
+      "id": "reg_tuition_reversal",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-reversal/tuition-delete-reversal.mjs",
+      "started": "2026-12-11T16:29:31.595Z",
+      "ended": "2026-12-11T16:29:31.738Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_tuition_reversal.log"
+    },
+    {
+      "id": "reg_exam_reopen",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-reversal/exam-cancel-reopen.mjs",
+      "started": "2026-12-11T16:29:31.738Z",
+      "ended": "2026-12-11T16:29:31.855Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_exam_reopen.log"
+    },
+    {
+      "id": "reg_cancel_batch",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-r8/cancellation-batch.mjs",
+      "started": "2026-12-11T16:29:31.856Z",
+      "ended": "2026-12-11T16:29:31.943Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_cancel_batch.log"
+    }
+  ],
+  "sourceRuntimeSha256": "7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057",
+  "rulesSha256": "8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd",
+  "projectId": "demo-a9r18-r121",
+  "firestore": "127.0.0.1:8180",
+  "auth": "127.0.0.1:9099",
+  "productionRequestCount": 0,
+  "remainingActual": [],
+  "at": "2026-12-11T16:29:31.960Z"
+}

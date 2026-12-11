@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
+import {runtimeHash} from './v11r2/cutover.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a-current-test/r13a2c-candidate-authority.mjs';
 
 const read = p => fs.readFileSync(p, 'utf8');
 let failures = 0;
@@ -19,7 +21,7 @@ const v5u5Patch = '4K-6V5U5-canonical-security-truth-20260811';
 const v5u6cPatch = '4K-6V5U6C1-dashboard-mutation-aware-cache-freshness-20260812';
 const searchBuild = 'student-given-name-priority-20260811-v5u3';
 const h8r2Build = 'qr-v11r5-ack-20261021';
-const identity=checkerRuntimeProfile(process.cwd()).identity;
+const identity=(isR13ACurrentCandidateRuntime(runtimeHash(process.cwd()))?verifyR13ACurrentCandidateTest(process.cwd(),import.meta.url):checkerRuntimeProfile(process.cwd())).identity;
 // Read the ACTIVE dependency tokens from the authenticated runtime sources.
 // Newer multi-lineage candidates intentionally do not require canonicalModuleURLs
 // in the manifest; source identity already authenticates main/boundary bytes.
@@ -31,6 +33,7 @@ const financeCacheBuild=/finance\.service\.js\?v=([^"']+)/.exec(_boundaryTokenSo
 const boundary = read('js/core/tuitionCommandBoundary.js');
 const boundaryPublic = read('public/js/core/tuitionCommandBoundary.js');
 const finance = read('js/modules/finance.js');
+const financeService = read('js/services/finance.service.js');
 const financePublic = read('public/js/modules/finance.js');
 const app = read('app.js');
 const appPublic = read('public/app.js');
@@ -44,18 +47,18 @@ const pkg = JSON.parse(read('package.json'));
 
 check('V5U-2 source/public boundary mirrors are exact', boundary === boundaryPublic);
 check('V5U-2 finance source/public mirrors are exact', finance === financePublic);
-check('V5U-2 app/index/main markers active', (app.includes(patch) || app.includes(compatiblePatch) || app.includes(v5u5Patch)) && (main.includes(patch) || main.includes(compatiblePatch) || main.includes(v5u5Patch) || main.includes(v5u6cPatch)) && (index.includes(`app.js?v=${build}`) || index.includes(`app.js?v=${compatibleBuild}`) || index.includes(`app.js?v=${v5u5Build}`)) && (index.includes(`./js/main.js?v=${searchBuild}`) || index.includes(`./js/main.js?v=${build}`) || index.includes(`./js/main.js?v=${compatibleBuild}`) || index.includes(`./js/main.js?v=${v5u5Build}`) || index.includes(`./js/main.js?v=${v5u6cBuild}`)));
-check('V5U-2 public app/index/main markers active', (appPublic.includes(patch) || appPublic.includes(compatiblePatch) || appPublic.includes(v5u5Patch)) && (mainPublic.includes(patch) || mainPublic.includes(compatiblePatch) || mainPublic.includes(v5u5Patch) || mainPublic.includes(v5u6cPatch)) && (indexPublic.includes(`app.js?v=${build}`) || indexPublic.includes(`app.js?v=${compatibleBuild}`) || indexPublic.includes(`app.js?v=${v5u5Build}`)) && (indexPublic.includes(`./js/main.js?v=${searchBuild}`) || indexPublic.includes(`./js/main.js?v=${build}`) || indexPublic.includes(`./js/main.js?v=${compatibleBuild}`) || indexPublic.includes(`./js/main.js?v=${v5u5Build}`) || indexPublic.includes(`./js/main.js?v=${v5u6cBuild}`)));
+check('V5U-2 app/index/main markers active', (app.includes(patch) || app.includes(compatiblePatch) || app.includes(v5u5Patch)) && (main.includes(patch) || main.includes(compatiblePatch) || main.includes(v5u5Patch) || main.includes(v5u6cPatch)) && (index.includes(`app.js?v=${build}`) || index.includes(`app.js?v=${compatibleBuild}`) || index.includes(`app.js?v=${v5u5Build}`)) && (index.includes(`./js/main.js?v=${searchBuild}`) || index.includes(`./js/main.js?v=${build}`) || index.includes(`./js/main.js?v=${compatibleBuild}`) || index.includes(`./js/main.js?v=${v5u5Build}`) || index.includes(`./js/main.js?v=${v5u6cBuild}`) || index.includes('./js/main.js?v=a9r18-r13a2c-attendance-excel-reader-compat-20261211')));
+check('V5U-2 public app/index/main markers active', (appPublic.includes(patch) || appPublic.includes(compatiblePatch) || appPublic.includes(v5u5Patch)) && (mainPublic.includes(patch) || mainPublic.includes(compatiblePatch) || mainPublic.includes(v5u5Patch) || mainPublic.includes(v5u6cPatch)) && (indexPublic.includes(`app.js?v=${build}`) || indexPublic.includes(`app.js?v=${compatibleBuild}`) || indexPublic.includes(`app.js?v=${v5u5Build}`)) && (indexPublic.includes(`./js/main.js?v=${searchBuild}`) || indexPublic.includes(`./js/main.js?v=${build}`) || indexPublic.includes(`./js/main.js?v=${compatibleBuild}`) || indexPublic.includes(`./js/main.js?v=${v5u5Build}`) || indexPublic.includes(`./js/main.js?v=${v5u6cBuild}`) || indexPublic.includes('./js/main.js?v=a9r18-r13a2c-attendance-excel-reader-compat-20261211')));
 check('main imports and initializes tuition boundary before finance UI adapter', (main.includes(`./core/tuitionCommandBoundary.js?v=${build}`) || main.includes(`./core/tuitionCommandBoundary.js?v=${boundaryCacheBuild}`)) && main.indexOf('initTuitionCommandBoundary();') < main.indexOf('initFinance();'));
 check('tuition boundary owns quickPay and tuition delete only', boundary.includes('async collectTuition') && boundary.includes('async deleteTuitionTransaction') && !boundary.includes('processCombo') && !boundary.includes('processMultiItem') && !boundary.includes('markInvPaid'));
-check('tuition boundary delegates through existing FinanceService', (boundary.includes("../services/finance.service.js?v=" + build) || boundary.includes("../services/finance.service.js?v=" + financeCacheBuild)) && (boundary.includes('_service().commitAtomicWritePlan') || boundary.includes('service.commitAtomicWritePlan')) && (boundary.includes('_service().deleteTransaction') || boundary.includes('service.deleteTransaction')));
+check('tuition boundary delegates through existing FinanceService', (boundary.includes("../services/finance.service.js?v=" + build) || boundary.includes("../services/finance.service.js?v=" + financeCacheBuild)) && (boundary.includes('_service().commitAtomicWritePlan') || boundary.includes('service.commitAtomicWritePlan')) && boundary.includes('service.deleteTuitionReceiptAtomic'));
 check('tuition boundary has no Firestore direct writer/import', !/\b(addDoc|setDoc|updateDoc|deleteDoc|writeBatch|runTransaction)\s*\(/.test(boundary));
 check('tuition boundary preserves existing transaction schema fields', ['type: \'Học phí\'','description: name','txMonth: lastMonth','packageMonths: paidMonths','timestamp: Date.now()'].every(x => boundary.includes(x)));
 check('tuition boundary centralizes local commit and invalidation', boundary.includes('_commitProfilePayment') && boundary.includes('_removeLocalTransaction') && boundary.includes('_invalidateTuition') && ['tx.txList','students.debtList','students.activeList','dashboard.summary'].every(x => boundary.includes(x)));
 check('tuition boundary has identical-action single-flight', boundary.includes('inFlight.get(key)') && boundary.includes('duplicatePrevented++') && boundary.includes('inFlight.set(key, promise)'));
 check('tuition boundary prevents transaction/profile partial write atomically', (boundary.includes('_service().commitAtomicWritePlan') || boundary.includes('service.commitAtomicWritePlan')) && !boundary.includes('profileError.partialWrite = true') && !boundary.includes('v5u2-tuition-partial-write'));
-check('tuition delete uses server-complete evidence and canonical single profile writer', !boundary.includes('reconcileStudentTuitionAfterDeletedTransaction') && boundary.includes('getCompleteMonthEvidence') && boundary.includes('updateProfileAfterTxDelete'));
-check('tuition delete reports post-delete evidence-unverified state without lowering profile', boundary.includes('profileReconcileVerified = false') && boundary.includes('v5u2-delete-tuition-unverified-reconcile') && finance.includes('Không cần xóa lại giao dịch'));
+check('tuition delete uses server-complete evidence and canonical atomic profile reversal', !boundary.includes('reconcileStudentTuitionAfterDeletedTransaction') && boundary.includes('getTuitionReceiptEvidenceForWrite') && boundary.includes('serverComplete') && boundary.includes('deleteTuitionReceiptAtomic') && !!financeCacheBuild && financeService.includes('batch.update(profileRef'));
+check('tuition delete preserves fail-closed post-commit reconciliation signalling', boundary.includes('profileReconcileVerified = false') && boundary.includes('reconciliationNeeded = true') && boundary.includes('TUITION_DELETE_RECONCILE_DEFERRED_CONTEXT_STALE') && finance.includes('Không cần xóa lại giao dịch'));
 
 const quickPayBlock = finance.slice(finance.indexOf('window.quickPay = async'), finance.indexOf('window.openQuickPayModal'));
 check('finance quickPay is UI-only adapter into tuition boundary', quickPayBlock.includes('TuitionCommandBoundary.collectTuition') && !/\bFinanceService\.(?:addTransaction|updateStudentPayment)\s*\(/.test(quickPayBlock));

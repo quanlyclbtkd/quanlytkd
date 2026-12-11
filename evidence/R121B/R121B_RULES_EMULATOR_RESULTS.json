@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "rulesLevel": "PASS",
+  "examCancellationRulesProbe": "PASS",
+  "actualBrowser": "PASS",
+  "examCancellationProbeFile": "R121B_EXAM_CANCELLATION_RULES_PROBE.json",
+  "at": "2026-12-11T16:29:31.953Z"
+}

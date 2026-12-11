@@ -9,10 +9,12 @@
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 200;
 const ATTENDANCE_READER_BUILD = 'qr-v11r6-a9r18-usability-perf-r2r4-r6-20261029';
+// Attendance History Reader capability/protocol identity.
+// This is NOT the application release/build identity.
 
 function _historyReadOwner() {
     const owner=window.AttendanceModule?.getHistoryReadOwner?.();
-    if (!owner || owner.buildTag !== ATTENDANCE_READER_BUILD || window.APP_BUILD_VERSION !== ATTENDANCE_READER_BUILD ||
+    if (!owner || owner.buildTag !== ATTENDANCE_READER_BUILD ||
         typeof owner.readMonth !== 'function' || typeof owner.authority !== 'string' || !owner.authority) {
         throw Object.assign(Error('Ứng dụng đã cập nhật. Vui lòng tải lại trang trước khi xuất Điểm danh.'),{code:'attendance/reload-required'});
     }

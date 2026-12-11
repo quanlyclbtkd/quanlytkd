@@ -1,0 +1,14 @@
+﻿[
+    {
+        "Port":  8180,
+        "PID":  31392,
+        "Process":  "java.exe",
+        "CommandLine":  "java -Dgoogle.cloud_firestore.debug_log_level=FINE -Duser.language=en -jar C:\\Users\\tjnhx\\.cache\\firebase\\emulators\\cloud-firestore-emulator-v1.21.0.jar --host 127.0.0.1 --port 8180 --websocket_port 9151 --database-edition standard --project_id demo-a9r18-r121 --rules D:\\A9R18_R151_R121_FULL_PARTIAL_BLOCKED_TEST_ONLY\\production-source\\firestore.rules --single_project_mode true"
+    },
+    {
+        "Port":  9099,
+        "PID":  15996,
+        "Process":  "node.exe",
+        "CommandLine":  "\"node\"   \"D:\\A9R18_R151_R121_FULL_PARTIAL_BLOCKED_TEST_ONLY\\production-source\\node_modules\\.bin\\\\..\\firebase-tools\\lib\\bin\\firebase.js\" emulators:start --only firestore,auth --project demo-a9r18-r121 --config firebase.r14-local.json"
+    }
+]

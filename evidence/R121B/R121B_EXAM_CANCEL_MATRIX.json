@@ -1,0 +1,70 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "EXAM_CANCEL_PURE",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_MIXED",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_CURRENT_QUARTER",
+      "status": "PASS",
+      "sameEvidence": true
+    },
+    {
+      "name": "EXAM_CANCEL_HISTORICAL_QUARTER",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_QUARTER_ROLLOVER",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_MULTI_STUDENT",
+      "status": "PASS",
+      "otherStudentUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_STALE_AUTHORITY",
+      "status": "EXPECTED_DENIAL",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_MISSING_COVERAGE",
+      "status": "EXPECTED_DENIAL",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_DUPLICATE_ACTION",
+      "status": "PASS",
+      "secondResult": true,
+      "auditUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_CONCURRENT_COLLECTION",
+      "status": "PASS",
+      "cancel": true,
+      "collect": false,
+      "activeReceipts": 0
+    },
+    {
+      "name": "EXAM_CANCEL_NETWORK_FAILURE",
+      "status": "PASS",
+      "offlineSettled": true,
+      "finalResult": false
+    },
+    {
+      "name": "EXAM_RECOLLECT_AFTER_CANCEL",
+      "status": "PASS",
+      "commandPath": "window.quickCollectExam"
+    }
+  ],
+  "at": "2026-12-11T16:29:31.950Z"
+}

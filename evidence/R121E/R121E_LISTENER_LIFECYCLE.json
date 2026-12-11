@@ -1,0 +1,119 @@
+{
+  "status": "PASS",
+  "startupGroups": {
+    "scale-100": {
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "scale-500": {
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "scale-1000": {
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "scale-1500": {
+      "listenerPeak": {
+        "n": 5,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "viewport-320": {
+      "listenerPeak": {
+        "n": 1,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "viewport-360": {
+      "listenerPeak": {
+        "n": 2,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "viewport-430": {
+      "listenerPeak": {
+        "n": 1,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "coach-1500": {
+      "listenerPeak": {
+        "n": 3,
+        "min": 3,
+        "median": 3,
+        "p90": 3,
+        "p95": 3,
+        "max": 3,
+        "avg": 3
+      }
+    },
+    "warm-login": {
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    },
+    "restored-session": {
+      "listenerPeak": {
+        "n": 3,
+        "min": 8,
+        "median": 8,
+        "p90": 8,
+        "p95": 8,
+        "max": 8,
+        "avg": 8
+      }
+    }
+  },
+  "finalActiveListeners": 7,
+  "duplicateScopeCount": 0,
+  "note": "Measured on local emulator; no new runtime listener owner was introduced by R12.1-E.",
+  "at": "2026-12-10T23:44:30.359Z"
+}

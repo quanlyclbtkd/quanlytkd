@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "case": {
+    "name": "MULTI_TAB_SESSION",
+    "status": "PASS",
+    "tabBReadyAfterLogout": false,
+    "tabBActiveListeners": 0
+  },
+  "at": "2026-12-11T04:26:17.427Z"
+}

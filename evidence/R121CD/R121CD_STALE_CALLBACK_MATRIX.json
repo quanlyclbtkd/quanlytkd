@@ -1,0 +1,91 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "STALE_CALLBACK_AFTER_LOGOUT",
+      "status": "PASS",
+      "snapshot": {
+        "sdk": {
+          "getDocCalls": 1,
+          "getDocsCalls": 0,
+          "onSnapshotAttach": 0,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 0,
+          "activeListenerPeak": 0,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+          },
+          "snapshotPaths": {},
+          "hooks": {
+            "userGetDocDelayMs": 1000
+          },
+          "userReadStartedAt": 1796963152039
+        },
+        "auth": {
+          "ready": false,
+          "uid": "",
+          "role": "",
+          "clubId": "",
+          "coachBranch": "",
+          "verifiedAt": 0,
+          "generation": 2,
+          "source": "",
+          "reason": "logout",
+          "activeBranch": "",
+          "primaryCoachBranch": "",
+          "allowedBranches": [],
+          "branchSelectionPending": false,
+          "branchGeneration": 2
+        },
+        "role": "viewer",
+        "branch": "",
+        "clubId": "",
+        "listeners": {
+          "totalRegistered": 0,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 0,
+          "byOwner": {},
+          "byScope": {},
+          "snapshotCountByKey": {},
+          "activeEntries": []
+        },
+        "listenerDebug": {
+          "activeCount": 0,
+          "legacyActiveListeners": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "sessionId": null,
+          "activeEntries": []
+        },
+        "page": {
+          "label": "stale-callback",
+          "contextReadyCount": 0,
+          "dbReadyCount": 0,
+          "loginEvents": 0,
+          "staleCallbackDropCount": 0
+        },
+        "label": "stale-after-logout",
+        "at": "2026-12-11T04:25:53.495Z"
+      }
+    },
+    {
+      "name": "LOGOUT_DURING_BOOTSTRAP",
+      "status": "PASS",
+      "protectedListenerCount": 0
+    }
+  ],
+  "staleCallbackDropCount": 1,
+  "at": "2026-12-11T04:26:17.427Z"
+}

@@ -82,13 +82,24 @@ export function mockDocument() {
     return element;
   },querySelectorAll(){return[];},createElement(tag){
     if(tag!=='canvas')return{click(){}};
-    let rgba;
-    return {getContext(){return{drawImage(image){const p=PNG.sync.read(Buffer.from(image.src.split(',')[1],'base64'));rgba=new Uint8ClampedArray(p.data);},getImageData(){return{data:rgba};}};}};
+    let rgba=new Uint8ClampedArray(0), fillStyle='#000000';
+    const canvas={width:0,height:0};
+    const ensure=()=>{const size=Math.max(0,canvas.width*canvas.height*4);if(rgba.length!==size)rgba=new Uint8ClampedArray(size);};
+    const color=()=>fillStyle==='#ffffff'||fillStyle==='white'?[255,255,255,255]:[0,0,0,255];
+    const context={
+      get fillStyle(){return fillStyle;},set fillStyle(value){fillStyle=String(value);},
+      fillRect(x,y,w,h){ensure();const c=color(),x0=Math.max(0,Math.floor(x)),y0=Math.max(0,Math.floor(y)),x1=Math.min(canvas.width,Math.ceil(x+w)),y1=Math.min(canvas.height,Math.ceil(y+h));for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){const i=(yy*canvas.width+xx)*4;rgba[i]=c[0];rgba[i+1]=c[1];rgba[i+2]=c[2];rgba[i+3]=c[3];}},
+      drawImage(image){const p=PNG.sync.read(Buffer.from(image.src.split(',')[1],'base64'));canvas.width=p.width;canvas.height=p.height;rgba=new Uint8ClampedArray(p.data);},
+      getImageData(){ensure();return{data:rgba};},
+    };
+    canvas.getContext=()=>context;
+    canvas.toDataURL=mime=>{if(mime&&mime!=='image/png')return'';ensure();const p=new PNG({width:canvas.width,height:canvas.height});p.data=Buffer.from(rgba);return asData(PNG.sync.write(p));};
+    return canvas;
   }};
   return document;
 }
-export async function createHarness({config=bankConfig(), hydrate=true,metadata={fromCache:false,hasPendingWrites:false},providerBytes,previewBytes,network='ok',nativeDecoder=true}={}) {
-  const document=mockDocument(), events=[],writes=[],fetches=[],downloads=[],renders=[];
+export async function createHarness({config=bankConfig(), hydrate=true,metadata={fromCache:false,hasPendingWrites:false},providerBytes,previewBytes,network='ok',nativeDecoder=true,localQrIntentTransform=null,localQrImageTransform=null,localQrDecodeTransform=null}={}) {
+  const document=mockDocument(), events=[],writes=[],fetches=[],downloads=[],renders=[],localIntents=[];
   const auth={uid:'qa-admin',clubId:'club-a',role:'admin',coachBranch:'',generation:1,ready:true};
   const failWrite=(...a)=>{writes.push(a);throw Error('Report reached SDK/financial writer');};
   let net=network;
@@ -102,10 +113,23 @@ export async function createHarness({config=bankConfig(), hydrate=true,metadata=
       return [{rawValue:q.payload,cornerPoints:[l.topLeftCorner,l.topRightCorner,l.bottomRightCorner,l.bottomLeftCorner],boundingBox:{x:l.topLeftCorner.x,y:l.topLeftCorner.y,width:l.topRightCorner.x-l.topLeftCorner.x,height:l.bottomLeftCorner.y-l.topLeftCorner.y}}];
     }
   }
-  const w={QRBankingHelpers:bankHelpers,__verifiedAuthContextState:auth,__store:{clubId:'club-a',_debtProfileCoverageReady:true},
+  const localHelpers={...bankHelpers,
+    async createLocalReceiptQrImage(intent,doc){
+      const effective=localQrIntentTransform ? await localQrIntentTransform(structuredClone(intent)) : intent;
+      localIntents.push({expected:structuredClone(intent),effective:structuredClone(effective)});
+      let uri=await bankHelpers.createLocalReceiptQrImage(effective,doc);
+      if(localQrImageTransform) uri=await localQrImageTransform(uri,{expected:intent,effective,doc});
+      return uri;
+    },
+    async decodeReceiptQrImage(image){
+      const codes=await bankHelpers.decodeReceiptQrImage(image);
+      return localQrDecodeTransform ? await localQrDecodeTransform(codes,image) : codes;
+    }
+  };
+  const w={QRBankingHelpers:localHelpers,__verifiedAuthContextState:auth,__store:{clubId:'club-a',_debtProfileCoverageReady:true},
     getDebtProfileCoverageStatus:()=>({ready:true,clubId:'club-a'}),showToast:(...a)=>events.push(a),getBranchNameDisplay:x=>x,formatMonthCompact:x=>x,
     formatTuitionMonthList:x=>x.join(','),
-    html2canvas:async(node,opts)=>{renders.push(opts);return{width:980,height:980,toDataURL:m=>m==='image/png'?asData(previewBytes || bytes):'data:image/jpeg;base64,TEST'};},
+    html2canvas:async(node,opts)=>{renders.push(opts);return{width:980,height:980,toDataURL:m=>m==='image/png'?(previewBytes?asData(previewBytes):document.getElementById('qrCodeImg').src):'data:image/jpeg;base64,TEST'};},
     innerWidth:390,innerHeight:840,dispatchEvent(){},RoleReadBoundary:{isCoachAttendanceOnly:()=>false,canMount:()=>false},
     loadInvCategories:async()=>{},invalidateByDomain(){},
     TuitionCommandBoundary:{collectTuition:failWrite},FinanceService:{commitAtomicWritePlan:failWrite},InventoryService:{addItem:failWrite},
@@ -132,5 +156,5 @@ export async function createHarness({config=bankConfig(), hydrate=true,metadata=
     settingsCallback(c._snapshot);
   }
   if(hydrate)publish();
-  return {c,w,document,events,writes,fetches,downloads,renders,publish,setNetwork:x=>{net=x;},run:(title='PHIẾU BÁO HỌC PHÍ',branch='CS1',amount=500000,months='2026-10',name='TEST VDV',bd=null)=>w.exportReceipt(name,amount,'Học phí','2026-10-20',months,branch,'',title,bd),eval:s=>vm.runInContext(s,c)};
+  return {c,w,document,events,writes,fetches,downloads,renders,localIntents,publish,setNetwork:x=>{net=x;},run:(title='PHIẾU BÁO HỌC PHÍ',branch='CS1',amount=500000,months='2026-10',name='TEST VDV',bd=null)=>w.exportReceipt(name,amount,'Học phí','2026-10-20',months,branch,'',title,bd),eval:s=>vm.runInContext(s,c)};
 }

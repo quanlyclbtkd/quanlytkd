@@ -1,0 +1,18 @@
+{
+  "projectId": "demo-a9r18-r121",
+  "firestoreHost": "127.0.0.1:8180",
+  "authHost": "127.0.0.1:9099",
+  "clubId": "demo-r121-club",
+  "profileDocId": "R121 Smoke Student",
+  "admin": {
+    "email": "admin-r121-mxftgc1j@example.test",
+    "password": "R121-Local-Only-2026!",
+    "uid": "4d8mFeBUHY7MfuprLDFOF5wUGzid"
+  },
+  "coach": {
+    "email": "coach-r121-mxftgc1j@example.test",
+    "password": "R121-Local-Only-2026!",
+    "uid": "z9z2HWvuAxAJ4AWQiMPA8t1wuJh5"
+  },
+  "createdAt": "2026-12-09T07:38:11.304Z"
+}

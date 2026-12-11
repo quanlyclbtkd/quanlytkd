@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHarness,syntheticForUrl} from './qr-v7/harness.mjs';
+import {createHarness} from './qr-v7/harness.mjs';
 
 const root=process.env.R1_2D_TEST_SOURCE_ROOT || path.resolve(import.meta.dirname,'..');
 const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
@@ -13,16 +13,14 @@ const breakdown=[
   {kind:'tuition',label:'Học phí 11/2026',amount:fixture.tuition,packageMonths:[fixture.month]},
   {kind:'inventoryDebt',label:'📦 Nợ kho: Kho Đồ',amount:fixture.inventoryDebt},
 ];
-const transformProvider=(transform)=>async url=>{const u=new URL(url);u.searchParams.set('addInfo',transform(u.searchParams.get('addInfo')||''));return syntheticForUrl(u.toString());};
-async function run(providerTransform=(memo=>memo), overrides={}){
-  const h=await createHarness({providerBytes:transformProvider(providerTransform)});
+async function run(memoTransform=(memo=>memo), overrides={}){
+  const h=await createHarness({localQrIntentTransform:intent=>({...intent,memo:memoTransform(intent.memo)})});
   h.c.allProfiles[fixture.name]={branch:'CS1',tuitionFee:fixture.tuition};
   const result=await h.w.exportReceipt(fixture.name,overrides.amount ?? fixture.total,'Học phí + Kho Đồ','2026-11-03',fixture.month,'CS1','','PHIẾU BÁO HỌC PHÍ',breakdown);
-  return {h,result,memo:h.fetches.length?new URL(h.fetches[0].url).searchParams.get('addInfo'):''};
+  return {h,result,memo:h.localIntents[0]?.expected?.memo||''};
 }
 
-const productionProvider=memo=>memo.length>40?memo.slice(0,40):memo;
-const primary=await run(productionProvider);
+const primary=await run();
 const audit=primary.result.diagnostics?.qrPixelAudit;
 console.log('Q0_SAFE_EVIDENCE',JSON.stringify({
   failure:audit?.failure||'',fieldsMatch:audit?.fieldsMatch||null,
@@ -37,10 +35,10 @@ check('processMultiItem supplies canonical tuition component metadata to receipt
   const miStart=app.indexOf('window.processMultiItem = async'); const bStart=app.indexOf('const breakdown = []',miStart); const section=app.slice(bStart,app.indexOf('let _previousPaidUntil',bStart));
   assert(section.includes("breakdown.push({ kind: 'tuition'"));assert(section.includes('packageMonths: packageMonths.slice()'));
 });
-check('one canonical memo feeds addInfo, expected intent and visible transfer memo',()=>{
-  const section=app.slice(app.indexOf('const _verboseMemo='),app.indexOf("const _abortQR",app.indexOf('const _verboseMemo=')));
-  assert(section.includes("generateVietQR(amount, qrName, paymentContent, _accounts[0], 'qr_only', _canonicalMemo)"));
+check('one canonical memo feeds the local EMV intent and visible transfer memo',()=>{
+  const section=app.slice(app.indexOf('const _verboseMemo='),app.indexOf("_setStage('template')",app.indexOf('const _verboseMemo=')));
   assert(section.includes('memo:_canonicalMemo'));
+  assert(section.includes('createLocalReceiptQrImage(_intent'));
   assert(app.includes("Nội dung CK: '+_intent.memo"));
 });
 check('QR report generation remains write-free',()=>assert.equal(primary.h.writes.length,0));
@@ -48,22 +46,22 @@ check('QR report generation remains write-free',()=>assert.equal(primary.h.write
 for(const [label,transform] of [
   ['tail truncation',m=>m.slice(0,-1)],['head truncation',m=>m.slice(1)],['case change',m=>m.replace(/[A-Z]/,x=>x.toLowerCase())],['space removal',m=>m.replace(' ','')]
 ]){
-  await checkAsync('provider '+label+' remains DENIED',async()=>{const x=await run(transform);assert.equal(x.result.ok,false);assert.equal(x.result.reason,'QR_EMV_MISMATCH');assert.equal(x.result.diagnostics?.qrPixelAudit?.fieldsMatch?.memo,false);});
+  await checkAsync('local QR '+label+' remains DENIED',async()=>{const x=await run(transform);assert.equal(x.result.ok,false);assert.equal(x.result.reason,'QR_EMV_MISMATCH');assert.equal(x.result.diagnostics?.qrPixelAudit?.fieldsMatch?.memo,false);});
 }
 await checkAsync('wrong amount remains DENIED',async()=>{
-  const h=await createHarness({providerBytes:async url=>{const u=new URL(url);u.searchParams.set('amount',String(Number(u.searchParams.get('amount'))+1));return syntheticForUrl(u.toString());}});
+  const h=await createHarness({localQrIntentTransform:intent=>({...intent,amount:intent.amount+1})});
   h.c.allProfiles[fixture.name]={branch:'CS1',tuitionFee:fixture.tuition};
   const r=await h.w.exportReceipt(fixture.name,fixture.total,'Học phí + Kho Đồ','2026-11-03',fixture.month,'CS1','','PHIẾU BÁO HỌC PHÍ',breakdown);
   assert.equal(r.ok,false);assert.equal(r.reason,'QR_EMV_MISMATCH');assert.equal(r.diagnostics?.qrPixelAudit?.fieldsMatch?.amount,false);
 });
 await checkAsync('wrong bank remains DENIED',async()=>{
-  const h=await createHarness({providerBytes:async url=>{const u=new URL(url),parts=u.pathname.split('/');parts[parts.length-1]=parts.at(-1).replace(/^\d+-/,'970436-');u.pathname=parts.join('/');return syntheticForUrl(u.toString());}});
+  const h=await createHarness({localQrIntentTransform:intent=>({...intent,bankBin:'970436'})});
   h.c.allProfiles[fixture.name]={branch:'CS1',tuitionFee:fixture.tuition};
   const r=await h.w.exportReceipt(fixture.name,fixture.total,'Học phí + Kho Đồ','2026-11-03',fixture.month,'CS1','','PHIẾU BÁO HỌC PHÍ',breakdown);
   assert.equal(r.ok,false);assert.equal(r.reason,'QR_EMV_MISMATCH');assert.equal(r.diagnostics?.qrPixelAudit?.fieldsMatch?.bankBin,false);
 });
 await checkAsync('wrong account remains DENIED',async()=>{
-  const h=await createHarness({providerBytes:async url=>{const u=new URL(url),parts=u.pathname.split('/'),f=parts.at(-1).split('-');f[1]='009999999999';parts[parts.length-1]=f.join('-');u.pathname=parts.join('/');return syntheticForUrl(u.toString());}});
+  const h=await createHarness({localQrIntentTransform:intent=>({...intent,accountNo:'009999999999'})});
   h.c.allProfiles[fixture.name]={branch:'CS1',tuitionFee:fixture.tuition};
   const r=await h.w.exportReceipt(fixture.name,fixture.total,'Học phí + Kho Đồ','2026-11-03',fixture.month,'CS1','','PHIẾU BÁO HỌC PHÍ',breakdown);
   assert.equal(r.ok,false);assert.equal(r.reason,'QR_EMV_MISMATCH');assert.equal(r.diagnostics?.qrPixelAudit?.fieldsMatch?.accountNo,false);

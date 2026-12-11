@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(new URL('..', import.meta.url).pathname);
+const root = fileURLToPath(new URL('..', import.meta.url));
 const appPath = path.join(root, 'app.js');
 const studentsPath = path.join(root, 'js/modules/students.js');
 const app = fs.readFileSync(appPath, 'utf8');

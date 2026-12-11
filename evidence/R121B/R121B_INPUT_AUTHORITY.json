@@ -1,0 +1,8 @@
+{
+  "baselineZip": "A9R18_R151_R121_FULL_PARTIAL_BLOCKED_TEST_ONLY.zip",
+  "baselineSha256": "7d588c6e3ab8e5c86ddb936e1e1fad674e12bcb6747b0ea1b194313433dd78b2",
+  "windowsEvidenceSha256": "b4dcf974699afae1a3c25ceb3288bfb076060415626d021d73ac5aea613d4e84",
+  "runtimeBuild": "a9r18-r15-1-finance-delete-rules-r11-20261208",
+  "auditBuild": "a9r18-r15-1-environment-recovery-r12-1-20261209",
+  "at": "2026-12-09T08:11:42.858861+00:00"
+}

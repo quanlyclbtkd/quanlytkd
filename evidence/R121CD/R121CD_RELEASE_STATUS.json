@@ -1,0 +1,21 @@
+{
+  "R12_1_A": "PASS",
+  "R12_1_B": "PASS",
+  "R12_1_C": "PASS",
+  "R12_1_D": "PASS",
+  "financialBaselineFrozen": true,
+  "criticalStructured": "38/38 PASS",
+  "actualBrowserRegression": "PASS",
+  "authSessionActualBrowser": "PASS",
+  "productionRequestCount": 0,
+  "newReaderOwner": false,
+  "newWriterOwner": false,
+  "newListenerOwner": false,
+  "runtimeChangeCount": 4,
+  "rulesChangeCount": 0,
+  "productionDeployAuthorized": false,
+  "productionHostedWriteAuthorized": false,
+  "nextPhase": "R12.1-E PERFORMANCE BASELINE",
+  "patchId": "R121CD_EXAM_CANCEL_ACK_RECOVERY_V12",
+  "at": "2026-12-11T04:26:17.429Z"
+}

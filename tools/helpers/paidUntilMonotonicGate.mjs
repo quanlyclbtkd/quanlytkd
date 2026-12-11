@@ -50,8 +50,12 @@ export function inspectPaidUntilSemantics(appSrc, debtSrc = '') {
     t4: cases.backPayment.result === '2027-01',
     profileWriteUsesResult: /_batch\.update\([\s\S]{0,260}paidUntil:\s*_resultPaidUntil[\s\S]{0,160}paidMonths:\s*arrayUnion\(\.\.\.packageMonths\)/.test(segment),
     transactionKeepsPackageMonths: /_components\.push\(\{\s*kind:\s*['"]tuition['"][\s\S]{0,420}packageMonths:\s*packageMonths/.test(segment),
-    canonicalBundleCommitted: /_batch\.set\(_bundleDocRef,\s*_canonicalTxPayload\(_bundleTx,\s*['"]payment-bundle-atomic['"]\)\)/.test(segment)
-        || /const _payment = _canonicalTxPayload\(_bundleTx, 'payment-bundle-atomic'\);[\s\S]{0,300}stageExamReceipt\(_batch, _bundleDocRef, _payment,[\s\S]{0,120}_batch\.set\(_bundleDocRef, _payment\)/.test(segment),
+    canonicalBundleCommitted: (() => {
+      const paymentDeclared = /const _payment\s*=\s*_canonicalTxPayload\(_bundleTx,\s*['"]payment-bundle-atomic['"]\)/.test(segment);
+      const examPath = /stageExamReceipt\(_batch,\s*_bundleDocRef,\s*_payment,\s*_miExamIntent\)/.test(segment);
+      const ordinaryPath = /_batch\.set\(_bundleDocRef,\s*_payment\)/.test(segment);
+      return paymentDeclared && examPath && ordinaryPath;
+    })(),
     oldLiteralAbsent: !/paidUntil:\s*lastMonth\b/.test(segment),
     debtConsumesProfilePaidUntil: debtSrc ? /paidUntil\s*=\s*normalizeMonth\(p\.paidUntil\s*\|\|\s*['"]['"]\)/.test(debtSrc) : true,
     debtStartsAfterPaidUntil: debtSrc ? /if\s*\(paidUntil\)\s*startMonth\s*=\s*addMonths\(paidUntil,\s*1\)/.test(debtSrc) : true,

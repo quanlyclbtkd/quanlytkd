@@ -1,0 +1,86 @@
+{
+  "status": "PASS",
+  "steps": [
+    {
+      "id": "reg_syntax",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-syntax.mjs",
+      "started": "2026-12-11T16:29:21.631Z",
+      "ended": "2026-12-11T16:29:30.987Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_syntax.log"
+    },
+    {
+      "id": "reg_root_public",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-root-public-parity.mjs",
+      "started": "2026-12-11T16:29:30.988Z",
+      "ended": "2026-12-11T16:29:31.247Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_root_public.log"
+    },
+    {
+      "id": "reg_parallel_read",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-parallel-read-authority.mjs",
+      "started": "2026-12-11T16:29:31.249Z",
+      "ended": "2026-12-11T16:29:31.377Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_parallel_read.log"
+    },
+    {
+      "id": "reg_debt_sync",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/check-debt-actions-sync.mjs",
+      "started": "2026-12-11T16:29:31.378Z",
+      "ended": "2026-12-11T16:29:31.490Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_debt_sync.log"
+    },
+    {
+      "id": "reg_r11_rules",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-r11/finance-delete-rules-r11.mjs",
+      "started": "2026-12-11T16:29:31.491Z",
+      "ended": "2026-12-11T16:29:31.594Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_r11_rules.log"
+    },
+    {
+      "id": "reg_tuition_reversal",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-reversal/tuition-delete-reversal.mjs",
+      "started": "2026-12-11T16:29:31.595Z",
+      "ended": "2026-12-11T16:29:31.738Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_tuition_reversal.log"
+    },
+    {
+      "id": "reg_exam_reopen",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-reversal/exam-cancel-reopen.mjs",
+      "started": "2026-12-11T16:29:31.738Z",
+      "ended": "2026-12-11T16:29:31.855Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_exam_reopen.log"
+    },
+    {
+      "id": "reg_cancel_batch",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r151-r8/cancellation-batch.mjs",
+      "started": "2026-12-11T16:29:31.856Z",
+      "ended": "2026-12-11T16:29:31.943Z",
+      "exitCode": 0,
+      "error": null,
+      "status": "PASS",
+      "logPath": "evidence/R121B/raw/reg_cancel_batch.log"
+    }
+  ],
+  "at": "2026-12-11T16:29:31.955Z"
+}

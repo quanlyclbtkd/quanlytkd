@@ -4,13 +4,16 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {checkerRuntimeProfile,checkerSourceIdentity} from '../r15-cancellation/test-authority.mjs';
+import {runtimeHash} from '../v11r2/cutover.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 const source=fs.readFileSync('js/core/coachBranchRuntimeRepair.js','utf8');
 const rules=fs.readFileSync('firestore.rules','utf8');
 const baseRules=fs.readFileSync('tools/a9r4/a9r3-original-rules.sha256','utf8').trim();
 import crypto from 'node:crypto';
-const identity=checkerSourceIdentity(process.cwd());
+const _candidate=isR13ACurrentCandidateRuntime(runtimeHash(process.cwd()))?verifyR13ACurrentCandidateTest(process.cwd(),import.meta.url):null;
+const identity=_candidate?.identity||checkerSourceIdentity(process.cwd());
 if(identity.coachAssignmentContract==='server-verified-multi-branch-v1') {
- checkerRuntimeProfile(process.cwd());
+ if(!_candidate)checkerRuntimeProfile(process.cwd());
  assert.equal(crypto.createHash('sha256').update(rules).digest('hex'),identity.rulesSHA256,'Exact pinned Rules for the current assignment contract');
 } else assert.equal(crypto.createHash('sha256').update(rules).digest('hex'),baseRules,'Must not change A9R3 Rules');
 assert(source.includes('const userSnap=creating ? {exists:()=>false} : await readVerified'));

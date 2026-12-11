@@ -1,0 +1,1893 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "ACTUAL_BROWSER_ADMIN_READY",
+      "status": "PASS",
+      "userDocReads": 1,
+      "activeListeners": 6
+    },
+    {
+      "name": "DELETE_TUITION_ACTUAL_FULL_APP",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "paidUntil": "2026-10",
+      "paidMonths": [
+        "2026-10"
+      ]
+    },
+    {
+      "name": "DEBT_REFRESH_AFTER_DELETE",
+      "status": "PASS",
+      "containsStudent": true,
+      "stuckSync": false,
+      "activeListeners": 7
+    },
+    {
+      "name": "TUITION_RECOLLECT_ACTUAL_FULL_APP",
+      "status": "PASS",
+      "commandPath": "window.quickPay",
+      "transactionCount": 1
+    },
+    {
+      "name": "DEBT_REFRESH_AFTER_RECOLLECT",
+      "status": "PASS",
+      "stuckSync": false
+    },
+    {
+      "name": "DASHBOARD_ACTUAL_BROWSER",
+      "status": "PASS",
+      "coverage": "Chưa xác minh đủ doanh thu tháng.",
+      "income": "—",
+      "debt": "4 Bạn"
+    },
+    {
+      "name": "EXAM_SEARCH_WITHOUT_BELT",
+      "status": "PASS",
+      "belt": "",
+      "matched": "Admin Student A2",
+      "activeListeners": 8
+    },
+    {
+      "name": "EXAM_CURRENT_QUARTER_REPORT_AND_PAID_LIST",
+      "status": "PASS",
+      "quarter": "QUÝ IV/2026",
+      "registered": "1 người",
+      "revenue": "250.000 ₫",
+      "evidence": "Đã xác minh đầy đủ dữ liệu quý."
+    },
+    {
+      "name": "EXAM_EXPORT_DIAGNOSTIC",
+      "status": "PASS",
+      "probe": {
+        "writeFile": {
+          "fileName": "DS_DangKyThi_2026-Q4.xlsx",
+          "sheetNames": [
+            "DS_ToanBo",
+            "CS2_Cơ sở 2"
+          ],
+          "sheetCount": 2
+        },
+        "toasts": [],
+        "consoleErrors": [],
+        "result": "undefined",
+        "error": null,
+        "metrics": {
+          "examPaidExportCalls": 1,
+          "lastExportType": "exam-paid",
+          "lastError": null,
+          "examFinalEvidence": [
+            {
+              "period": "2026-Q4",
+              "evidenceAt": 1796963128683,
+              "checkedAt": 1796963128702,
+              "reads": 1,
+              "documents": 0,
+              "status": "current"
+            }
+          ]
+        },
+        "beforeView": {
+          "period": "2026-Q4",
+          "state": "COMPLETE",
+          "freshnessState": "CURRENT",
+          "verifiedComplete": true,
+          "strictCompleteness": false,
+          "retainedEvidence": false,
+          "accessDenied": false,
+          "readFailure": null,
+          "readFailureStep": null,
+          "coveragePhase": "active",
+          "coverageRevision": "r121cd-q4-cert-v1",
+          "queryComplete": true,
+          "ledgerRecords": 1,
+          "ledgerCancellations": 0,
+          "ledgerIssues": 0,
+          "ledgerDuplicates": 0,
+          "queries": [
+            {
+              "source": "exam-period",
+              "documents": 1,
+              "unique": 1,
+              "countCalls": 0,
+              "failure": null,
+              "failureStep": null,
+              "complete": true
+            },
+            {
+              "source": "exam-expense-month",
+              "documents": 0,
+              "unique": 0,
+              "countCalls": 0,
+              "failure": null,
+              "failureStep": null,
+              "complete": true
+            }
+          ]
+        },
+        "afterView": {
+          "period": "2026-Q4",
+          "state": "COMPLETE",
+          "freshnessState": "CURRENT",
+          "verifiedComplete": true,
+          "strictCompleteness": true,
+          "retainedEvidence": false,
+          "accessDenied": false,
+          "readFailure": null,
+          "readFailureStep": null,
+          "coveragePhase": "active",
+          "coverageRevision": "r121cd-q4-cert-v1",
+          "queryComplete": true,
+          "ledgerRecords": 1,
+          "ledgerCancellations": 0,
+          "ledgerIssues": 0,
+          "ledgerDuplicates": 0,
+          "queries": [
+            {
+              "source": "exam-period",
+              "documents": 1,
+              "unique": 1,
+              "countCalls": 1,
+              "failure": null,
+              "failureStep": null,
+              "complete": true
+            },
+            {
+              "source": "exam-expense-month",
+              "documents": 0,
+              "unique": 0,
+              "countCalls": 1,
+              "failure": null,
+              "failureStep": null,
+              "complete": true
+            }
+          ]
+        },
+        "exportEvidenceCurrent": true,
+        "cancellationAudit": {
+          "period": "2026-Q4",
+          "evidenceAt": 1796963128683,
+          "checkedAt": 1796963128732,
+          "reads": 1,
+          "documents": 0,
+          "status": "current"
+        },
+        "release": {
+          "finance": "a9r18-r15-1-finance-delete-rules-r11-20261208",
+          "meta": "a9r18-r15-1-finance-delete-rules-r11-20261208"
+        },
+        "xlsx": {
+          "available": true,
+          "writeFile": "function",
+          "bookNew": "function"
+        }
+      },
+      "browserDownloadObserved": true
+    },
+    {
+      "name": "EXAM_REGISTERED_LIST_EXPORT",
+      "status": "PASS",
+      "fileName": "DS_DangKyThi_2026-Q4.xlsx",
+      "sheetNames": [
+        "DS_ToanBo",
+        "CS2_Cơ sở 2"
+      ],
+      "browserDownloadObserved": true,
+      "suggestedFilename": "DS_DangKyThi_2026-Q4.xlsx",
+      "metrics": {
+        "examPaidExportCalls": 1,
+        "lastExportType": "exam-paid",
+        "lastError": null,
+        "examFinalEvidence": [
+          {
+            "period": "2026-Q4",
+            "evidenceAt": 1796963128683,
+            "checkedAt": 1796963128702,
+            "reads": 1,
+            "documents": 0,
+            "status": "current"
+          }
+        ]
+      },
+      "binding": "exportExamPaidList"
+    },
+    {
+      "name": "INVENTORY_HISTORY_DIAGNOSTIC",
+      "status": "PASS",
+      "loaderResultCount": 1,
+      "loaderError": null,
+      "state": {
+        "clubId": "R121CD_CLUB_A",
+        "pageSize": 100,
+        "loaded": true,
+        "loading": false,
+        "hasMore": false,
+        "stale": false,
+        "pagesLoaded": 1,
+        "loadedCount": 1,
+        "lastLoadedAt": 1796963129359,
+        "error": null,
+        "sourceRevision": null,
+        "countStatus": "verifying",
+        "lastVerifiedCount": null,
+        "countEvidence": null
+      },
+      "rows": [
+        {
+          "id": "INV_A",
+          "category": "Võ phục",
+          "size": "M",
+          "type": "Nhập kho",
+          "qty": 5
+        }
+      ]
+    },
+    {
+      "name": "INVENTORY_ACTUAL_BROWSER",
+      "status": "PASS",
+      "rendered": true,
+      "history": {
+        "clubId": "R121CD_CLUB_A",
+        "pageSize": 100,
+        "loaded": true,
+        "loading": false,
+        "hasMore": false,
+        "stale": false,
+        "pagesLoaded": 1,
+        "loadedCount": 1,
+        "lastLoadedAt": 1796963129359,
+        "error": null,
+        "sourceRevision": null,
+        "countStatus": "source-unverified",
+        "lastVerifiedCount": {
+          "clubId": "R121CD_CLUB_A",
+          "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+          "generation": 2,
+          "count": 1,
+          "checkedAt": 1796963129385
+        },
+        "countEvidence": null
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 0,
+        "onSnapshotAttach": 8,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 8,
+        "activeListenerPeak": 8,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+          "clubs/R121CD_CLUB_A/settings/general": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inv_categories": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121CD_CLUB_A": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+          "clubs/R121CD_CLUB_A/profiles": 1,
+          "clubs/R121CD_CLUB_A/inventory": 1,
+          "clubs/R121CD_CLUB_A/transactions": 3
+        },
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796963122781
+      },
+      "auth": {
+        "ready": true,
+        "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+        "role": "admin",
+        "clubId": "R121CD_CLUB_A",
+        "coachBranch": "",
+        "verifiedAt": 1796963122837,
+        "generation": 2,
+        "source": "users/{uid}",
+        "reason": "commit",
+        "activeBranch": "",
+        "primaryCoachBranch": "",
+        "allowedBranches": [],
+        "branchSelectionPending": false,
+        "branchGeneration": 2,
+        "assignmentVersion": ""
+      },
+      "role": "admin",
+      "branch": "",
+      "clubId": "R121CD_CLUB_A",
+      "listeners": {
+        "totalRegistered": 6,
+        "totalRemoved": 0,
+        "duplicatePrevented": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "createErrors": 0,
+        "legacyActiveListeners": 0,
+        "legacyActiveListenerAdded": 0,
+        "activeCount": 6,
+        "byOwner": {
+          "club": 1,
+          "settings": 1,
+          "inventory": 1,
+          "students": 1,
+          "inventory-debt": 1,
+          "finance": 1
+        },
+        "byScope": {
+          "global": 6
+        },
+        "snapshotCountByKey": {
+          "global:club:R121CD_CLUB_A": 1,
+          "global:settings:R121CD_CLUB_A": 1,
+          "global:invStats:R121CD_CLUB_A": 1,
+          "students:profiles:active:R121CD_CLUB_A:admin": 1,
+          "global:inventoryActiveDebts:R121CD_CLUB_A": 1
+        },
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "2",
+            "snapshotCount": 1,
+            "ageMs": 463,
+            "lastSnapAgo": "0s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority",
+            "removed": false
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 421,
+            "lastSnapAgo": "0s",
+            "reason": "init-settings",
+            "removed": false
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 421,
+            "lastSnapAgo": "0s",
+            "reason": "init-invstats",
+            "removed": false
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 419,
+            "lastSnapAgo": "0s",
+            "reason": "init-active-profiles",
+            "removed": false
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 418,
+            "lastSnapAgo": "0s",
+            "reason": "phase4k-6v2-active-debts",
+            "removed": false
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 0,
+            "ageMs": 75,
+            "lastSnapAgo": "never",
+            "reason": "listenToData",
+            "removed": false
+          }
+        ]
+      },
+      "listenerDebug": {
+        "activeCount": 6,
+        "legacyActiveListeners": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "sessionId": null,
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 464,
+            "lastSnapAgo": "0s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority"
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 422,
+            "lastSnapAgo": "0s",
+            "reason": "init-settings"
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 422,
+            "lastSnapAgo": "0s",
+            "reason": "init-invstats"
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 420,
+            "lastSnapAgo": "0s",
+            "reason": "init-active-profiles"
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 419,
+            "lastSnapAgo": "0s",
+            "reason": "phase4k-6v2-active-debts"
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 0,
+            "ageMs": 76,
+            "lastSnapAgo": "never",
+            "reason": "listenToData"
+          }
+        ]
+      },
+      "page": {},
+      "label": "admin-ready",
+      "at": "2026-12-11T04:25:23.315Z"
+    },
+    {
+      "sdk": {
+        "getDocCalls": 4,
+        "getDocsCalls": 4,
+        "onSnapshotAttach": 9,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 9,
+        "activeListenerPeak": 9,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+          "clubs/R121CD_CLUB_A/settings/general": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+          "clubs/R121CD_CLUB_A/profiles": 2,
+          "clubs/R121CD_CLUB_A/transactions": 2
+        },
+        "snapshotPaths": {
+          "clubs/R121CD_CLUB_A": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+          "clubs/R121CD_CLUB_A/profiles": 1,
+          "clubs/R121CD_CLUB_A/inventory": 1,
+          "clubs/R121CD_CLUB_A/transactions": 3,
+          "clubs/R121CD_CLUB_A/adminNotifications": 1
+        },
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796963122781
+      },
+      "auth": {
+        "ready": true,
+        "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+        "role": "admin",
+        "clubId": "R121CD_CLUB_A",
+        "coachBranch": "",
+        "verifiedAt": 1796963122837,
+        "generation": 2,
+        "source": "users/{uid}",
+        "reason": "commit",
+        "activeBranch": "",
+        "primaryCoachBranch": "",
+        "allowedBranches": [],
+        "branchSelectionPending": false,
+        "branchGeneration": 2,
+        "assignmentVersion": ""
+      },
+      "role": "admin",
+      "branch": "",
+      "clubId": "R121CD_CLUB_A",
+      "listeners": {
+        "totalRegistered": 7,
+        "totalRemoved": 0,
+        "duplicatePrevented": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "createErrors": 0,
+        "legacyActiveListeners": 0,
+        "legacyActiveListenerAdded": 0,
+        "activeCount": 7,
+        "byOwner": {
+          "club": 1,
+          "settings": 1,
+          "inventory": 1,
+          "students": 1,
+          "inventory-debt": 1,
+          "finance": 1,
+          "notif": 1
+        },
+        "byScope": {
+          "global": 7
+        },
+        "snapshotCountByKey": {
+          "global:club:R121CD_CLUB_A": 2,
+          "global:settings:R121CD_CLUB_A": 1,
+          "global:invStats:R121CD_CLUB_A": 1,
+          "students:profiles:active:R121CD_CLUB_A:admin": 3,
+          "global:inventoryActiveDebts:R121CD_CLUB_A": 1,
+          "finance:tx:R121CD_CLUB_A:2026-12": 8,
+          "global:notif:R121CD_CLUB_A": 1
+        },
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "2",
+            "snapshotCount": 2,
+            "ageMs": 1782,
+            "lastSnapAgo": "0s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority",
+            "removed": false
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 1740,
+            "lastSnapAgo": "1s",
+            "reason": "init-settings",
+            "removed": false
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 1740,
+            "lastSnapAgo": "1s",
+            "reason": "init-invstats",
+            "removed": false
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 3,
+            "ageMs": 1738,
+            "lastSnapAgo": "1s",
+            "reason": "init-active-profiles",
+            "removed": false
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 1737,
+            "lastSnapAgo": "1s",
+            "reason": "phase4k-6v2-active-debts",
+            "removed": false
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 8,
+            "ageMs": 1394,
+            "lastSnapAgo": "1s",
+            "reason": "listenToData",
+            "removed": false
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 510,
+            "lastSnapAgo": "0s",
+            "reason": "setup-notif-listener",
+            "removed": false
+          }
+        ]
+      },
+      "listenerDebug": {
+        "activeCount": 7,
+        "legacyActiveListeners": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "sessionId": null,
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 2,
+            "ageMs": 1782,
+            "lastSnapAgo": "0s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority"
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 1740,
+            "lastSnapAgo": "1s",
+            "reason": "init-settings"
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 1740,
+            "lastSnapAgo": "1s",
+            "reason": "init-invstats"
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 3,
+            "ageMs": 1738,
+            "lastSnapAgo": "1s",
+            "reason": "init-active-profiles"
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 1737,
+            "lastSnapAgo": "1s",
+            "reason": "phase4k-6v2-active-debts"
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 8,
+            "ageMs": 1394,
+            "lastSnapAgo": "1s",
+            "reason": "listenToData"
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 510,
+            "lastSnapAgo": "0s",
+            "reason": "setup-notif-listener"
+          }
+        ]
+      },
+      "page": {},
+      "label": "tab:debt",
+      "at": "2026-12-11T04:25:24.641Z"
+    },
+    {
+      "sdk": {
+        "getDocCalls": 5,
+        "getDocsCalls": 6,
+        "onSnapshotAttach": 9,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 9,
+        "activeListenerPeak": 9,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+          "clubs/R121CD_CLUB_A/settings/general": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+          "clubs/R121CD_CLUB_A/profiles": 2,
+          "clubs/R121CD_CLUB_A/transactions": 4,
+          "clubs/R121CD_CLUB_A/profiles/Admin Student A1": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121CD_CLUB_A": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+          "clubs/R121CD_CLUB_A/profiles": 1,
+          "clubs/R121CD_CLUB_A/inventory": 1,
+          "clubs/R121CD_CLUB_A/transactions": 3,
+          "clubs/R121CD_CLUB_A/adminNotifications": 1
+        },
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796963122781
+      },
+      "auth": {
+        "ready": true,
+        "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+        "role": "admin",
+        "clubId": "R121CD_CLUB_A",
+        "coachBranch": "",
+        "verifiedAt": 1796963122837,
+        "generation": 2,
+        "source": "users/{uid}",
+        "reason": "commit",
+        "activeBranch": "",
+        "primaryCoachBranch": "",
+        "allowedBranches": [],
+        "branchSelectionPending": false,
+        "branchGeneration": 2,
+        "assignmentVersion": ""
+      },
+      "role": "admin",
+      "branch": "",
+      "clubId": "R121CD_CLUB_A",
+      "listeners": {
+        "totalRegistered": 7,
+        "totalRemoved": 0,
+        "duplicatePrevented": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "createErrors": 0,
+        "legacyActiveListeners": 0,
+        "legacyActiveListenerAdded": 0,
+        "activeCount": 7,
+        "byOwner": {
+          "club": 1,
+          "settings": 1,
+          "inventory": 1,
+          "students": 1,
+          "inventory-debt": 1,
+          "finance": 1,
+          "notif": 1
+        },
+        "byScope": {
+          "global": 7
+        },
+        "snapshotCountByKey": {
+          "global:club:R121CD_CLUB_A": 3,
+          "global:settings:R121CD_CLUB_A": 1,
+          "global:invStats:R121CD_CLUB_A": 1,
+          "students:profiles:active:R121CD_CLUB_A:admin": 5,
+          "global:inventoryActiveDebts:R121CD_CLUB_A": 1,
+          "finance:tx:R121CD_CLUB_A:2026-12": 14,
+          "global:notif:R121CD_CLUB_A": 1
+        },
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "2",
+            "snapshotCount": 3,
+            "ageMs": 3262,
+            "lastSnapAgo": "1s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority",
+            "removed": false
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 3220,
+            "lastSnapAgo": "3s",
+            "reason": "init-settings",
+            "removed": false
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 3220,
+            "lastSnapAgo": "3s",
+            "reason": "init-invstats",
+            "removed": false
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 5,
+            "ageMs": 3218,
+            "lastSnapAgo": "1s",
+            "reason": "init-active-profiles",
+            "removed": false
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 3217,
+            "lastSnapAgo": "3s",
+            "reason": "phase4k-6v2-active-debts",
+            "removed": false
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 14,
+            "ageMs": 2874,
+            "lastSnapAgo": "1s",
+            "reason": "listenToData",
+            "removed": false
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 1990,
+            "lastSnapAgo": "2s",
+            "reason": "setup-notif-listener",
+            "removed": false
+          }
+        ]
+      },
+      "listenerDebug": {
+        "activeCount": 7,
+        "legacyActiveListeners": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "sessionId": null,
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 3,
+            "ageMs": 3262,
+            "lastSnapAgo": "1s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority"
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 3220,
+            "lastSnapAgo": "3s",
+            "reason": "init-settings"
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 3220,
+            "lastSnapAgo": "3s",
+            "reason": "init-invstats"
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 5,
+            "ageMs": 3218,
+            "lastSnapAgo": "1s",
+            "reason": "init-active-profiles"
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 3217,
+            "lastSnapAgo": "3s",
+            "reason": "phase4k-6v2-active-debts"
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 14,
+            "ageMs": 2874,
+            "lastSnapAgo": "1s",
+            "reason": "listenToData"
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 1990,
+            "lastSnapAgo": "2s",
+            "reason": "setup-notif-listener"
+          }
+        ]
+      },
+      "page": {},
+      "label": "tab:debt",
+      "at": "2026-12-11T04:25:26.117Z"
+    },
+    {
+      "sdk": {
+        "getDocCalls": 12,
+        "getDocsCalls": 7,
+        "onSnapshotAttach": 9,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 9,
+        "activeListenerPeak": 9,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+          "clubs/R121CD_CLUB_A/settings/general": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 2,
+          "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+          "clubs/R121CD_CLUB_A/profiles": 2,
+          "clubs/R121CD_CLUB_A/transactions": 5,
+          "clubs/R121CD_CLUB_A/profiles/Admin Student A1": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_07": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_08": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_09": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_10": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_11": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_12": 1
+        },
+        "snapshotPaths": {
+          "clubs/R121CD_CLUB_A": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+          "clubs/R121CD_CLUB_A/profiles": 1,
+          "clubs/R121CD_CLUB_A/inventory": 1,
+          "clubs/R121CD_CLUB_A/transactions": 3,
+          "clubs/R121CD_CLUB_A/adminNotifications": 1
+        },
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796963122781
+      },
+      "auth": {
+        "ready": true,
+        "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+        "role": "admin",
+        "clubId": "R121CD_CLUB_A",
+        "coachBranch": "",
+        "verifiedAt": 1796963122837,
+        "generation": 2,
+        "source": "users/{uid}",
+        "reason": "commit",
+        "activeBranch": "",
+        "primaryCoachBranch": "",
+        "allowedBranches": [],
+        "branchSelectionPending": false,
+        "branchGeneration": 2,
+        "assignmentVersion": ""
+      },
+      "role": "admin",
+      "branch": "",
+      "clubId": "R121CD_CLUB_A",
+      "listeners": {
+        "totalRegistered": 7,
+        "totalRemoved": 0,
+        "duplicatePrevented": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "createErrors": 0,
+        "legacyActiveListeners": 0,
+        "legacyActiveListenerAdded": 0,
+        "activeCount": 7,
+        "byOwner": {
+          "club": 1,
+          "settings": 1,
+          "inventory": 1,
+          "students": 1,
+          "inventory-debt": 1,
+          "finance": 1,
+          "notif": 1
+        },
+        "byScope": {
+          "global": 7
+        },
+        "snapshotCountByKey": {
+          "global:club:R121CD_CLUB_A": 3,
+          "global:settings:R121CD_CLUB_A": 1,
+          "global:invStats:R121CD_CLUB_A": 1,
+          "students:profiles:active:R121CD_CLUB_A:admin": 5,
+          "global:inventoryActiveDebts:R121CD_CLUB_A": 1,
+          "finance:tx:R121CD_CLUB_A:2026-12": 14,
+          "global:notif:R121CD_CLUB_A": 1
+        },
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "2",
+            "snapshotCount": 3,
+            "ageMs": 4496,
+            "lastSnapAgo": "3s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority",
+            "removed": false
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 4454,
+            "lastSnapAgo": "4s",
+            "reason": "init-settings",
+            "removed": false
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 4454,
+            "lastSnapAgo": "4s",
+            "reason": "init-invstats",
+            "removed": false
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 5,
+            "ageMs": 4452,
+            "lastSnapAgo": "3s",
+            "reason": "init-active-profiles",
+            "removed": false
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 4451,
+            "lastSnapAgo": "4s",
+            "reason": "phase4k-6v2-active-debts",
+            "removed": false
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 14,
+            "ageMs": 4108,
+            "lastSnapAgo": "2s",
+            "reason": "listenToData",
+            "removed": false
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 3224,
+            "lastSnapAgo": "3s",
+            "reason": "setup-notif-listener",
+            "removed": false
+          }
+        ]
+      },
+      "listenerDebug": {
+        "activeCount": 7,
+        "legacyActiveListeners": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "sessionId": null,
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 3,
+            "ageMs": 4496,
+            "lastSnapAgo": "3s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority"
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 4454,
+            "lastSnapAgo": "4s",
+            "reason": "init-settings"
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 4454,
+            "lastSnapAgo": "4s",
+            "reason": "init-invstats"
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 5,
+            "ageMs": 4452,
+            "lastSnapAgo": "3s",
+            "reason": "init-active-profiles"
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 4451,
+            "lastSnapAgo": "4s",
+            "reason": "phase4k-6v2-active-debts"
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 14,
+            "ageMs": 4108,
+            "lastSnapAgo": "2s",
+            "reason": "listenToData"
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 3224,
+            "lastSnapAgo": "3s",
+            "reason": "setup-notif-listener"
+          }
+        ]
+      },
+      "page": {},
+      "label": "tab:dashboard",
+      "at": "2026-12-11T04:25:27.340Z"
+    },
+    {
+      "sdk": {
+        "getDocCalls": 16,
+        "getDocsCalls": 9,
+        "onSnapshotAttach": 9,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 9,
+        "activeListenerPeak": 9,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+          "clubs/R121CD_CLUB_A/settings/general": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 2,
+          "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+          "clubs/R121CD_CLUB_A/profiles": 2,
+          "clubs/R121CD_CLUB_A/transactions": 7,
+          "clubs/R121CD_CLUB_A/profiles/Admin Student A1": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_07": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_08": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_09": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_10": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_11": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_12": 1,
+          "clubs/R121CD_CLUB_A": 2,
+          "clubs/R121CD_CLUB_A/examObligations/2026-Q4": 2
+        },
+        "snapshotPaths": {
+          "clubs/R121CD_CLUB_A": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+          "clubs/R121CD_CLUB_A/profiles": 1,
+          "clubs/R121CD_CLUB_A/inventory": 1,
+          "clubs/R121CD_CLUB_A/transactions": 3,
+          "clubs/R121CD_CLUB_A/adminNotifications": 1
+        },
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796963122781
+      },
+      "auth": {
+        "ready": true,
+        "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+        "role": "admin",
+        "clubId": "R121CD_CLUB_A",
+        "coachBranch": "",
+        "verifiedAt": 1796963122837,
+        "generation": 2,
+        "source": "users/{uid}",
+        "reason": "commit",
+        "activeBranch": "",
+        "primaryCoachBranch": "",
+        "allowedBranches": [],
+        "branchSelectionPending": false,
+        "branchGeneration": 2,
+        "assignmentVersion": ""
+      },
+      "role": "admin",
+      "branch": "",
+      "clubId": "R121CD_CLUB_A",
+      "listeners": {
+        "totalRegistered": 8,
+        "totalRemoved": 0,
+        "duplicatePrevented": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "createErrors": 0,
+        "legacyActiveListeners": 0,
+        "legacyActiveListenerAdded": 0,
+        "activeCount": 8,
+        "byOwner": {
+          "club": 1,
+          "settings": 1,
+          "inventory": 1,
+          "students": 1,
+          "inventory-debt": 1,
+          "finance": 1,
+          "notif": 1,
+          "exam": 1
+        },
+        "byScope": {
+          "global": 7,
+          "tab": 1
+        },
+        "snapshotCountByKey": {
+          "global:club:R121CD_CLUB_A": 3,
+          "global:settings:R121CD_CLUB_A": 1,
+          "global:invStats:R121CD_CLUB_A": 1,
+          "students:profiles:active:R121CD_CLUB_A:admin": 5,
+          "global:inventoryActiveDebts:R121CD_CLUB_A": 1,
+          "finance:tx:R121CD_CLUB_A:2026-12": 14,
+          "global:notif:R121CD_CLUB_A": 1,
+          "exam:tab:R121CD_CLUB_A": 1
+        },
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "2",
+            "snapshotCount": 3,
+            "ageMs": 5091,
+            "lastSnapAgo": "3s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority",
+            "removed": false
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 5049,
+            "lastSnapAgo": "5s",
+            "reason": "init-settings",
+            "removed": false
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 5049,
+            "lastSnapAgo": "5s",
+            "reason": "init-invstats",
+            "removed": false
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 5,
+            "ageMs": 5047,
+            "lastSnapAgo": "3s",
+            "reason": "init-active-profiles",
+            "removed": false
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 5046,
+            "lastSnapAgo": "5s",
+            "reason": "phase4k-6v2-active-debts",
+            "removed": false
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 14,
+            "ageMs": 4703,
+            "lastSnapAgo": "3s",
+            "reason": "listenToData",
+            "removed": false
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 3819,
+            "lastSnapAgo": "4s",
+            "reason": "setup-notif-listener",
+            "removed": false
+          },
+          {
+            "key": "exam:tab:R121CD_CLUB_A",
+            "owner": "exam",
+            "scope": "tab",
+            "tabId": "exam",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 557,
+            "lastSnapAgo": "1s",
+            "reason": "mount-exam-tab",
+            "removed": false
+          }
+        ]
+      },
+      "listenerDebug": {
+        "activeCount": 8,
+        "legacyActiveListeners": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "sessionId": null,
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 3,
+            "ageMs": 5091,
+            "lastSnapAgo": "3s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority"
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 5049,
+            "lastSnapAgo": "5s",
+            "reason": "init-settings"
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 5049,
+            "lastSnapAgo": "5s",
+            "reason": "init-invstats"
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 5,
+            "ageMs": 5047,
+            "lastSnapAgo": "3s",
+            "reason": "init-active-profiles"
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 5046,
+            "lastSnapAgo": "5s",
+            "reason": "phase4k-6v2-active-debts"
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 14,
+            "ageMs": 4703,
+            "lastSnapAgo": "3s",
+            "reason": "listenToData"
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 3819,
+            "lastSnapAgo": "4s",
+            "reason": "setup-notif-listener"
+          },
+          {
+            "key": "exam:tab:R121CD_CLUB_A",
+            "owner": "exam",
+            "scope": "tab",
+            "tabId": "exam",
+            "snapshotCount": 1,
+            "ageMs": 557,
+            "lastSnapAgo": "1s",
+            "reason": "mount-exam-tab"
+          }
+        ]
+      },
+      "page": {},
+      "label": "tab:exam",
+      "at": "2026-12-11T04:25:27.938Z"
+    },
+    {
+      "sdk": {
+        "getDocCalls": 20,
+        "getDocsCalls": 13,
+        "onSnapshotAttach": 9,
+        "onSnapshotDetach": 0,
+        "activeSnapshotListeners": 9,
+        "activeListenerPeak": 9,
+        "authObserverAttach": 1,
+        "userDocReads": 1,
+        "queryPaths": {
+          "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+          "clubs/R121CD_CLUB_A/settings/general": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 2,
+          "clubs/R121CD_CLUB_A/settings/inv_categories": 1,
+          "clubs/R121CD_CLUB_A/profiles": 2,
+          "clubs/R121CD_CLUB_A/transactions": 9,
+          "clubs/R121CD_CLUB_A/profiles/Admin Student A1": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_07": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_08": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_09": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_10": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_11": 1,
+          "clubs/R121CD_CLUB_A/stats/2026_12": 1,
+          "clubs/R121CD_CLUB_A": 4,
+          "clubs/R121CD_CLUB_A/examObligations/2026-Q4": 4,
+          "clubs/R121CD_CLUB_A/examObligations/2026-Q4/cancellations": 2
+        },
+        "snapshotPaths": {
+          "clubs/R121CD_CLUB_A": 1,
+          "clubs/R121CD_CLUB_A/settings/main_config": 1,
+          "clubs/R121CD_CLUB_A/settings/inventory_stats": 1,
+          "clubs/R121CD_CLUB_A/profiles": 1,
+          "clubs/R121CD_CLUB_A/inventory": 1,
+          "clubs/R121CD_CLUB_A/transactions": 3,
+          "clubs/R121CD_CLUB_A/adminNotifications": 1
+        },
+        "hooks": {
+          "userGetDocDelayMs": 0
+        },
+        "userReadStartedAt": 1796963122781
+      },
+      "auth": {
+        "ready": true,
+        "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+        "role": "admin",
+        "clubId": "R121CD_CLUB_A",
+        "coachBranch": "",
+        "verifiedAt": 1796963122837,
+        "generation": 2,
+        "source": "users/{uid}",
+        "reason": "commit",
+        "activeBranch": "",
+        "primaryCoachBranch": "",
+        "allowedBranches": [],
+        "branchSelectionPending": false,
+        "branchGeneration": 2,
+        "assignmentVersion": ""
+      },
+      "role": "admin",
+      "branch": "",
+      "clubId": "R121CD_CLUB_A",
+      "listeners": {
+        "totalRegistered": 8,
+        "totalRemoved": 1,
+        "duplicatePrevented": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "createErrors": 0,
+        "legacyActiveListeners": 0,
+        "legacyActiveListenerAdded": 0,
+        "activeCount": 7,
+        "byOwner": {
+          "club": 1,
+          "settings": 1,
+          "inventory": 1,
+          "students": 1,
+          "inventory-debt": 1,
+          "finance": 1,
+          "notif": 1,
+          "exam": 0
+        },
+        "byScope": {
+          "global": 7,
+          "tab": 0
+        },
+        "snapshotCountByKey": {
+          "global:club:R121CD_CLUB_A": 3,
+          "global:settings:R121CD_CLUB_A": 1,
+          "global:invStats:R121CD_CLUB_A": 1,
+          "students:profiles:active:R121CD_CLUB_A:admin": 5,
+          "global:inventoryActiveDebts:R121CD_CLUB_A": 1,
+          "finance:tx:R121CD_CLUB_A:2026-12": 14,
+          "global:notif:R121CD_CLUB_A": 1,
+          "exam:tab:R121CD_CLUB_A": 1
+        },
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "2",
+            "snapshotCount": 3,
+            "ageMs": 6497,
+            "lastSnapAgo": "5s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority",
+            "removed": false
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 6455,
+            "lastSnapAgo": "6s",
+            "reason": "init-settings",
+            "removed": false
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 6455,
+            "lastSnapAgo": "6s",
+            "reason": "init-invstats",
+            "removed": false
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 5,
+            "ageMs": 6453,
+            "lastSnapAgo": "5s",
+            "reason": "init-active-profiles",
+            "removed": false
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 6452,
+            "lastSnapAgo": "6s",
+            "reason": "phase4k-6v2-active-debts",
+            "removed": false
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 14,
+            "ageMs": 6109,
+            "lastSnapAgo": "4s",
+            "reason": "listenToData",
+            "removed": false
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "clubId": "R121CD_CLUB_A",
+            "sessionId": "",
+            "snapshotCount": 1,
+            "ageMs": 5225,
+            "lastSnapAgo": "5s",
+            "reason": "setup-notif-listener",
+            "removed": false
+          }
+        ]
+      },
+      "listenerDebug": {
+        "activeCount": 7,
+        "legacyActiveListeners": 0,
+        "duplicateAttempted": 0,
+        "duplicatePreventedBeforeCreate": 0,
+        "duplicateAutoUnsubbed": 0,
+        "unsubscribeErrors": 0,
+        "sessionId": null,
+        "activeEntries": [
+          {
+            "key": "global:club:R121CD_CLUB_A",
+            "owner": "club",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 3,
+            "ageMs": 6497,
+            "lastSnapAgo": "5s",
+            "reason": "v5u6h5-club-bootstrap-realtime-authority"
+          },
+          {
+            "key": "global:settings:R121CD_CLUB_A",
+            "owner": "settings",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 6455,
+            "lastSnapAgo": "6s",
+            "reason": "init-settings"
+          },
+          {
+            "key": "global:invStats:R121CD_CLUB_A",
+            "owner": "inventory",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 6455,
+            "lastSnapAgo": "6s",
+            "reason": "init-invstats"
+          },
+          {
+            "key": "students:profiles:active:R121CD_CLUB_A:admin",
+            "owner": "students",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 5,
+            "ageMs": 6453,
+            "lastSnapAgo": "5s",
+            "reason": "init-active-profiles"
+          },
+          {
+            "key": "global:inventoryActiveDebts:R121CD_CLUB_A",
+            "owner": "inventory-debt",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 6452,
+            "lastSnapAgo": "6s",
+            "reason": "phase4k-6v2-active-debts"
+          },
+          {
+            "key": "finance:tx:R121CD_CLUB_A:2026-12",
+            "owner": "finance",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 14,
+            "ageMs": 6109,
+            "lastSnapAgo": "4s",
+            "reason": "listenToData"
+          },
+          {
+            "key": "global:notif:R121CD_CLUB_A",
+            "owner": "notif",
+            "scope": "global",
+            "tabId": "",
+            "snapshotCount": 1,
+            "ageMs": 5225,
+            "lastSnapAgo": "5s",
+            "reason": "setup-notif-listener"
+          }
+        ]
+      },
+      "page": {},
+      "label": "tab:inventory",
+      "at": "2026-12-11T04:25:29.342Z"
+    }
+  ],
+  "attemptedExternalRequests": [],
+  "productionRequestCount": 0,
+  "requestCount": 187,
+  "pageErrors": [
+    "console:[Receipt] {stage: modal, reason: modal-closed-before-display, jobId: 1, kind: PAID, at: 2026-12-11T04:25:24.815Z}"
+  ],
+  "at": "2026-12-11T04:25:29.397Z"
+}

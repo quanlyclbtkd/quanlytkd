@@ -1,0 +1,15 @@
+﻿{
+    "projectId":  "demo-a9r18-r121",
+    "sourceRoot":  "D:\\A9R18_R151_R121_FULL_PARTIAL_BLOCKED_TEST_ONLY\\production-source",
+    "finishedAt":  "2026-12-10T00:44:03.6262351Z",
+    "runnerExitCode":  0,
+    "productionDeployAuthorized":  false,
+    "productionRequestAllowed":  false,
+    "runtimeChanged":  false,
+    "rulesChanged":  true,
+    "rulesPatch":  "R121B_CLAIM_COMPLETENESS_BUDGET_REBALANCE_v10",
+    "rulesBaselineSha256":  "ada574d0bdbd7ed9e7a268506cf8c5b2a01687d70ea07910b157e52b5a502c2e",
+    "rulesActiveSha256":  "8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd",
+    "harnessFixturePatched":  true,
+    "harnessFixtureSha256":  "551b189918518b8edbc0cf275f1fc0baf3549b3abb816635bd821730f4ac9353"
+}

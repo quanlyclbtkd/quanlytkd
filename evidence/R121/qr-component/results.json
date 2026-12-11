@@ -1,0 +1,73 @@
+{
+  "layer": "Component Chromium 390 px on blank document, actual template, receipt owner, extracted student caller and processMultiItem report; synthetic debt button and verified settings fixture; no full app",
+  "cases": [
+    {
+      "entry": "debt",
+      "ok": true,
+      "reason": null,
+      "stage": "complete",
+      "writes": 0,
+      "modal": "flex",
+      "pass": true,
+      "qrDecoded": true,
+      "qrTupleMatches": true,
+      "previewDecoded": true,
+      "previewTupleMatches": true,
+      "downloadMatches": true
+    },
+    {
+      "entry": "multiitem",
+      "ok": true,
+      "reason": null,
+      "stage": "complete",
+      "writes": 0,
+      "modal": "flex",
+      "pass": true,
+      "qrDecoded": true,
+      "qrTupleMatches": true,
+      "previewDecoded": true,
+      "previewTupleMatches": true,
+      "downloadMatches": true
+    },
+    {
+      "entry": "multiitem-mixed",
+      "ok": true,
+      "reason": null,
+      "stage": "complete",
+      "writes": 0,
+      "modal": "flex",
+      "pass": true,
+      "qrDecoded": true,
+      "qrTupleMatches": true,
+      "previewDecoded": true,
+      "previewTupleMatches": true,
+      "downloadMatches": true
+    },
+    {
+      "entry": "tamper-amount",
+      "ok": false,
+      "reason": "QR_EMV_MISMATCH",
+      "stage": "local-pixels",
+      "writes": 0,
+      "modal": "none",
+      "pass": true,
+      "expectedReason": "QR_EMV_MISMATCH",
+      "downloadDisabled": true
+    },
+    {
+      "entry": "stale-config",
+      "ok": false,
+      "reason": "CONFIG_STALE",
+      "stage": "local-qr",
+      "writes": 0,
+      "modal": "none",
+      "pass": true,
+      "expectedReason": "CONFIG_STALE",
+      "downloadDisabled": true
+    }
+  ],
+  "networkRequests": 0,
+  "pageErrors": [],
+  "pass": 5,
+  "fail": 0
+}

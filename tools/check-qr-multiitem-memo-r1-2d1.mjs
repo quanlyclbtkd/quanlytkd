@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 const root=process.env.R1_2D1_TEST_SOURCE_ROOT || path.resolve(import.meta.dirname,'..');
 process.chdir(root);
 process.env.QR_TEST_SOURCE_ROOT=root;
-const {createHarness,syntheticForUrl}=await import(pathToFileURL(path.join(root,'tools/qr-v7/harness.mjs'))+'?r1d1='+Date.now());
+const {createHarness}=await import(pathToFileURL(path.join(root,'tools/qr-v7/harness.mjs'))+'?r1d1='+Date.now());
 const {formatMonthCompact}=await import(pathToFileURL(path.join(root,'js/utils/format.js'))+'?r1d1fmt='+Date.now());
 const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
 const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
@@ -25,7 +25,7 @@ function setEl(doc,id,props={}){const el=doc.getElementById(id);Object.assign(el
 function monthList(start,count){let [y,m]=start.split('-').map(Number),out=[];for(let i=0;i<count;i++){let mm=m+i,yy=y;while(mm>12){mm-=12;yy++;}out.push(`${yy}-${String(mm).padStart(2,'0')}`);}return out;}
 const sameMonths=(actual,expected)=>assert.equal(JSON.stringify(Array.from(actual||[])),JSON.stringify(expected));
 async function runActual({name='Trần Thị Huyền Trang',start='2026-11',pkg=1,tuition=true,tuitionAmount=400000,debt=0,inventoryPurchase=0,nonContiguous=null}={}){
-  const h=await createHarness({providerBytes:async url=>syntheticForUrl(url)});
+  const h=await createHarness();
   h.c.allProfiles[name]={branch:'CS1',tuitionFee:400000,paidUntil:'2026-10',skippedMonths:[]};
   h.w.allProfiles=h.c.allProfiles;
   h.w.formatMonthCompact=formatMonthCompact;
@@ -59,20 +59,20 @@ async function runActual({name='Trần Thị Huyền Trang',start='2026-11',pkg=
   h.document.querySelectorAll=sel=>sel==='.mi-inv-debt-check:checked'?debtChecks:[];
   vm.runInContext(processSource,h.c);
   const result=await h.w.processMultiItem('report');
-  const memo=h.fetches[0]?new URL(h.fetches[0].url).searchParams.get('addInfo')||'':'';
-  return {h,result,memo,months:Array.from(h.w.__miLastPackageMonths||[]),providerCalls:h.fetches.length,writes:h.writes.length};
+  const memo=h.localIntents[0]?.expected?.memo||'';
+  return {h,result,memo,months:Array.from(h.w.__miLastPackageMonths||[]),localQrCalls:h.localIntents.length,providerCalls:h.fetches.length,writes:h.writes.length};
 }
 
 check('supported UI package options include 1/3/6/9/12',()=>{for(const p of ['1','3','6','9','12'])assert(index.includes(`<option value="${p}">${p} Tháng</option>`));});
 
 const screenshot=await runActual({pkg:1,debt:230000});
-console.log('SCREENSHOT_REGRESSION',JSON.stringify({months:screenshot.months,memo:screenshot.memo,providerCalls:screenshot.providerCalls,result:screenshot.result?.ok?'PASS':screenshot.result?.reason,writes:screenshot.writes}));
-check('R1.2D screenshot 1-month mixed case remains exact QR PASS',()=>{assert.equal(screenshot.result?.ok,true);assert.equal(screenshot.memo,'Tran Thi Huyen Trang HP T11 2026');sameMonths(screenshot.months,['2026-11']);assert.equal(screenshot.providerCalls,1);assert.equal(screenshot.writes,0);});
+console.log('SCREENSHOT_REGRESSION',JSON.stringify({months:screenshot.months,memo:screenshot.memo,localQrCalls:screenshot.localQrCalls,providerCalls:screenshot.providerCalls,result:screenshot.result?.ok?'PASS':screenshot.result?.reason,writes:screenshot.writes}));
+check('R1.2D screenshot 1-month mixed case remains exact QR PASS',()=>{assert.equal(screenshot.result?.ok,true);assert.equal(screenshot.memo,'Tran Thi Huyen Trang HP T11 2026');sameMonths(screenshot.months,['2026-11']);assert.equal(screenshot.localQrCalls,1);assert.equal(screenshot.providerCalls,0);assert.equal(screenshot.writes,0);});
 
 const packageResults=[];
 for(const pkg of [1,3,6,9,12]){
   const r=await runActual({pkg});
-  const row={pkg,months:r.months,memo:r.memo,providerCalls:r.providerCalls,result:r.result?.ok?'PASS':r.result?.reason||'FAIL',writes:r.writes};
+  const row={pkg,months:r.months,memo:r.memo,localQrCalls:r.localQrCalls,providerCalls:r.providerCalls,result:r.result?.ok?'PASS':r.result?.reason||'FAIL',writes:r.writes};
   packageResults.push(row);console.log('PACKAGE_RESULT',JSON.stringify(row));
   check(`${pkg}-month runtime generated canonical packageMonths`,()=>sameMonths(r.months,monthList('2026-11',pkg)));
   check(`${pkg}-month report path performs zero business writes`,()=>assert.equal(r.writes,0));
@@ -80,17 +80,17 @@ for(const pkg of [1,3,6,9,12]){
   else check(`${pkg}-month never succeeds as first-month-only QR`,()=>{
     const firstMonthOnly=r.result?.ok===true && r.memo==='Tran Thi Huyen Trang HP T11 2026';
     assert.equal(firstMonthOnly,false,`packageMonths=${JSON.stringify(r.months)} memo=${r.memo}`);
-    if(r.result?.ok!==true){assert.equal(r.result?.reason,'MEMO_TOO_LONG');assert.equal(r.providerCalls,0,'fail-closed must happen before provider');}
+    if(r.result?.ok!==true){assert.equal(r.result?.reason,'MEMO_TOO_LONG');assert.equal(r.localQrCalls,0,'fail-closed must happen before local QR render');assert.equal(r.localQrCalls,0);assert.equal(r.providerCalls,0);}
   });
 }
 
 for(const pkg of [3,6,9,12]){
   const r=await runActual({pkg,debt:230000});
-  console.log('MIXED_PACKAGE_RESULT',JSON.stringify({pkg,months:r.months,memo:r.memo,providerCalls:r.providerCalls,result:r.result?.ok?'PASS':r.result?.reason,writes:r.writes}));
+  console.log('MIXED_PACKAGE_RESULT',JSON.stringify({pkg,months:r.months,memo:r.memo,localQrCalls:r.localQrCalls,providerCalls:r.providerCalls,result:r.result?.ok?'PASS':r.result?.reason,writes:r.writes}));
   check(`mixed ${pkg}-month + warehouse debt never succeeds first-month-only`,()=>{
     assert.equal(r.writes,0);
     assert.equal(r.result?.ok===true && r.memo==='Tran Thi Huyen Trang HP T11 2026',false);
-    if(r.result?.ok!==true){assert.equal(r.result?.reason,'MEMO_TOO_LONG');assert.equal(r.providerCalls,0);}
+    if(r.result?.ok!==true){assert.equal(r.result?.reason,'MEMO_TOO_LONG');assert.equal(r.localQrCalls,0);assert.equal(r.providerCalls,0);}
   });
 }
 

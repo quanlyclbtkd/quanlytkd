@@ -95,20 +95,31 @@ export async function commitExamCancellation({ sdk, db, context, id, reason, ass
             period: scope.period, revision: scope.revision, amount: scope.amount, marker,
         };
     } catch (error) {
-        // Only uncertain transport failures are eligible for a point-read ACK recovery.
-        // Permission-denied means Rules rejected stale/mismatched evidence and must remain a hard failure.
-        if (!unconfirmedCodes.has(error?.code) || typeof getDocFromServer !== 'function') throw error;
+        // A successful commit can become ACK-ambiguous if the SDK retries the same batch
+        // and the retry is rejected because the receipt is already cancelled / claim is
+        // already gone. In that case the final client error can be permission-denied even
+        // though the first commit is already durable. Never convert permission-denied into
+        // success blindly: recover only when a server-confirmed receipt marker + immutable
+        // audit match the exact scope AND the participant claim is absent.
+        const ackAmbiguous = unconfirmedCodes.has(error?.code) || error?.code === 'permission-denied';
+        if (!ackAmbiguous || typeof getDocFromServer !== 'function') throw error;
         assertCurrent();
         try {
             const read = ref => readConfirmedServerSnapshot(getDocFromServer, ref, assertCurrent);
-            const [receiptSnap, auditSnap] = await Promise.all([receipt, audit].map(read));
+            const [receiptSnap, auditSnap, claimSnap] = await Promise.all([receipt, audit, claim].map(read));
             const rawReceipt = receiptSnap?.data?.();
             const receiptData = rawReceipt && { ...decodeFinancialDocument(rawReceipt, receiptSnap.id), id: receiptSnap.id };
             const confirmed = confirmedCancellation(receiptData, auditSnap?.data?.(), scope);
-            if (confirmed) return { ...confirmed, recoveredAck: true };
+            if (confirmed && claimSnap?.exists?.() === false) {
+                return { ...confirmed, recoveredAck: true, recoveredFrom: String(error?.code || 'unknown') };
+            }
         } catch (readError) {
             if (readError?.code === 'finance/write-context-stale') throw readError;
         }
+        // Preserve a genuine Rules denial when the server does not prove that the exact
+        // cancellation already committed. Transport ambiguity keeps the existing generic
+        // unconfirmed result.
+        if (error?.code === 'permission-denied') throw error;
         throw failure('exam/cancel-unconfirmed', 'Chưa xác nhận được thao tác Hủy. Kết nối lại và kiểm tra trạng thái của phiếu gốc.');
     }
 }

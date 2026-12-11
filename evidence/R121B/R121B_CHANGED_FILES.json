@@ -1,0 +1,16 @@
+{
+  "runtimeChangedFiles": [],
+  "rulesChangedFiles": [
+    "firestore.rules"
+  ],
+  "testChangedFiles": [
+    "firebase.r121b.json",
+    "tools/r121b-financial/**"
+  ],
+  "documentationChangedFiles": [
+    "handoff/R121B_FINANCIAL_CLOSURE/**"
+  ],
+  "runtimeChangeCount": 0,
+  "rulesChangeCount": 1,
+  "at": "2026-12-11T16:29:31.954Z"
+}

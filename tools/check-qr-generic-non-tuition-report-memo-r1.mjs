@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(import.meta.dirname, '..');
 const output = process.argv[2] && path.resolve(process.argv[2]);
 process.env.QR_TEST_SOURCE_ROOT = root;
 process.chdir(root);
-const { createHarness, cut, decodePng, pngFixture, source, syntheticForUrl } =
+const { createHarness, cut, decodePng, pngFixture, source } =
     await import('./qr-v7/harness.mjs');
 const { formatMonthCompact } = await import(pathToFileURL(path.join(root, 'js/utils/format.js')));
 const { PNG } = createRequire(import.meta.url)('./qr-v7/vendor/pngjs/lib/png.js');
@@ -29,11 +28,26 @@ const ioApis = {
 };
 
 function decodedTuple(buffer) {
-    const pixels = decodePng(buffer);
-    const checked = spawnSync(process.env.CODEX_PRIMARY_RUNTIME_PYTHON || 'python',
-        ['tools/qr-v7/verify-emv.py'], { input: pixels.payload, encoding: 'utf8' });
-    assert.equal(checked.status, 0, checked.stderr);
-    return JSON.parse(checked.stdout);
+    const raw = decodePng(buffer).payload;
+    const tlv = text => {
+        const out = {};
+        for (let i=0; i<text.length;) {
+            assert.match(text.slice(i,i+4), /^\d{4}$/);
+            const tag=text.slice(i,i+2), len=Number(text.slice(i+2,i+4)); i+=4;
+            assert.ok(i+len<=text.length && !Object.hasOwn(out,tag));
+            out[tag]=text.slice(i,i+len); i+=len;
+        }
+        return out;
+    };
+    assert.match(raw,/6304[0-9A-F]{4}$/i);
+    let crc=0xffff;
+    for (const ch of raw.slice(0,-4)) { crc ^= ch.charCodeAt(0)<<8; for(let i=0;i<8;i++) crc=(crc&0x8000)?((crc<<1)^0x1021)&0xffff:(crc<<1)&0xffff; }
+    const crcText=crc.toString(16).padStart(4,'0').toUpperCase();
+    assert.equal(crcText,raw.slice(-4).toUpperCase());
+    const top=tlv(raw), merchant=tlv(top['38']||''), beneficiary=tlv(merchant['01']||''), additional=tlv(top['62']||'');
+    assert.equal(top['00'],'01'); assert.equal(top['53'],'704'); assert.equal(top['58'],'VN');
+    assert.equal(merchant['00'],'A000000727'); assert.equal(merchant['02'],'QRIBFTTA');
+    return {bankBin:beneficiary['00'],accountNo:beneficiary['01'],amount:Number(top['54']),memo:additional['08'],crc:'PASS'};
 }
 
 function duplicatePixels(bytes) {
@@ -66,23 +80,23 @@ async function run(options = {}) {
     const {
         student = name, id = memberId, exam = '', other = '', inventory = null, debt = '', tuition = false, hiddenMonth = '',
         coverage = true, authorityClub = 'club-a', omitCanonicalProfile = false, others = {}, direct = null,
-        transform, media, collideDuringFetch = false,
+        intentTransform = null, imageTransform = null, collideDuringLocalQr = false, decodeTransform = null,
     } = options;
-    let providerBytes;
-    const h = await createHarness({
+    let localQrBytes = null;
+    let h;
+    h = await createHarness({
         previewBytes: options.previewBytes,
-        providerBytes(url) {
-            const parsed = new URL(url);
-            const memo = parsed.searchParams.get('addInfo');
-            // Model the predecessor's 40-character behavior at the test provider boundary.
-            parsed.searchParams.set('addInfo', memo.slice(0, 40));
-            transform?.(parsed);
-            if (collideDuringFetch) h.w.__store.profiles['A second participant'] = { memberId: id };
-            if (media === 'crc') return pngFixture('wrong-crc.png');
-            if (media === 'invalid') return pngFixture('truncated.png');
-            const generated = syntheticForUrl(parsed);
-            providerBytes = media === 'multiple' ? duplicatePixels(generated) : generated;
-            return providerBytes;
+        localQrIntentTransform: async intent => {
+            if (collideDuringLocalQr) h.w.__store.profiles['A second participant'] = { memberId: id };
+            return intentTransform ? await intentTransform(structuredClone(intent)) : intent;
+        },
+        localQrDecodeTransform: decodeTransform,
+        localQrImageTransform: async (uri, context) => {
+            let effective = imageTransform ? await imageTransform(uri, context) : uri;
+            if (String(effective).startsWith('data:image/png;base64,')) {
+                localQrBytes = Buffer.from(String(effective).split(',')[1], 'base64');
+            }
+            return effective;
         },
     });
     const io = protectIo(h);
@@ -134,21 +148,23 @@ async function run(options = {}) {
         assert.equal(receiptArgs[4], tuition ? '2026-11' : '');
         assert.equal(breakdown.reduce((sum, row) => sum + row.amount, 0), receiptArgs[1]);
     }
-    const url = h.fetches[0] && new URL(h.fetches[0].url);
-    const memo = url?.searchParams.get('addInfo') ?? null;
+    const expectedIntent = h.localIntents[0]?.expected ?? null;
+    const memo = expectedIntent?.memo ?? null;
     if (memo !== null) {
-        assert.equal(Number(url.searchParams.get('amount')), receiptArgs[1]);
+        assert.equal(expectedIntent.amount, receiptArgs[1]);
         assert.match(memo, /^[A-Za-z0-9 ]{1,40}$/);
     }
     let pixelResults;
     if (result.ok) {
-        assert.equal(h.fetches.length, 1);
+        assert.equal(h.fetches.length, 0, 'CURRENT_LOCAL_QR_MUST_NOT_CONTACT_PROVIDER');
+        assert.equal(h.localIntents.length, 1, 'CURRENT_LOCAL_QR_RENDER_COUNT');
         const visibleText = h.document.getElementById('r_type').innerText;
         assert.ok(visibleText.endsWith('\nNội dung CK: ' + memo));
         const verified = Array.from(h.w.__genericMemoPixels);
-        assert.deepEqual(verified.map(item => item.stage), ['provider-pixels', 'preview-pixels']);
+        assert.deepEqual(verified.map(item => item.stage), ['local-pixels', 'preview-pixels']);
         const previewBytes = Buffer.from(result.receiptImage.split(',')[1], 'base64');
-        pixelResults = [providerBytes, previewBytes].map((bytes, index) => {
+        const qrBytes = localQrBytes || Buffer.from(h.document.getElementById('qrCodeImg').src.split(',')[1], 'base64');
+        pixelResults = [qrBytes, previewBytes].map((bytes, index) => {
             const actual = decodedTuple(bytes);
             const intent = verified[index];
             assert.equal(intent.memo, memo);
@@ -161,7 +177,7 @@ async function run(options = {}) {
     return {
         ok: result.ok, reason: result.reason ?? null, stage: result.stage, memo, memoLength: memo?.length ?? null,
         receiptMonth: receiptArgs[4], breakdown, paymentAmount: receiptArgs[1], providerCalls: h.fetches.length,
-        io: counts, visibleMemoExact: !!result.ok, pixelResults: pixelResults ?? [],
+        localQrCalls: h.localIntents.length, io: counts, visibleMemoExact: !!result.ok, pixelResults: pixelResults ?? [],
         denial: result.diagnostics?.qrPixelAudit ?? null,
         renderedReceipts: h.renders.length, previewOpened: result.previewOpened === true,
     };
@@ -181,10 +197,11 @@ const pass = (expected, kinds) => trace => {
     assert.equal(trace.memo, expected);
     if (kinds) assert.deepEqual(trace.breakdown.map(row => row.kind), kinds);
 };
-const deny = (reason, providerCalls, stage) => trace => {
+const deny = (reason, localQrCalls, stage) => trace => {
     assert.equal(trace.ok, false);
     assert.equal(trace.reason, reason);
-    assert.equal(trace.providerCalls, providerCalls);
+    assert.equal(trace.providerCalls, 0);
+    assert.equal(trace.localQrCalls, localQrCalls);
     assert.equal(trace.stage, stage);
     assert.equal(trace.previewOpened, false);
 };
@@ -262,8 +279,8 @@ for (const [label, options] of [
     ['hash collision', { student: 'costarring Nguyen', id: null, others: { 'liquid Nguyen': { status: 'quit' } } }],
 ]) await check('reference-denial', label, { ...options, other: 'Phí ' + 'X'.repeat(65) },
     deny('MEMO_REFERENCE_UNAVAILABLE', 0, 'intent'));
-await check('reference-denial', 'reference collision during fetch', { other: otherLong, collideDuringFetch: true },
-    deny('MEMO_REFERENCE_UNAVAILABLE', 1, 'intent'));
+await check('reference-denial', 'reference collision detected during local QR boundary',
+    { other: otherLong, collideDuringLocalQr: true }, deny('MEMO_REFERENCE_UNAVAILABLE', 1, 'intent'));
 
 await check('legacy', 'untyped short report', { student: 'An', direct: { type: 'Khoản thu' } }, pass('An Khoan thu'));
 await check('legacy', 'untyped 41-character report fails before provider',
@@ -277,34 +294,41 @@ for (const trial of ['X'.repeat(41), '', ' ', 'ABC!']) assert.throws(() =>
 assert.equal(new URL(generator.eval('generateVietQR(500000,"An","Thu",boundaryAccount,"qr_only","' +
     'X'.repeat(40) + '")')).searchParams.get('addInfo').length, 40);
 
-const changeMemo = mutate => url => url.searchParams.set('addInfo', mutate(url.searchParams.get('addInfo')));
-const providerDenials = [
-    ['tail truncation', changeMemo(memo => memo.slice(0, -1)), null, 'QR_EMV_MISMATCH', 'memo'],
-    ['head truncation', changeMemo(memo => memo.slice(1)), null, 'QR_EMV_MISMATCH', 'memo'],
-    ['case change', changeMemo(memo => memo.toUpperCase()), null, 'QR_EMV_MISMATCH', 'memo'],
-    ['space removal', changeMemo(memo => memo.replaceAll(' ', '')), null, 'QR_EMV_MISMATCH', 'memo'],
-    ['punctuation mutation', changeMemo(memo => memo.replace(' ', '-')), null, 'QR_EMV_MISMATCH', 'memo'],
-    ['wrong amount', url => url.searchParams.set('amount', String(fee + 1)), null, 'QR_EMV_MISMATCH', 'amount'],
-    ['wrong bank', url => { url.pathname = url.pathname.replace(/\/\d+-/, '/970436-'); }, null, 'QR_EMV_MISMATCH', 'bankBin'],
-    ['wrong account', url => { url.pathname = url.pathname.replace(/\/(\d+)-\d+-/, '/$1-009999999999-'); }, null, 'QR_EMV_MISMATCH', 'accountNo'],
-    ['bad CRC', null, 'crc', 'QR_EMV_MISMATCH'],
-    ['multiple QR', null, 'multiple', 'QR_DECODE_FAILED'],
-    ['invalid media', null, 'invalid', 'QR_BYTES_INVALID'],
+const changeMemo = mutate => intent => ({ ...intent, memo: mutate(intent.memo) });
+const localDenials = [
+    ['tail truncation', changeMemo(memo => memo.slice(0, -1)), null, 'QR_EMV_MISMATCH', 'memo', 'local-pixels'],
+    ['head truncation', changeMemo(memo => memo.slice(1)), null, 'QR_EMV_MISMATCH', 'memo', 'local-pixels'],
+    ['case change', changeMemo(memo => memo.toUpperCase()), null, 'QR_EMV_MISMATCH', 'memo', 'local-pixels'],
+    ['space removal', changeMemo(memo => memo.replaceAll(' ', '')), null, 'QR_EMV_MISMATCH', 'memo', 'local-pixels'],
+    ['punctuation mutation', changeMemo(memo => memo.replace(' ', '-')), null, 'QR_EMV_MISMATCH', 'memo', 'local-pixels'],
+    ['wrong amount', intent => ({ ...intent, amount: fee + 1 }), null, 'QR_EMV_MISMATCH', 'amount', 'local-pixels'],
+    ['wrong bank', intent => ({ ...intent, bankBin: '970436' }), null, 'QR_EMV_MISMATCH', 'bankBin', 'local-pixels'],
+    ['wrong account', intent => ({ ...intent, accountNo: '009999999999' }), null, 'QR_EMV_MISMATCH', 'accountNo', 'local-pixels'],
 ];
-for (const [label, transform, media, reason, field] of providerDenials) {
-    await check('provider-denial', label, { exam: examTitle, transform, media }, trace => {
-        deny(reason, 1, media === 'invalid' ? 'qr-media' : 'provider-pixels')(trace);
+for (const [label, intentTransform, imageTransform, reason, field, stage] of localDenials) {
+    await check('local-qr-denial', label, { exam: examTitle, intentTransform, imageTransform }, trace => {
+        deny(reason, 1, stage)(trace);
         assert.equal(trace.renderedReceipts, 0);
         if (field) assert.equal(trace.denial?.fieldsMatch?.[field], false);
-        if (media === 'crc') assert.equal(trace.denial?.failure, 'EMV_PARSE_OR_CRC_FAIL');
     });
 }
+await check('local-qr-denial', 'bad CRC pixels', { exam: examTitle,
+    imageTransform: () => 'data:image/png;base64,' + pngFixture('wrong-crc.png').toString('base64') }, trace => {
+    deny('QR_EMV_MISMATCH', 1, 'local-pixels')(trace);
+    assert.equal(trace.denial?.failure, 'EMV_PARSE_OR_CRC_FAIL');
+});
+await check('local-qr-denial', 'invalid local image bytes', { exam: examTitle,
+    imageTransform: () => 'data:image/png;base64,' + pngFixture('truncated.png').toString('base64') },
+    deny('QR_DECODE_FAILED', 1, 'decode'));
+await check('local-qr-denial', 'multiple decoded QR codes', { exam: examTitle,
+    decodeTransform: codes => codes.length ? [codes[0], {...codes[0]}] : codes },
+    deny('QR_DECODE_FAILED', 1, 'local-pixels'));
 await check('preview-denial', 'changed preview is blocked after exact provider response',
     { exam: examTitle, previewBytes: pngFixture('wrong-amount.png') },
     deny('QR_EMV_MISMATCH', 1, 'preview-pixels'));
 
-const result = { status: 'PASS', environment: 'OFFLINE_QR_HARNESS_WITH_RENDER_ADAPTER',
+const result = { status: 'PASS', environment: 'OFFLINE_LOCAL_QR_HARNESS_WITH_RENDER_ADAPTER',
     productionProviderContacted: false, finalProviderMemoMax: 40, generatorGuardPassed: true, count: results.length, results };
 if (output) fs.writeFileSync(output, JSON.stringify(result, null, 2) + '\n');
 console.log(JSON.stringify({ status: result.status, reportCases: results.length,
-    providerMutationDenied: results.filter(row => row.group === 'provider-denial').length }));
+    localQrMutationDenied: results.filter(row => row.group === 'local-qr-denial').length }));

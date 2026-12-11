@@ -1,0 +1,116 @@
+{
+  "claimCompletenessSplit": {
+    "transactionDeleteHead": 8,
+    "auditCreateTail": 4,
+    "maxReceiptMonths": 12
+  },
+  "status": "PASS",
+  "method": "static source-path call inventory + authenticated 1/3/6/9/12-month command outcomes; static counts are not billable reads and do not assume Rules caching",
+  "staticPaths": {
+    "validTuitionDeleteAuditR18": {
+      "direct": {
+        "get": 2,
+        "exists": 0,
+        "getAfter": 1,
+        "existsAfter": 1
+      }
+    },
+    "allTuitionClaimsGoneR19": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 0,
+        "existsAfter": 0
+      }
+    },
+    "tuitionClaimsGoneHeadR20": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 0,
+        "existsAfter": 0
+      }
+    },
+    "tuitionClaimsGoneTailR20": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 0,
+        "existsAfter": 0
+      }
+    },
+    "tuitionClaimGoneR19": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 0,
+        "existsAfter": 1
+      }
+    },
+    "tuitionDeleteCompanionR18": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 1,
+        "existsAfter": 0
+      }
+    },
+    "tuitionClaimDeleteCompanionR18": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 1,
+        "existsAfter": 0
+      }
+    },
+    "tuitionPaymentFieldsOnly": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 0,
+        "existsAfter": 0
+      }
+    },
+    "pureTuitionReceiptR18": {
+      "direct": {
+        "get": 0,
+        "exists": 0,
+        "getAfter": 0,
+        "existsAfter": 0
+      }
+    }
+  },
+  "monthCases": [
+    {
+      "months": 1,
+      "actualAuthenticatedCommand": "PASS",
+      "rulesLimitBehavior": "NO_LIMIT_REJECTION_OBSERVED"
+    },
+    {
+      "months": 3,
+      "actualAuthenticatedCommand": "PASS",
+      "rulesLimitBehavior": "NO_LIMIT_REJECTION_OBSERVED"
+    },
+    {
+      "months": 6,
+      "actualAuthenticatedCommand": "PASS",
+      "rulesLimitBehavior": "NO_LIMIT_REJECTION_OBSERVED"
+    },
+    {
+      "months": 9,
+      "actualAuthenticatedCommand": "PASS",
+      "rulesLimitBehavior": "NO_LIMIT_REJECTION_OBSERVED"
+    },
+    {
+      "months": 12,
+      "actualAuthenticatedCommand": "PASS",
+      "rulesLimitBehavior": "NO_LIMIT_REJECTION_OBSERVED"
+    }
+  ],
+  "notes": [
+    "R12.1-B v10 distributes deterministic claim absence checks as 8 on transaction-delete + 4 on audit-create to stay within the per-operation Rules budget while retaining all 12 checks.",
+    "A successful 12-month authenticated batch is behavioral evidence that the currently loaded Rules did not reject that path for access-call limit.",
+    "Static function-local counts do not equal Firestore billed reads or exact uncached per-operation totals."
+  ],
+  "at": "2026-12-11T16:29:21.617Z"
+}

@@ -1,0 +1,106 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "ADMIN_A_VALID_OPERATION",
+      "status": "PASS",
+      "rulesLevel": true
+    },
+    {
+      "name": "ADMIN_B_CROSS_CLUB_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "COACH_A_DELETE_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "COACH_B_DELETE_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "UNAUTHENTICATED_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "WRONG_PROFILE_ID_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "WRONG_RECEIPT_ID_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "STALE_REVISION_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "FORGED_AUDIT_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "RECEIPT_DELETE_WITHOUT_REQUIRED_ROLLBACK_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "PROFILE_ROLLBACK_WITHOUT_MATCHING_RECEIPT_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "MISSING_AUDIT_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "EXTRA_OUT_OF_SCOPE_WRITE_IN_BATCH_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "WRONG_CLAIM_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "WRONG_CLAIM_TAIL_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "code": "permission-denied",
+      "protectedStateUnchanged": true,
+      "omittedMonth": "2026-12"
+    },
+    {
+      "name": "AUDIT_MODIFICATION_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "AUDIT_DELETE_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "protectedStateUnchanged": true
+    }
+  ],
+  "at": "2026-12-11T16:29:19.502Z"
+}

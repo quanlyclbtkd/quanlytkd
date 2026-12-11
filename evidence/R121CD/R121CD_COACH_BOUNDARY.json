@@ -1,0 +1,637 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "COLD_LOGIN_COACH",
+      "status": "PASS",
+      "snapshot": {
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 0,
+          "onSnapshotAttach": 1,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 1,
+          "activeListenerPeak": 1,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+            "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+          },
+          "snapshotPaths": {
+            "clubs/R121CD_CLUB_A": 1
+          },
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796963138874
+        },
+        "auth": {
+          "ready": true,
+          "uid": "k1UUv1Uno5tQjfzTs47rGFay0Kri",
+          "role": "coach",
+          "clubId": "R121CD_CLUB_A",
+          "coachBranch": "CS1",
+          "verifiedAt": 1796963138936,
+          "generation": 2,
+          "source": "users/{uid}",
+          "reason": "commit",
+          "activeBranch": "CS1",
+          "primaryCoachBranch": "CS1",
+          "allowedBranches": [
+            "CS1",
+            "CS2"
+          ],
+          "branchSelectionPending": false,
+          "branchGeneration": 2,
+          "assignmentVersion": "r121cd-assignment-20261210-v1"
+        },
+        "role": "coach",
+        "branch": "CS1",
+        "clubId": "R121CD_CLUB_A",
+        "listeners": {
+          "totalRegistered": 1,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 1,
+          "byOwner": {
+            "club": 1
+          },
+          "byScope": {
+            "global": 1
+          },
+          "snapshotCountByKey": {},
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "2",
+              "snapshotCount": 0,
+              "ageMs": 12,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            }
+          ]
+        },
+        "listenerDebug": {
+          "activeCount": 1,
+          "legacyActiveListeners": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "sessionId": null,
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 0,
+              "ageMs": 12,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority"
+            }
+          ]
+        },
+        "page": {
+          "label": "coach-primary",
+          "contextReadyCount": 0,
+          "dbReadyCount": 0,
+          "loginEvents": 0,
+          "staleCallbackDropCount": 0
+        },
+        "label": "login:coachA",
+        "at": "2026-12-11T04:25:38.953Z"
+      },
+      "coachBoundary": true
+    },
+    {
+      "name": "WARM_LOGIN_COACH",
+      "status": "PASS",
+      "snapshot": {
+        "sdk": {
+          "getDocCalls": 3,
+          "getDocsCalls": 0,
+          "onSnapshotAttach": 3,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 3,
+          "activeListenerPeak": 3,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+            "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+            "clubs/R121CD_CLUB_A/settings/shifts": 1
+          },
+          "snapshotPaths": {
+            "clubs/R121CD_CLUB_A": 1,
+            "clubs/R121CD_CLUB_A/profiles": 2
+          },
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796963139888
+        },
+        "auth": {
+          "ready": true,
+          "uid": "k1UUv1Uno5tQjfzTs47rGFay0Kri",
+          "role": "coach",
+          "clubId": "R121CD_CLUB_A",
+          "coachBranch": "CS1",
+          "verifiedAt": 1796963139931,
+          "generation": 2,
+          "source": "users/{uid}",
+          "reason": "commit",
+          "activeBranch": "CS1",
+          "primaryCoachBranch": "CS1",
+          "allowedBranches": [
+            "CS1",
+            "CS2"
+          ],
+          "branchSelectionPending": false,
+          "branchGeneration": 2,
+          "assignmentVersion": "r121cd-assignment-20261210-v1"
+        },
+        "role": "coach",
+        "branch": "CS1",
+        "clubId": "R121CD_CLUB_A",
+        "listeners": {
+          "totalRegistered": 3,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 3,
+          "byOwner": {
+            "club": 1,
+            "students": 2
+          },
+          "byScope": {
+            "global": 3
+          },
+          "snapshotCountByKey": {
+            "global:club:R121CD_CLUB_A": 1
+          },
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "2",
+              "snapshotCount": 1,
+              "ageMs": 30,
+              "lastSnapAgo": "0s",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            },
+            {
+              "key": "students:profiles:active:R121CD_CLUB_A:coach:CS1",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 11,
+              "lastSnapAgo": "never",
+              "reason": "init-active-profiles",
+              "removed": false
+            },
+            {
+              "key": "students:profiles:active:R121CD_CLUB_A:coach:CS1:legacy-primary",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "",
+              "snapshotCount": 0,
+              "ageMs": 11,
+              "lastSnapAgo": "never",
+              "reason": "coach-legacy-primary-branch-compat-4K-6V4B",
+              "removed": false
+            }
+          ]
+        },
+        "listenerDebug": {
+          "activeCount": 3,
+          "legacyActiveListeners": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "sessionId": null,
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 1,
+              "ageMs": 30,
+              "lastSnapAgo": "0s",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority"
+            },
+            {
+              "key": "students:profiles:active:R121CD_CLUB_A:coach:CS1",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 0,
+              "ageMs": 11,
+              "lastSnapAgo": "never",
+              "reason": "init-active-profiles"
+            },
+            {
+              "key": "students:profiles:active:R121CD_CLUB_A:coach:CS1:legacy-primary",
+              "owner": "students",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 0,
+              "ageMs": 11,
+              "lastSnapAgo": "never",
+              "reason": "coach-legacy-primary-branch-compat-4K-6V4B"
+            }
+          ]
+        },
+        "page": {
+          "label": "coach-primary",
+          "contextReadyCount": 1,
+          "dbReadyCount": 1,
+          "loginEvents": 0,
+          "staleCallbackDropCount": 0
+        },
+        "label": "login:coachA",
+        "at": "2026-12-11T04:25:39.964Z"
+      }
+    },
+    {
+      "name": "RESTORED_SESSION_COACH",
+      "status": "PASS",
+      "snapshot": {
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 0,
+          "onSnapshotAttach": 1,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 1,
+          "activeListenerPeak": 1,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+            "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+          },
+          "snapshotPaths": {
+            "clubs/R121CD_CLUB_A": 1
+          },
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796963140586
+        },
+        "auth": {
+          "ready": true,
+          "uid": "k1UUv1Uno5tQjfzTs47rGFay0Kri",
+          "role": "coach",
+          "clubId": "R121CD_CLUB_A",
+          "coachBranch": "CS1",
+          "verifiedAt": 1796963140805,
+          "generation": 1,
+          "source": "users/{uid}",
+          "reason": "commit",
+          "activeBranch": "CS1",
+          "primaryCoachBranch": "CS1",
+          "assignmentVersion": "r121cd-assignment-20261210-v1",
+          "allowedBranches": [
+            "CS1",
+            "CS2"
+          ],
+          "branchSelectionPending": false,
+          "branchGeneration": 1
+        },
+        "role": "coach",
+        "branch": "CS1",
+        "clubId": "R121CD_CLUB_A",
+        "listeners": {
+          "totalRegistered": 1,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 1,
+          "byOwner": {
+            "club": 1
+          },
+          "byScope": {
+            "global": 1
+          },
+          "snapshotCountByKey": {},
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "1",
+              "snapshotCount": 0,
+              "ageMs": 14,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            }
+          ]
+        },
+        "listenerDebug": {
+          "activeCount": 1,
+          "legacyActiveListeners": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "sessionId": null,
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 0,
+              "ageMs": 14,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority"
+            }
+          ]
+        },
+        "page": {
+          "label": "coach-restored",
+          "contextReadyCount": 0,
+          "dbReadyCount": 0,
+          "loginEvents": 0,
+          "staleCallbackDropCount": 0
+        },
+        "label": "coach-restored",
+        "at": "2026-12-11T04:25:40.824Z"
+      }
+    },
+    {
+      "name": "ROLE_CHANGE_ADMIN_TO_COACH",
+      "status": "PASS",
+      "snapshot": {
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 0,
+          "onSnapshotAttach": 1,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 1,
+          "activeListenerPeak": 1,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/SotMe25XY86BtfMSoteDkTJXDM0F": 1,
+            "clubs/R121CD_CLUB_A/coaches/SotMe25XY86BtfMSoteDkTJXDM0F": 1
+          },
+          "snapshotPaths": {
+            "clubs/R121CD_CLUB_A": 1
+          },
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796963147102
+        },
+        "auth": {
+          "ready": true,
+          "uid": "SotMe25XY86BtfMSoteDkTJXDM0F",
+          "role": "coach",
+          "clubId": "R121CD_CLUB_A",
+          "coachBranch": "CS1",
+          "verifiedAt": 1796963147147,
+          "generation": 2,
+          "source": "users/{uid}",
+          "reason": "commit",
+          "activeBranch": "CS1",
+          "primaryCoachBranch": "CS1",
+          "allowedBranches": [
+            "CS1",
+            "CS2"
+          ],
+          "branchSelectionPending": false,
+          "branchGeneration": 2,
+          "assignmentVersion": "r121cd-role-1796963146102"
+        },
+        "role": "coach",
+        "branch": "CS1",
+        "clubId": "R121CD_CLUB_A",
+        "listeners": {
+          "totalRegistered": 1,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 1,
+          "byOwner": {
+            "club": 1
+          },
+          "byScope": {
+            "global": 1
+          },
+          "snapshotCountByKey": {},
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "2",
+              "snapshotCount": 0,
+              "ageMs": 11,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            }
+          ]
+        },
+        "listenerDebug": {
+          "activeCount": 1,
+          "legacyActiveListeners": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "sessionId": null,
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 0,
+              "ageMs": 11,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority"
+            }
+          ]
+        },
+        "page": {
+          "label": "role-change",
+          "contextReadyCount": 0,
+          "dbReadyCount": 0,
+          "loginEvents": 0,
+          "staleCallbackDropCount": 0
+        },
+        "label": "login:adminA",
+        "at": "2026-12-11T04:25:47.161Z"
+      }
+    },
+    {
+      "name": "ROLE_CHANGE_COACH_TO_ADMIN",
+      "status": "PASS"
+    },
+    {
+      "name": "BRANCH_CHANGE",
+      "status": "PASS",
+      "snapshot": {
+        "sdk": {
+          "getDocCalls": 2,
+          "getDocsCalls": 0,
+          "onSnapshotAttach": 1,
+          "onSnapshotDetach": 0,
+          "activeSnapshotListeners": 1,
+          "activeListenerPeak": 1,
+          "authObserverAttach": 1,
+          "userDocReads": 1,
+          "queryPaths": {
+            "users/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1,
+            "clubs/R121CD_CLUB_A/coaches/k1UUv1Uno5tQjfzTs47rGFay0Kri": 1
+          },
+          "snapshotPaths": {
+            "clubs/R121CD_CLUB_A": 1
+          },
+          "hooks": {
+            "userGetDocDelayMs": 0
+          },
+          "userReadStartedAt": 1796963151012
+        },
+        "auth": {
+          "ready": true,
+          "uid": "k1UUv1Uno5tQjfzTs47rGFay0Kri",
+          "role": "coach",
+          "clubId": "R121CD_CLUB_A",
+          "coachBranch": "CS2",
+          "verifiedAt": 1796963151056,
+          "generation": 2,
+          "source": "users/{uid}",
+          "reason": "commit",
+          "activeBranch": "CS2",
+          "primaryCoachBranch": "CS2",
+          "allowedBranches": [
+            "CS1",
+            "CS2"
+          ],
+          "branchSelectionPending": false,
+          "branchGeneration": 2,
+          "assignmentVersion": "r121cd-branch-1796963150028"
+        },
+        "role": "coach",
+        "branch": "CS2",
+        "clubId": "R121CD_CLUB_A",
+        "listeners": {
+          "totalRegistered": 1,
+          "totalRemoved": 0,
+          "duplicatePrevented": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "createErrors": 0,
+          "legacyActiveListeners": 0,
+          "legacyActiveListenerAdded": 0,
+          "activeCount": 1,
+          "byOwner": {
+            "club": 1
+          },
+          "byScope": {
+            "global": 1
+          },
+          "snapshotCountByKey": {},
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "clubId": "R121CD_CLUB_A",
+              "sessionId": "2",
+              "snapshotCount": 0,
+              "ageMs": 16,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority",
+              "removed": false
+            }
+          ]
+        },
+        "listenerDebug": {
+          "activeCount": 1,
+          "legacyActiveListeners": 0,
+          "duplicateAttempted": 0,
+          "duplicatePreventedBeforeCreate": 0,
+          "duplicateAutoUnsubbed": 0,
+          "unsubscribeErrors": 0,
+          "sessionId": null,
+          "activeEntries": [
+            {
+              "key": "global:club:R121CD_CLUB_A",
+              "owner": "club",
+              "scope": "global",
+              "tabId": "",
+              "snapshotCount": 0,
+              "ageMs": 16,
+              "lastSnapAgo": "never",
+              "reason": "v5u6h5-club-bootstrap-realtime-authority"
+            }
+          ]
+        },
+        "page": {
+          "label": "branch-change",
+          "contextReadyCount": 0,
+          "dbReadyCount": 0,
+          "loginEvents": 0,
+          "staleCallbackDropCount": 0
+        },
+        "label": "login:coachA",
+        "at": "2026-12-11T04:25:51.074Z"
+      }
+    }
+  ],
+  "at": "2026-12-11T04:26:17.426Z"
+}

@@ -2,8 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { runtimeHash } from './v11r2/cutover.mjs';
+import { R13A2D_RUNTIME_SHA256 } from './r13a-current-test/r13a2d-candidate-authority.mjs';
 
 const ROOT = process.cwd();
+const currentA2D = runtimeHash(ROOT) === R13A2D_RUNTIME_SHA256;
 const EXPECT = process.env.R13A_EXPECT || 'green';
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => {
@@ -174,7 +177,7 @@ try {
   fs.writeFileSync(tmp, harness.replace(marker, scenario + '\n' + marker));
   const run = spawnSync(process.execPath, [tmp], {
     cwd: ROOT,
-    env: { ...process.env, ROOT, EXPECT: 'green', R13A_EXPECT: EXPECT },
+    env: { ...process.env, ROOT, EXPECT: 'green', R13A_EXPECT: EXPECT, R13A_CURRENT_RUNTIME: currentA2D ? 'R13A2D' : '' },
     encoding: 'utf8',
     maxBuffer: 30 * 1024 * 1024,
   });

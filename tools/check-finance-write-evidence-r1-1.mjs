@@ -92,12 +92,30 @@ getDocsCalls=0;
 delayMs=20;
 const [s1,s2]=await Promise.all([FinanceService.getCompleteMonthEvidence({month}),FinanceService.getCompleteMonthEvidence({month})]);
 ok('EVIDENCE_SINGLE_FLIGHT',s1.serverComplete && s2.serverComplete && getDocsCalls===1);
-for (const [label,key] of [['CLUB','clubId'],['SESSION','generation']]) {
+// Club/principal changes invalidate evidence. A generation-only bump for the same
+// verified principal is diagnostic revalidation and must not cancel an in-flight write.
+{
     const stale=FinanceService.getCompleteMonthEvidence({month});
     await sleep(2);
-    window.__verifiedAuthContextState={...actor,[key]:key==='clubId'?'club-B':8};
+    window.__verifiedAuthContextState={...actor,clubId:'club-B'};
     e=await stale;
-    ok('EVIDENCE_'+label+'_STALE',e.serverComplete===false && e.code==='FINANCE_EVIDENCE_CONTEXT_STALE');
+    ok('EVIDENCE_CLUB_STALE',e.serverComplete===false && e.code==='FINANCE_EVIDENCE_CONTEXT_STALE');
+    window.__verifiedAuthContextState=actor;
+}
+{
+    const samePrincipal=FinanceService.getCompleteMonthEvidence({month});
+    await sleep(2);
+    window.__verifiedAuthContextState={...actor,generation:8};
+    e=await samePrincipal;
+    ok('EVIDENCE_SAME_PRINCIPAL_REVALIDATION_REVALIDATES_MONTH_CERTIFICATE',e.serverComplete===false && e.code==='finance/coverage-changed',JSON.stringify({serverComplete:e.serverComplete,code:e.code}));
+    window.__verifiedAuthContextState=actor;
+}
+{
+    const stale=FinanceService.getCompleteMonthEvidence({month});
+    await sleep(2);
+    window.__verifiedAuthContextState={...actor,uid:'u2'};
+    e=await stale;
+    ok('EVIDENCE_PRINCIPAL_STALE',e.serverComplete===false && e.code==='FINANCE_EVIDENCE_CONTEXT_STALE');
     window.__verifiedAuthContextState=actor;
 }
 delayMs=0;
@@ -119,10 +137,14 @@ window.TransactionDeleteIntegrity={analyzeTransactionDeleteImpact(tx){return{val
 let atomic=0,deleted=0,profileUpdates=0,completeReads=0,legacyReconcile=0; let evidenceRows=[], evidenceFail=false, currentComplete=false;
 const fwOpCtx=()=>({clubId:window.__store.clubId,uid:'u1',generation:window.__verifiedAuthContextState?.generation??7,sessionEpoch:window.__verifiedAuthContextState?.sessionEpoch??11,authGeneration:window.__verifiedAuthContextState?.authGeneration??13});const fwOpCurrent=c=>!!c&&c.clubId===window.__store.clubId&&(c.generation??7)===(window.__verifiedAuthContextState?.generation??7);
 window.FinanceService={
- captureFinancialWriteContext:fwOpCtx,isFinancialWriteContextCurrent:fwOpCurrent,financialWriteContextToken:c=>[c.clubId,c.uid,c.generation,c.sessionEpoch,c.authGeneration].join('|'),captureWriteEvidenceContext:(month,c)=>({...c,month,readMode:'legacy'}),isWriteEvidenceContextCurrent:c=>fwOpCurrent(c)&&c.readMode==='legacy',
+ captureFinancialWriteContext:fwOpCtx,isFinancialWriteContextCurrent:fwOpCurrent,financialWriteContextToken:c=>[c.clubId,c.uid,c.role||''].join('|'),captureWriteEvidenceContext:(month,c)=>({...c,month,readMode:'legacy'}),isWriteEvidenceContextCurrent:c=>fwOpCurrent(c)&&c.readMode==='legacy',
  getRuntimeTransactionRowsForEvidence(){return window.__store.transactions||[]},getCurrentMonthEvidenceForWrite({month}){return{verifiedMonths:[month],strictCurrentCoverageComplete:currentComplete,serverComplete:currentComplete,contextStillCurrent:true,rows:window.__store.transactions||[],context:{clubId:'club-A',month,readMode:'legacy'}}},
  async getCompleteMonthEvidence({month,months=[month]}){completeReads++;return evidenceFail?{serverComplete:false,contextStillCurrent:true,rows:[],code:'SERVER_EVIDENCE_UNVERIFIED'}:{serverComplete:true,verifiedMonths:months,contextStillCurrent:true,rows:evidenceRows,context:{clubId:'club-A',month,readMode:'legacy'}}},
- async commitAtomicWritePlan(plan){atomic++;return{txIds:['newtx'+atomic]}},_arrayUnion:(...x)=>({x}),async addFeeAuditSilent(){return{ok:true}},async deleteTransaction(){deleted++},async updateProfileAfterTxDelete(){profileUpdates++}
+ async getTuitionProfileForWrite({studentName}={}){completeReads++;return{profile:{...(window.__store.profiles[studentName]||{}),id:studentName},assertCurrent(){if(!fwOpCurrent(fwOpCtx()))throw Object.assign(new Error('stale'),{code:'finance/write-context-stale'})}}},
+ async getTuitionProfileForDelete({studentName}={}){completeReads++;return{profile:{...(window.__store.profiles[studentName]||{}),id:studentName},assertCurrent(){if(!fwOpCurrent(fwOpCtx()))throw Object.assign(new Error('stale'),{code:'finance/write-context-stale'})}}},
+ async getTuitionReceiptEvidenceForWrite(){completeReads++;return{serverComplete:!evidenceFail,readCount:2,rows:evidenceRows.map(x=>({...x})),assertCurrent(){if(!fwOpCurrent(fwOpCtx()))throw Object.assign(new Error('stale'),{code:'finance/write-context-stale'})}}},
+ async commitAtomicWritePlan(plan){atomic++;return{txIds:['newtx'+atomic]}},_arrayUnion:(...x)=>({x}),async addFeeAuditSilent(){return{ok:true}},async deleteTransaction(){deleted++},async updateProfileAfterTxDelete(){profileUpdates++},
+ async deleteTuitionReceiptAtomic(args){deleted++;profileUpdates++;const profile=window.__store.profiles[args.studentName];if(profile){profile.paidUntil=args.nextPaidUntil;profile.paidMonths=[...(args.nextPaidMonths||[])]}return{ok:true,transactionDeleted:true,primaryCommitted:true,txId:args.txId,paidUntil:args.nextPaidUntil,paidMonths:[...(args.nextPaidMonths||[])],removedMonths:[...(args.monthsToRemove||[])],mutationRevision:'fixture-delete'};}
 };
 window.reconcileStudentTuitionAfterDeletedTransaction=async()=>{legacyReconcile++};
 const tmod=await import(`../js/core/tuitionCommandBoundary.js?fwgate=${Date.now()}`);tmod.initTuitionCommandBoundary();const B=window.TuitionCommandBoundary;
@@ -134,12 +156,18 @@ for (const count of [1,3,6,9,12]) { const months=Array.from({length:count},(_,i)
 window.__store.profiles['Nguyen A']={profileId:'p1',tuitionFee:100000,paidUntil:'2026-05',paidMonths:['2026-05']};window.__store.transactions=[];currentComplete=false;evidenceFail=false;evidenceRows=[{id:'server-pay',type:'Học phí',description:'Nguyen A',profileId:'p1',packageMonths:['2026-09'],txMonth:'2026-09',amount:100000}];atomic=0;d=await B.collectTuition({studentName:'Nguyen A',months:['2026-09'],branch:'CS1',amount:100000});ok('QUICKPAY_EXISTING_SERVER_TX_BLOCKS_DUPLICATE',d.alreadySettled===true&&atomic===0);
 // failure zero write
 window.__store.transactions=[];evidenceRows=[];evidenceFail=true;atomic=0;d=await B.collectTuition({studentName:'Nguyen A',months:['2026-10'],branch:'CS1',amount:100000});ok('SERVER_EVIDENCE_FAILURE_CAUSES_ZERO_WRITE',d.blocked===true&&atomic===0);
-// delete alternative preserves profile
-evidenceFail=false;evidenceRows=[{id:'alt',amount:100000,type:'Học phí',description:'Nguyen A',profileId:'p1',packageMonths:['2026-09'],txMonth:'2026-09'}];profileUpdates=0;legacyReconcile=0;d=await B.deleteTuitionTransaction({txId:'del1',transaction:{id:'del1',amount:100000,type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('ALTERNATIVE_PAYMENT_PRESERVES_PAIDMONTH_AND_PAIDUNTIL',d.ok===true&&profileUpdates===0&&legacyReconcile===0);
-// delete true removal writes once
-evidenceRows=[];profileUpdates=0;d=await B.deleteTuitionTransaction({txId:'del2',transaction:{id:'del2',amount:100000,type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('TRUE_UNCOVERED_MONTH_REMOVED_WITH_SINGLE_WRITER',d.ok===true&&profileUpdates===1&&legacyReconcile===0);
-// delete evidence fail: delete done, no profile lowering
-evidenceFail=true;profileUpdates=0;d=await B.deleteTuitionTransaction({txId:'del3',transaction:{id:'del3',amount:100000,type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('EVIDENCE_FAILURE_DOES_NOT_LOWER_PROFILE',d.transactionDeleted===true&&d.profileReconcileVerified===false&&profileUpdates===0);
+// Delete now verifies the exact receipt + all bounded profile receipt lanes before the
+// destructive atomic reversal. An alternative receipt for the same month preserves payment.
+window.__store.profiles['Nguyen A']={profileId:'p1',tuitionFee:100000,paidUntil:'2026-09',paidMonths:['2026-05','2026-09']};
+evidenceFail=false;evidenceRows=[
+ {id:'del1',amount:100000,type:'Học phí',description:'Nguyen A',profileId:'p1',packageMonths:['2026-09'],txMonth:'2026-09'},
+ {id:'alt',amount:100000,type:'Học phí',description:'Nguyen A',profileId:'p1',packageMonths:['2026-09'],txMonth:'2026-09'}
+];profileUpdates=0;legacyReconcile=0;deleted=0;d=await B.deleteTuitionTransaction({txId:'del1',transaction:{id:'del1',profileId:'p1',amount:100000,type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('ALTERNATIVE_PAYMENT_PRESERVES_PAIDMONTH_AND_PAIDUNTIL',d.ok===true&&profileUpdates===1&&deleted===1&&d.returnedDebtMonths.length===0&&window.__store.profiles['Nguyen A'].paidMonths.includes('2026-09')&&legacyReconcile===0);
+// When the deleted receipt is the only evidence, one atomic writer removes the month.
+window.__store.profiles['Nguyen A']={profileId:'p1',tuitionFee:100000,paidUntil:'2026-09',paidMonths:['2026-05','2026-09']};
+evidenceRows=[{id:'del2',amount:100000,type:'Học phí',description:'Nguyen A',profileId:'p1',packageMonths:['2026-09'],txMonth:'2026-09'}];profileUpdates=0;deleted=0;d=await B.deleteTuitionTransaction({txId:'del2',transaction:{id:'del2',profileId:'p1',amount:100000,type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}});ok('TRUE_UNCOVERED_MONTH_REMOVED_WITH_SINGLE_WRITER',d.ok===true&&profileUpdates===1&&deleted===1&&d.returnedDebtMonths.includes('2026-09')&&legacyReconcile===0);
+// Evidence failure is fail-closed before delete/profile mutation.
+evidenceFail=true;evidenceRows=[{id:'del3',amount:100000,type:'Học phí',description:'Nguyen A',profileId:'p1',packageMonths:['2026-09'],txMonth:'2026-09'}];profileUpdates=0;deleted=0;let deleteEvidenceBlocked=false;try{await B.deleteTuitionTransaction({txId:'del3',transaction:{id:'del3',profileId:'p1',amount:100000,type:'Học phí',description:'Nguyen A',packageMonths:['2026-09'],txMonth:'2026-09'}})}catch(error){deleteEvidenceBlocked=error?.code==='tuition/delete-receipts-unverified'}ok('EVIDENCE_FAILURE_BLOCKS_BEFORE_DELETE_OR_PROFILE_LOWERING',deleteEvidenceBlocked&&deleted===0&&profileUpdates===0);
 // exam resolver server existing, failure
 window.FinanceService=FinanceService;window.__store.profiles={'Nguyen A':{profileId:'p1'}};window.getCanonicalStudentName=(x)=>x;window.buildCanonicalExamPaymentLedger=({month,transactions})=>{const found=(transactions||[]).find(t=>(t.type==='Lệ phí thi'||t.examAmount>0)&&t.txMonth===month);return{byName:found?{'Nguyen A':found}:{}}};
 resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',studentName:'Nguyen A',profileId:'p1',txMonth:'2026-09',amount:250000}],metadata:trusted}],byDate:[{rows:[],metadata:trusted}],byPackageMonth:[{rows:[],metadata:trusted}]};d=await FinanceService.resolveExamPaymentForWrite({profile:{profileId:'p1'},studentName:'Nguyen A',month:'2026-09'});if (usesTypedQuarterContract()) {
@@ -159,7 +187,7 @@ resetCoverage();sourcePages={byTxMonth:[{rows:[{id:'exam1',type:'Lệ phí thi',
     const verified=await FinanceService.loadExamQuarterEvidence();
     d=await FinanceService.resolveExamPaymentForWrite({studentName:'nguyen-a',amount:250000});
     ok('QUICKCOLLECT_VERIFIED_QUARTER_POSITIVE_ZERO_WRITE_DECISION',
-        verified?.verifiedComplete===true && verified.ledger.count===1 && d.status==='PAID' && d.period==='2026-Q3' && d.source==='verified-quarter-positive');
+        verified?.verifiedComplete===true && verified.ledger.count===1 && d.status==='PAID' && d.period==='2026-Q3' && d.source==='quarter-positive-receipt',JSON.stringify({verifiedComplete:verified?.verifiedComplete,ledgerCount:verified?.ledger?.count,decision:d}));
     delete window.__store.currentUser;
     delete window._fb_init.getDocsFromServer;
     delete window._fb_init.getCountFromServer;

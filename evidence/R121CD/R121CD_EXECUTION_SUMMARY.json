@@ -1,0 +1,97 @@
+{
+  "status": "PASS",
+  "steps": [
+    {
+      "id": "01_critical_structured",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121/run-critical-structured.mjs",
+      "started": "2026-12-11T04:24:34.609Z",
+      "ended": "2026-12-11T04:24:48.743Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/01_critical_structured.log"
+    },
+    {
+      "id": "02_financial_fixture",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121cd-financial/fixture.mjs D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_FINANCIAL_FIXTURE.json",
+      "started": "2026-12-11T04:24:48.746Z",
+      "ended": "2026-12-11T04:24:55.976Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/02_financial_fixture.log"
+    },
+    {
+      "id": "02a_exam_cancel_ack_recovery",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121cd/exam-cancel-ack-recovery.mjs",
+      "started": "2026-12-11T04:24:55.976Z",
+      "ended": "2026-12-11T04:24:56.080Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/02a_exam_cancel_ack_recovery.log"
+    },
+    {
+      "id": "03_financial_browser",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121cd-financial/browser-financial.mjs D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_FINANCIAL_FIXTURE.json D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_FINANCIAL_BROWSER_REGRESSION.json",
+      "started": "2026-12-11T04:24:56.080Z",
+      "ended": "2026-12-11T04:25:17.610Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/03_financial_browser.log"
+    },
+    {
+      "id": "04_auth_fixture",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121cd/fixture.mjs D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_FIXTURE.json",
+      "started": "2026-12-11T04:25:17.612Z",
+      "ended": "2026-12-11T04:25:19.475Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/04_auth_fixture.log"
+    },
+    {
+      "id": "05_browser_regression",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121cd/browser-regression.mjs D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_FIXTURE.json D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_BROWSER_REGRESSION.json",
+      "started": "2026-12-11T04:25:19.476Z",
+      "ended": "2026-12-11T04:25:29.660Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/05_browser_regression.log"
+    },
+    {
+      "id": "06_auth_session",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121cd/browser-auth-session.mjs D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_FIXTURE.json D:\\A9R18_R151_R121F_WORK\\production-source\\evidence\\R121CD\\R121CD_AUTH_SESSION_MATRIX.json",
+      "started": "2026-12-11T04:25:29.663Z",
+      "ended": "2026-12-11T04:26:00.941Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/06_auth_session.log"
+    },
+    {
+      "id": "07_final_critical_structured",
+      "command": "C:\\Program Files\\nodejs\\node.exe tools/r121/run-critical-structured.mjs",
+      "started": "2026-12-11T04:26:00.945Z",
+      "ended": "2026-12-11T04:26:17.423Z",
+      "exitCode": 0,
+      "status": "PASS",
+      "error": null,
+      "logPath": "evidence/R121CD/raw/07_final_critical_structured.log"
+    }
+  ],
+  "baselineVerified": true,
+  "canonicalR121BPass": true,
+  "cRegression": "PASS",
+  "dAuthSession": "PASS",
+  "productionRequestCount": 0,
+  "runtimeChangeCount": 4,
+  "rulesChangeCount": 0,
+  "sourceRuntimeSha256": "7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057",
+  "rulesSha256": "8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd",
+  "patchId": "R121CD_EXAM_CANCEL_ACK_RECOVERY_V12",
+  "nextPhase": "R12.1-E PERFORMANCE BASELINE",
+  "at": "2026-12-11T04:26:17.432Z"
+}

@@ -1,0 +1,14 @@
+{
+  "status": "PASS",
+  "newReaderOwner": false,
+  "newWriterOwner": false,
+  "newListenerOwner": false,
+  "staticStartupCallSiteBaseline": {
+    "getDoc": 22,
+    "getDocs": 38,
+    "onSnapshot": 16
+  },
+  "productionRuntimeChanged": true,
+  "changeScope": "exam cancellation ACK recovery only; no new normal-path reader/writer/listener owner",
+  "at": "2026-12-11T04:26:17.428Z"
+}

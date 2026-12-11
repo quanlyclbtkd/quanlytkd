@@ -1,0 +1,156 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "TUITION_DELETE_1_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_2_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_3_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-09"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_6_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-06"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_9_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-03"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_12_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2025-12"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_CROSS_YEAR",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_NON_LATEST",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [
+          "2026-10",
+          "2026-12"
+        ],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_OVERLAPPING_COVERAGE",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [
+          "2026-09",
+          "2026-12"
+        ],
+        "paidUntil": "2026-09"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_PARTIALLY_OVERLAPPED",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [
+          "2026-10",
+          "2026-12"
+        ],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_LEGACY_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_LEGACY_PAYMENT_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_LEGACY_TX_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_RECOLLECT_AFTER_DELETE",
+      "status": "PASS",
+      "commandPath": "window.quickPay"
+    },
+    {
+      "name": "TUITION_DELETE_DUPLICATE_ACTION",
+      "status": "PASS",
+      "result": false,
+      "failClosed": true
+    }
+  ],
+  "at": "2026-12-11T16:29:31.948Z"
+}

@@ -3,7 +3,7 @@ import { usesTypedQuarterContract, typedQuarterSnapshot, serverSnapshot } from '
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-const ROOT=process.env.ROOT||process.cwd();const currentQuarter=usesTypedQuarterContract(ROOT);let pass=0,fail=0;
+const ROOT=process.env.ROOT||process.cwd();const currentQuarter=usesTypedQuarterContract(ROOT);const currentA2D=process.env.R13A_CURRENT_RUNTIME==='R13A2D';let pass=0,fail=0;
 const check=(n,ok,d='')=>{console.log(`${ok?'PASS':'FAIL'} ${n}${d?` :: ${d}`:''}`);ok?pass++:fail++};
 class El{constructor(id='',v=''){this.id=id;this.value=v;this.style={display:'flex'};this.dataset={};this.options=[];this.checked=false;this.textContent='';this.innerHTML='';}addEventListener(){}focus(){}reset(){globalThis.__effects.push({kind:'reset',club:window.__store.clubId,id:this.id})}}
 function setCtx(club='A',generation=1){window.__store.clubId=club;window.__store.colRef={path:`clubs/${club}/transactions`,club};window.currentClubId=club;window.__verifiedAuthContextState={ready:true,uid:'u',clubId:club,role:'admin',generation,sessionEpoch:1,authGeneration:1}}
@@ -75,7 +75,7 @@ function assertPrimaryExamPlan(operations) {
     if (operations.length!==2 || !operations[0].path.startsWith('clubs/A/transactions/')
         || operations[1].path!=='clubs/A/examObligations/2026-Q4/participants/S'
         || operations[1].payload?.receiptId!==operations[0].path.split('/').at(-1)
-        || operations[1].payload?.authorityRevision!=='fixture-r14') throw Error('Unexpected Exam plan');
+        || operations[1].payload?.authorityRevision!==(currentA2D?'direct-payment-v1':'fixture-r14')) throw Error('Unexpected Exam plan');
 }
 async function init(tag) {
     const file=path.join(ROOT,'js/modules/finance.js');
@@ -125,7 +125,7 @@ r=await qError();check('QUICKEXAM_REAL_FAILURE_REMAINS_FAILURE',r.ok===false&&r.
 }
 r=await other('B');check('OTHER_INCOME_A_ACK_SWITCH_B_ZERO_B_RESET',r.ok===true&&!r.effects.some(x=>x.kind==='reset'&&x.club==='B'),JSON.stringify(r.effects));check('OTHER_INCOME_A_ACK_SWITCH_B_ZERO_B_TOGGLE',!r.effects.some(x=>x.kind==='toggle'&&x.club==='B'));check('OTHER_INCOME_A_ACK_SWITCH_B_PRIMARY_SUCCESS',r.ok===true);
 r=await other('none');check('OTHER_INCOME_A_TO_A_NORMAL',r.ok===true&&r.effects.some(x=>x.kind==='reset'&&x.club==='A')&&r.effects.some(x=>x.kind==='toggle'&&x.club==='A'));
-r=await other('auth');check('OTHER_INCOME_SAME_CLUB_NEW_AUTH_GENERATION_TAIL_STALE',r.ok===true&&!r.effects.some(x=>x.kind==='reset'));
+r=await other('auth');check(currentA2D?'OTHER_INCOME_SAME_PRINCIPAL_REVALIDATION_TAIL_CONTINUES':'OTHER_INCOME_SAME_CLUB_NEW_AUTH_GENERATION_TAIL_STALE',currentA2D ? (r.ok===true&&r.effects.some(x=>x.kind==='reset'&&x.club==='A')) : (r.ok===true&&!r.effects.some(x=>x.kind==='reset')));
 r=await other('none',true);check('OTHER_INCOME_REAL_FAILURE_REMAINS_FAILURE',r.ok===false&&r.effects.some(x=>x.kind==='toast'&&/Không thể lưu/.test(x.msg)));
 r=await expCreate(false,'B');check('EXPENSE_CREATE_A_ACK_SWITCH_B_ZERO_B_RESET',r.ok===true&&!r.effects.some(x=>x.kind==='reset'&&x.club==='B'));check('EXPENSE_CREATE_A_ACK_SWITCH_B_PRIMARY_SUCCESS',r.ok===true);
 r=await expCreate(false,'none');check('EXPENSE_CREATE_A_TO_A_NORMAL',r.ok===true&&r.effects.some(x=>x.kind==='reset'&&x.club==='A'));

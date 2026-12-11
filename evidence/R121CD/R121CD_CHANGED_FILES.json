@@ -1,0 +1,22 @@
+{
+  "status": "PASS",
+  "runtimeChangedFiles": [
+    "js/services/examCancellationTransaction.js",
+    "public/js/services/examCancellationTransaction.js",
+    "js/services/finance.service.js",
+    "public/js/services/finance.service.js"
+  ],
+  "rulesChangedFiles": [],
+  "testAndHandoffAdded": [
+    "firebase.r121cd.json",
+    "tools/r121cd/**",
+    "tools/r121cd-financial/**",
+    "handoff/R121CD_CLOSURE/**",
+    "evidence/R121CD/**"
+  ],
+  "runtimeChangeCount": 4,
+  "rulesChangeCount": 0,
+  "financialRuntimeFrozen": true,
+  "patchId": "R121CD_EXAM_CANCEL_ACK_RECOVERY_V12",
+  "at": "2026-12-11T04:26:17.428Z"
+}

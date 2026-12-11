@@ -1,0 +1,9 @@
+{
+  "status": "HISTORICAL_PERMISSION_ERROR_NOT_REPRODUCED_IN_EXECUTED_LOCAL_CASES",
+  "historicalDeleteError": "NOT_REPRODUCED",
+  "localFinancialAcceptance": "PASS",
+  "hostedAcceptanceRequired": true,
+  "runtimePatchApplied": false,
+  "rulesPatchApplied": true,
+  "at": "2026-12-11T16:29:31.954Z"
+}

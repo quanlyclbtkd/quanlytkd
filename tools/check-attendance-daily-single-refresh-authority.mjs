@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkerRuntimeProfile } from './r15-cancellation/test-authority.mjs';
+import { verifyCurrentAttendanceTest } from './r13a-current-test/authority.mjs';
+import { buildTag } from './v11r2/import-graph.mjs';
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -73,7 +75,8 @@ check(app.includes("renderDailyFromRam('legacy-renderApp-profile-presentation')"
 // never pin runtime backwards to A6/V5U6D merely to satisfy a retired tag.
 const attendanceEventImports = Array.from(main.matchAll(/import\s*\{\s*initAttendanceEvents\s*\}\s*from\s*['"]\.\/events\/attendance\.events\.js\?v=([a-z0-9-]+)['"]/g));
 check(attendanceEventImports.length === 1 && count(main, /if\s*\(guardOnce\('initAttendanceEvents'\)\)\s*initAttendanceEvents\(\)/g) === 1, 'canonical attendance event layer is mounted once by main');
-const sourceIdentity = checkerRuntimeProfile(root).identity;
+const currentR13A = fs.existsSync(path.join(root, 'tools/r13a-current-test/R13A_AUTHORITY_MANIFEST.json'));
+const sourceIdentity = (currentR13A ? verifyCurrentAttendanceTest(root, import.meta.url) : checkerRuntimeProfile(root)).identity;
 // Source identity authenticates main/tabs bytes; derive active dependency tokens
 // from those accepted sources instead of assuming a retired single-lineage tag.
 const nestedImporterToken = /\.\/ui\/render\.js\?v=([^"']+)/.exec(main)?.[1] || '';
@@ -82,7 +85,11 @@ const _tabsSourceForToken = read('js/ui/tabs.js');
 const listenerToken = /attendance\.listeners\.js\?v=([^"']+)/.exec(_tabsSourceForToken)?.[1] || '';
 check(main.includes(`./ui/render.js?v=${nestedImporterToken}`) && main.includes(`./ui/tabs.js?v=${tabsToken}`) && read('js/ui/tabs.js').includes(`attendance.listeners.js?v=${listenerToken}`), 'nested importer cache keys match each dependency in the exact accepted source lineage');
 check(!/id="(?:att_date|att_branch|att_belt|att_shift|chk_show_all_att)"[^>]*onchange=/.test(index), 'attendance filter controls have no duplicate inline onchange owner');
-check(main.includes("window.APP_BUILD_VERSION = '4K-6V5U6D-attendance-daily-single-refresh-authority-20260813'"), 'runtime build version is exactly V5U6D');
+// R121G carries the old tag in a comment, not as the active assignment.
+// Preserve the historical assertion on the historical path; require the parsed
+// assignment to equal the independently pinned current build on this path.
+if (currentR13A) check(buildTag(main).tag === sourceIdentity.buildTag, 'active runtime build version matches the independently pinned R121G tag');
+else check(main.includes("window.APP_BUILD_VERSION = '4K-6V5U6D-attendance-daily-single-refresh-authority-20260813'"), 'runtime build version is exactly V5U6D');
 check(pkg.scripts?.['check:attendance-daily-single-refresh-authority'] === 'node tools/check-attendance-daily-single-refresh-authority.mjs', 'package exposes the V5U6D gate');
 check(pkg.scripts?.precheck?.includes('check:attendance-daily-single-refresh-authority') && pkg.scripts?.['precheck:all']?.includes('check:attendance-daily-single-refresh-authority') && pkg.scripts?.['precheck:all:critical']?.includes('check:attendance-daily-single-refresh-authority'), 'default/full/critical suites include the V5U6D gate through npm pre-hooks');
 check(count(attendance, /\bgetDoc(?:s)?\s*\(/g) === 0, 'orchestrator/reconciliation module introduces no Firestore read owner');

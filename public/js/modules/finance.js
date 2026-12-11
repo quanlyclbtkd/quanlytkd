@@ -561,6 +561,14 @@ export function initFinance() {
                     });
                     if (tuitionDecision.status === 'PAID')
                         return { alreadySettled: true, settlement: tuitionDecision.settlement };
+                    const verifiedProfile = tuitionDecision.profile;
+                    if (!verifiedProfile || typeof verifiedProfile !== 'object') {
+                        throw Object.assign(
+                            new Error('Không xác minh được hồ sơ học phí hiện tại. Khoản thu chưa được ghi.'),
+                            { code: 'tuition/profile-not-verified' }
+                        );
+                    }
+                    const verifiedBranch = String(verifiedProfile.branch || 'CS1').trim() || 'CS1';
                     if (!_finCtxCurrent(ctx))
                         throw Object.assign(new Error('Financial write context stale'), { code: 'finance/write-context-stale' });
 
@@ -599,7 +607,7 @@ export function initFinance() {
                         transactions: [{ data: finalTx, examIntent, reason: 'transaction-form-tuition' }],
                         profileUpdates: [{
                             studentName: name,
-                            guardTuition: { studentName:name, targetMonths:monthsToRecord, branch:profile.branch || 'CS1', profileId:name },
+                            guardTuition: { studentName:name, targetMonths:monthsToRecord, branch:verifiedBranch, profileId:name },
                             data: { paidUntil, paidMonths: FinanceService._arrayUnion(...monthsToRecord) },
                         }],
                     });

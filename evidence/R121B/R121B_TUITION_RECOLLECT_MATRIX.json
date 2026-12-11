@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "TUITION_RECOLLECT_AFTER_DELETE",
+      "status": "PASS",
+      "commandPath": "window.quickPay"
+    }
+  ],
+  "at": "2026-12-11T16:29:31.949Z"
+}

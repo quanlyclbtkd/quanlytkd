@@ -113,7 +113,7 @@ import { LegacyRenderEntrypoints }            from './core/legacyRenderEntrypoin
 import { InlineHandlerAudit }                from './core/inlineHandlerAudit.js';
 import { EventActionBridge, initEventActionBridge } from './ui/eventActionBridge.js';
 import { initLegacyUiShell }                  from './ui/legacyUiShell.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23';
-import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r13a2c-attendance-excel-reader-compat-20261211";
 import { store, resetStore, installSemanticSourceEpochBridge } from './store.js';
 import { initFirebase }                        from "./firebase/config.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { showToast, registerToastGlobal }      from './ui/toast.js';
@@ -365,7 +365,7 @@ import {
     debugSearchPerformance,
 } from './modules/searchRuntime.js?v=student-given-name-priority-20260811-v5u3';
 // Compatibility marker: ./modules/finance.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
-import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r13a2d-finance-verified-profile-guard-20261211";
 import { initInventory }                              from "./modules/inventory.js?v=a9r18-r15-1-inventory-sync-20261206";
 // Compatibility marker: from './modules/attendance.js'
 import { initAttendance }                             from "./modules/attendance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";

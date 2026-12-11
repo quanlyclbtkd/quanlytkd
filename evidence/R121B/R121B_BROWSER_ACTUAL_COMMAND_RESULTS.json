@@ -1,0 +1,296 @@
+{
+  "status": "PASS",
+  "sdk": "firebase-web-10.7.1-vendored",
+  "actualCommandPaths": true,
+  "cases": [
+    {
+      "name": "TUITION_DELETE_1_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_2_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_3_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-09"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_6_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-06"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_9_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-03"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_12_MONTHS",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2025-12"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_CROSS_YEAR",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_LEGACY_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_LEGACY_PAYMENT_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_LEGACY_TX_MONTH",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [],
+        "paidUntil": "2026-11"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_NON_LATEST",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [
+          "2026-10",
+          "2026-12"
+        ],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_OVERLAPPING_COVERAGE",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [
+          "2026-09",
+          "2026-12"
+        ],
+        "paidUntil": "2026-09"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_DELETE_PARTIALLY_OVERLAPPED",
+      "status": "PASS",
+      "commandPath": "window.deleteTx",
+      "expected": {
+        "paidMonths": [
+          "2026-10",
+          "2026-12"
+        ],
+        "paidUntil": "2026-10"
+      },
+      "auditSchema": "tuition-delete-audit-v4"
+    },
+    {
+      "name": "TUITION_RECOLLECT_AFTER_DELETE",
+      "status": "PASS",
+      "commandPath": "window.quickPay"
+    },
+    {
+      "name": "TUITION_DELETE_DUPLICATE_ACTION",
+      "status": "PASS",
+      "result": false,
+      "failClosed": true
+    },
+    {
+      "name": "COACH_A_DELETE_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "commandPath": "window.deleteTx",
+      "setup": "auth-only-local-mirror"
+    },
+    {
+      "name": "ADMIN_B_CROSS_CLUB_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "commandPath": "window.deleteTx",
+      "setup": "auth-only-local-mirror"
+    },
+    {
+      "name": "UNAUTHENTICATED_DENIED",
+      "status": "EXPECTED_DENIAL",
+      "commandPath": "window.deleteTx"
+    },
+    {
+      "name": "TUITION_DELETE_STALE_CAS_ACTUAL_COMMAND",
+      "status": "PASS",
+      "failClosed": true,
+      "commandPath": "window.deleteTx"
+    },
+    {
+      "name": "TUITION_DELETE_CONCURRENT_DELETE",
+      "status": "PASS",
+      "results": [
+        false,
+        true
+      ],
+      "oneCommit": true
+    },
+    {
+      "name": "TUITION_DELETE_CONCURRENT_PAYMENT",
+      "status": "PASS",
+      "deleteResult": true,
+      "payResult": true,
+      "activeReceipts": 0,
+      "canonical": true
+    },
+    {
+      "name": "TUITION_DELETE_NETWORK_INTERRUPTION",
+      "status": "PASS",
+      "offlineSettled": true,
+      "finalResult": false,
+      "stateConsistent": true
+    },
+    {
+      "name": "EXAM_CANCEL_PURE",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_CURRENT_QUARTER",
+      "status": "PASS",
+      "sameEvidence": true
+    },
+    {
+      "name": "EXAM_CANCEL_MIXED",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_QUARTER_ROLLOVER",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_HISTORICAL_QUARTER",
+      "status": "PASS",
+      "commandPath": "confirmExamCancellationDirect"
+    },
+    {
+      "name": "EXAM_CANCEL_MULTI_STUDENT",
+      "status": "PASS",
+      "otherStudentUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_STALE_AUTHORITY",
+      "status": "EXPECTED_DENIAL",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_MISSING_COVERAGE",
+      "status": "EXPECTED_DENIAL",
+      "protectedStateUnchanged": true
+    },
+    {
+      "name": "EXAM_CANCEL_DUPLICATE_ACTION",
+      "status": "PASS",
+      "secondResult": true,
+      "auditUnchanged": true
+    },
+    {
+      "name": "EXAM_RECOLLECT_AFTER_CANCEL",
+      "status": "PASS",
+      "commandPath": "window.quickCollectExam"
+    },
+    {
+      "name": "EXAM_CANCEL_CONCURRENT_COLLECTION",
+      "status": "PASS",
+      "cancel": true,
+      "collect": false,
+      "activeReceipts": 0
+    },
+    {
+      "name": "EXAM_CANCEL_NETWORK_FAILURE",
+      "status": "PASS",
+      "offlineSettled": true,
+      "finalResult": false
+    },
+    {
+      "name": "MIXED_TUITION_INVENTORY_ACTUAL",
+      "status": "PASS",
+      "failClosed": true
+    },
+    {
+      "name": "MIXED_EXAM_INVENTORY_ACTUAL",
+      "status": "PASS",
+      "unaffectedComponentsPreserved": true
+    },
+    {
+      "name": "MIXED_TUITION_EXAM_INVENTORY_ACTUAL",
+      "status": "PASS",
+      "unaffectedComponentsPreserved": true
+    },
+    {
+      "name": "MULTI_STUDENT_FAMILY_ACTUAL",
+      "status": "PASS",
+      "commandPath": "window.processCombo"
+    }
+  ],
+  "attemptedExternalRequests": [],
+  "httpHosts": [
+    "127.0.0.1:4173",
+    "127.0.0.1:9099",
+    "127.0.0.1:8180"
+  ],
+  "requestCount": 1249,
+  "at": "2026-12-11T16:29:13.427Z"
+}

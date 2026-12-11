@@ -886,6 +886,24 @@ service cloud.firestore {
           && tuitionClaimGoneR19(data, 10) && tuitionClaimGoneR19(data, 11)
         );
       }
+      // R12.1-B v9: prove that a tuition-claim receipt cannot be deleted while
+      // leaving any deterministic monthly claim behind. The checks are split
+      // across two writes in the same atomic batch so 12-month receipts remain
+      // inside Firestore Rules per-operation and batch access-call budgets.
+      function tuitionClaimsGoneHeadR20(data) {
+        return data.get('claimSchema', '') != 'tuition-claim-v1' || (
+          tuitionClaimGoneR19(data, 0) && tuitionClaimGoneR19(data, 1)
+          && tuitionClaimGoneR19(data, 2) && tuitionClaimGoneR19(data, 3)
+          && tuitionClaimGoneR19(data, 4) && tuitionClaimGoneR19(data, 5)
+          && tuitionClaimGoneR19(data, 6) && tuitionClaimGoneR19(data, 7)
+        );
+      }
+      function tuitionClaimsGoneTailR20(data) {
+        return data.get('claimSchema', '') != 'tuition-claim-v1' || (
+          tuitionClaimGoneR19(data, 8) && tuitionClaimGoneR19(data, 9)
+          && tuitionClaimGoneR19(data, 10) && tuitionClaimGoneR19(data, 11)
+        );
+      }
       function typedTuitionOnlyPartsR19(receipt) {
         let parts = receipt.get('paymentPartsR14', {});
         return !receipt.keys().hasAny(['paymentPartsR14']) || (
@@ -952,8 +970,16 @@ service cloud.firestore {
           && data.expectedPaidUntilPresent is bool && data.expectedPaidMonthsPresent is bool
           && data.expectedMutationRevision is string && validExamKey(data.mutationRevision)
           && data.claimSchema in ['', 'tuition-claim-v1'] && data.claimSchema == actualClaimSchema
+          // R12.1-B v10: 4 tail claim checks live on audit-create. Combined with the head checks
+          // on transaction-delete below, every one of the at-most-12 claims must
+          // be absent after the atomic batch.
+          && tuitionClaimsGoneTailR20(data)
           && data.actorUid == request.auth.uid && data.at == request.time
           && !existsAfter(receiptPath) && pureTuitionReceiptR18(receipt)
+          // R12.1-B: if a receipt carries a stable profileId, the immutable audit
+          // must preserve that exact identity. Legacy receipts without profileId
+          // continue to prove ownership through the profile document key/name.
+          && (receipt.get('profileId', '') == '' || receipt.get('profileId', '') == data.profileId)
           && (receipt.get('profileId', '') == data.profileId || receipt.get('studentName', '') == data.profileDocId
             || receipt.get('description', '') == data.profileDocId)
           && (receiptMonthsMatch || receiptMonthsRawMatch)
@@ -979,7 +1005,10 @@ service cloud.firestore {
         // receipt/profile/claim lookups and could exceed Firestore's 10/20
         // document-access-call limits for batched writes.
         return nextAudit.get('schema', '') == 'tuition-delete-audit-v4'
-          && nextAudit.get('receiptId', '') == receiptId;
+          && nextAudit.get('receiptId', '') == receiptId
+          // R12.1-B v10: 8 head claim checks live on transaction-delete. This makes omission of
+          // any deterministic tuition claim fail the whole batch atomically.
+          && tuitionClaimsGoneHeadR20(nextAudit);
       }
       function tuitionClaimDeleteCompanionR18(data) {
         let audit = tuitionDeleteAuditPathR18(data.receiptId);

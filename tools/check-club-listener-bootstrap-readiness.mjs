@@ -93,8 +93,10 @@ function makeHarness({ registryReady = false, registryFailed = false, timeoutCap
   const auth = { currentUser: { uid: 'u1' } };
   const db = {};
   const doc = (_db, col, id) => ({ col, id });
-  const onSnapshot = (_ref, next, error) => {
+  const onSnapshot = (_ref, arg2, arg3, arg4) => {
     calls.onSnapshot++;
+    const next = typeof arg2 === 'function' ? arg2 : arg3;
+    const error = typeof arg2 === 'function' ? arg3 : arg4;
     snapshotHandlers = { next, error };
     return () => {};
   };

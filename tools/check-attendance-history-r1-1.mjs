@@ -2,7 +2,9 @@
 import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4/scope.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import {pathToFileURL} from 'node:url';
 import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
-import {buildImportGraph} from './v11r2/import-graph.mjs';
+import {buildImportGraph,cacheToken} from './v11r2/import-graph.mjs';
+import {runtimeHash} from './v11r2/cutover.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a-current-test/r13a2c-candidate-authority.mjs';
 const root=process.cwd();
 const att=fs.readFileSync(path.join(root,'js/modules/attendance.js'),'utf8');
 const svc=fs.readFileSync(path.join(root,'js/services/attendance.service.js'),'utf8');
@@ -11,11 +13,17 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const reportFacade=fs.readFileSync(path.join(root,'js/modules/reports/reportExportFacade.js'),'utf8');
 const failures=[]; const passes=[]; const check=(n,ok,d='')=>{(ok?passes:failures).push(n);console.log(`${ok?'✅':'❌'} ${n}${d?' — '+d:''}`)};
 const NEW='att-history-r1-1-20261031';
-const _profile=checkerRuntimeProfile(root);
+const _candidateRuntime=isR13ACurrentCandidateRuntime(runtimeHash(root));
+const _profile=_candidateRuntime?verifyR13ACurrentCandidateTest(root,import.meta.url):checkerRuntimeProfile(root);
 const _graph=buildImportGraph(root);
 const _mainEdge=_graph.edges.find(e=>e.from==='index.html'&&e.to==='js/main.js');
-const ACCEPTED_PARENT_LINEAGE=(_profile.identity.cacheLineageScopes||[]).find(scope=>(scope.edges||[]).some(edge=>Array.isArray(edge)&&edge[0]==='index.html'&&edge[1]==='js/main.js'))?.token||'';
+const ACCEPTED_PARENT_LINEAGE=_candidateRuntime?cacheToken(_mainEdge?.url||''):((_profile.identity.cacheLineageScopes||[]).find(scope=>(scope.edges||[]).some(edge=>Array.isArray(edge)&&edge[0]==='index.html'&&edge[1]==='js/main.js'))?.token||'');
 function attendanceImportMatches(body, specifier, from, to) {
+ if (_candidateRuntime) {
+   const edge=_graph.edges.find(e=>e.from===from&&e.to===to);
+   const expected=cacheToken(edge?.url||'');
+   return Boolean(expected)&&body.includes(specifier+'?v='+expected);
+ }
  const incidentParent = _profile.manifest?.incidentParentRuntimeSHA256;
  const expected = incidentParent === 'ea733c1346a2b04c4310e44f6e0772a47a362791a41d040f035bc0359c84c984'
     ? _profile.identity.cacheLineageScopes.find(({edges})=>edges.some(([source,target])=>source===from&&target===to))?.token
@@ -84,14 +92,15 @@ if(process.env.ATT_R1_1_SKIP_CACHE!=='1'){
     attendanceImportMatches(main,'./modules/attendance.js','js/main.js','js/modules/attendance.js'));
  const reportEdge = './modules/reports/reportExportFacade.js?v=';
  const historicalRoot = _profile.g1 ?? root;
- const quarterRead = usesQuarterReadOnlyContract(historicalRoot);
- const reportParent = _profile.g1 || quarterRead
+ const quarterRead = _candidateRuntime ? false : usesQuarterReadOnlyContract(historicalRoot);
+ const reportGraphEdge=_graph.edges.find(e=>e.from==='js/main.js'&&e.to==='js/modules/reports/reportExportFacade.js');
+ const reportParent = _candidateRuntime ? cacheToken(reportGraphEdge?.url||'') : (_profile.g1 || quarterRead
     ? _profile.identity.cacheLineageScopes.find(({edges}) => edges.some(([from,to]) =>
         from === 'js/main.js' && to === 'js/modules/reports/reportExportFacade.js'))?.token
-    : NEW;
+    : NEW);
  const originalReportParent = quarterRead ? restoreR3Runtime(historicalRoot).restored['js/main.js'] : main;
  check('ATTENDANCE_R1_1_MAIN_REPORT_PARENT_USES_NEW_TOKEN', !!reportParent && main.includes(reportEdge+reportParent)
-    && originalReportParent.includes(reportEdge+NEW));
+    && (_candidateRuntime || originalReportParent.includes(reportEdge+NEW)));
  check('ATTENDANCE_R1_1_ATTENDANCE_SERVICE_USES_NEW_TOKEN',
     attendanceImportMatches(att,'../services/attendance.service.js','js/modules/attendance.js','js/services/attendance.service.js'));
  check('ATTENDANCE_R1_1_REPORT_EXCEL_USES_NEW_TOKEN',

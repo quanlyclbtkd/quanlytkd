@@ -1,0 +1,79 @@
+{
+  "status": "PASS",
+  "hashes": [
+    {
+      "file": "app.js",
+      "expected": "7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057",
+      "actual": "7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057",
+      "status": "PASS"
+    },
+    {
+      "file": "js/main.js",
+      "expected": "bc87857ea7a8f19a7b2e189f9313a2ac7052f868a0005c06e26638c91f3286ee",
+      "actual": "bc87857ea7a8f19a7b2e189f9313a2ac7052f868a0005c06e26638c91f3286ee",
+      "status": "PASS"
+    },
+    {
+      "file": "index.html",
+      "expected": "d61faaaaea0ccdb7b91ef3dba3c97b5687341bc00aad0c43c865d12c277a6541",
+      "actual": "d61faaaaea0ccdb7b91ef3dba3c97b5687341bc00aad0c43c865d12c277a6541",
+      "status": "PASS"
+    },
+    {
+      "file": "firestore.rules",
+      "expected": "8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd",
+      "actual": "8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd",
+      "status": "PASS"
+    },
+    {
+      "file": "js/modules/finance.js",
+      "expected": "c0c40823cb955d1fc32a815ae339579d14ad55839c9ff63628953414a548037d",
+      "actual": "c0c40823cb955d1fc32a815ae339579d14ad55839c9ff63628953414a548037d",
+      "status": "PASS"
+    },
+    {
+      "file": "js/services/finance.service.js",
+      "expected": "4951d21fe078cdf7409699761bf0d5e04c28345c371e12c5e77b2062e76ebb0d",
+      "actual": "4951d21fe078cdf7409699761bf0d5e04c28345c371e12c5e77b2062e76ebb0d",
+      "status": "PASS"
+    },
+    {
+      "file": "js/services/examCancellationTransaction.js",
+      "expected": "4be36631ed3e091f41b49475e44d7f3b1234c1861b132348b11a7f6841f7109a",
+      "actual": "4be36631ed3e091f41b49475e44d7f3b1234c1861b132348b11a7f6841f7109a",
+      "status": "PASS"
+    },
+    {
+      "file": "js/core/tuitionCommandBoundary.js",
+      "expected": "73e039d50bc3541e4be2475653da735731d0cd5bcf402104ce8d2d23690a4bdb",
+      "actual": "73e039d50bc3541e4be2475653da735731d0cd5bcf402104ce8d2d23690a4bdb",
+      "status": "PASS"
+    },
+    {
+      "file": "js/core/tuitionDebtCanonical.js",
+      "expected": "5c8a783af1348601fbcfeacf3c226a9d0d5ce006a4498c2956ae4089ed3471f8",
+      "actual": "5c8a783af1348601fbcfeacf3c226a9d0d5ce006a4498c2956ae4089ed3471f8",
+      "status": "PASS"
+    },
+    {
+      "file": "js/core/exam-export-release.json",
+      "expected": "112596979df85e3fa713b1d28a49035e748bd5a58bc29b581a9f31846f279517",
+      "actual": "112596979df85e3fa713b1d28a49035e748bd5a58bc29b581a9f31846f279517",
+      "status": "PASS"
+    },
+    {
+      "file": "public/js/core/exam-export-release.json",
+      "expected": "112596979df85e3fa713b1d28a49035e748bd5a58bc29b581a9f31846f279517",
+      "actual": "112596979df85e3fa713b1d28a49035e748bd5a58bc29b581a9f31846f279517",
+      "status": "PASS"
+    },
+    {
+      "file": "package-lock.json",
+      "expected": "c1030ff5e36f49acfa7ea0bbe05d7229d71c97129af9158a9e91fa6c8dc1785a",
+      "actual": "c1030ff5e36f49acfa7ea0bbe05d7229d71c97129af9158a9e91fa6c8dc1785a",
+      "status": "PASS"
+    }
+  ],
+  "closureAddendum": "D:\\A9R18_R151_R121E_WORK\\R121CD_CLOSURE_ADDENDUM.json",
+  "at": "2026-12-10T23:41:40.962Z"
+}

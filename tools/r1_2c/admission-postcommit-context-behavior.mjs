@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = process.env.ROOT || process.cwd();
+const currentA2D = process.env.R13A_CURRENT_RUNTIME === 'R13A2D';
 const { installTransactionFixture, fixtureSnapshot } = await import(pathToFileURL(path.join(ROOT, 'tools/inventory-stock-r1/transaction-fixture.mjs')).href);
 const EXPECT = process.env.EXPECT || 'green';
 let pass = 0, fail = 0;
@@ -69,8 +70,9 @@ function ctx() {
 }
 function ctxCurrent(c) {
   const a = window.__verifiedAuthContextState || {};
-  return !!c && a.ready === true && c.clubId === window.__store.clubId && c.uid === a.uid
-    && c.generation === a.generation && c.sessionEpoch === a.sessionEpoch && c.authGeneration === a.authGeneration;
+  const principalCurrent = !!c && a.ready === true && c.clubId === window.__store.clubId && c.uid === a.uid;
+  if (currentA2D) return principalCurrent;
+  return principalCurrent && c.generation === a.generation && c.sessionEpoch === a.sessionEpoch && c.authGeneration === a.authGeneration;
 }
 function record(kind, data = {}) { effects.push({ kind, club: window.__store.clubId, ...data }); }
 function elem(id, value = '') { const e = new El(id, value); elements.set(id, e); return e; }
@@ -309,9 +311,9 @@ check('C_PREPARE_STALE_ZERO_COMMIT', !r.batches.some(b => b.commitCalls > 0), JS
 
 // Same club but new auth generation, and A->B->A, remain stale.
 r = await runAdmission({ fee: 500000, pkg: 1, commitAction: async () => { setCtx('A', 2); } });
-check('K_SAME_CLUB_NEW_AUTH_STALE', !r.effects.some(x => ['financeMerge','studentsRefresh','receipt'].includes(x.kind)) && !sensitiveBToast(r));
+check(currentA2D ? 'K_SAME_PRINCIPAL_REVALIDATION_CONTINUES' : 'K_SAME_CLUB_NEW_AUTH_STALE', currentA2D ? (r.effects.some(x => ['financeMerge','studentsRefresh','receipt'].includes(x.kind)) && !sensitiveBToast(r)) : (!r.effects.some(x => ['financeMerge','studentsRefresh','receipt'].includes(x.kind)) && !sensitiveBToast(r)));
 r = await runAdmission({ fee: 500000, pkg: 1, commitAction: async () => { setCtx('B', 2); await Promise.resolve(); setCtx('A', 3); } });
-check('L_A_B_A_OLD_OPERATION_STALE', !r.effects.some(x => ['financeMerge','studentsRefresh','receipt'].includes(x.kind)));
+check(currentA2D ? 'L_A_B_A_FINAL_SAME_PRINCIPAL_CONTINUES' : 'L_A_B_A_OLD_OPERATION_STALE', currentA2D ? r.effects.some(x => ['financeMerge','studentsRefresh','receipt'].includes(x.kind)) : !r.effects.some(x => ['financeMerge','studentsRefresh','receipt'].includes(x.kind)));
 
 // Logout/auth loss before primary invocation must fail closed with zero commit.
 {

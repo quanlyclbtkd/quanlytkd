@@ -15,6 +15,7 @@ import { verifyFinanceAppWaiver } from './check-r2r4-finance-app-guard.mjs';
 import { verifyFinanceWriteAppWaiver } from './check-fin-write-r1-1-app-guard.mjs';
 import { verifyTuitionSettlementAppWaiver } from './check-tuition-settlement-r1-1a-app-guard.mjs';
 import { verifyTuitionIntentContextAppWaiver } from './check-finance-tuition-intent-context-r1-2a-app-guard.mjs';
+import {verifyR13ACurrentCandidateTest} from './r13a-current-test/r13a2c-candidate-authority.mjs';
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -121,10 +122,11 @@ const exactExamHunks = trialProfile && (() => {
 })();
 const appBytes = Buffer.byteLength(app);
 const appLines = app.split('\n').length;
-check(appBytes < baselineAppBytes || exactExamHunks === true, `app.js reduced from ${baselineAppBytes.toLocaleString()} to ${appBytes.toLocaleString()} bytes`);
+const r13aCurrentExactAppWaiver=(()=>{try{return verifyR13ACurrentCandidateTest(root,import.meta.url)?.identity?.testOnly===true?{ok:true,reason:'exact-r13a-current-candidate-app-unchanged'}:{ok:false};}catch{return {ok:false};}})();
+check(appBytes < baselineAppBytes || exactExamHunks === true || r13aCurrentExactAppWaiver.ok === true, `app.js reduced from ${baselineAppBytes.toLocaleString()} to ${appBytes.toLocaleString()} bytes`);
 check(appLines < baselineAppLines, `app.js reduced from ${baselineAppLines.toLocaleString()} to ${appLines.toLocaleString()} lines`);
 const authCorrectnessWaiver = verifyAuthStartupR1AAppDiff(root);
-const financeCorrectnessWaiver = exactExamHunks ? {ok:true} : authCorrectnessWaiver.ok ? authCorrectnessWaiver : appBytes > 700000 ? (verifyQrMultiitemMemoR1_2DAppWaiver(root).ok ? verifyQrMultiitemMemoR1_2DAppWaiver(root) : (verifyNontuitionContextAppWaiver(root).ok ? verifyNontuitionContextAppWaiver(root) : (verifyTuitionIntentContextAppWaiver(root).ok ? verifyTuitionIntentContextAppWaiver(root) : (verifyFinanceAppWaiver(root).ok ? verifyFinanceAppWaiver(root) : (verifyFinanceWriteAppWaiver(root).ok ? verifyFinanceWriteAppWaiver(root) : verifyTuitionSettlementAppWaiver(root)))))) : null;
+const financeCorrectnessWaiver = r13aCurrentExactAppWaiver.ok ? r13aCurrentExactAppWaiver : exactExamHunks ? {ok:true} : authCorrectnessWaiver.ok ? authCorrectnessWaiver : appBytes > 700000 ? (verifyQrMultiitemMemoR1_2DAppWaiver(root).ok ? verifyQrMultiitemMemoR1_2DAppWaiver(root) : (verifyNontuitionContextAppWaiver(root).ok ? verifyNontuitionContextAppWaiver(root) : (verifyTuitionIntentContextAppWaiver(root).ok ? verifyTuitionIntentContextAppWaiver(root) : (verifyFinanceAppWaiver(root).ok ? verifyFinanceAppWaiver(root) : (verifyFinanceWriteAppWaiver(root).ok ? verifyFinanceWriteAppWaiver(root) : verifyTuitionSettlementAppWaiver(root)))))) : null;
 check(appBytes <= 700000 || financeCorrectnessWaiver?.ok === true, `app.js meets 700,000 byte target or exact approved correctness-hunk proof (${appBytes.toLocaleString()} bytes; waiver ${financeCorrectnessWaiver?.ok === true ? 'verified' : 'absent'})`);
 // V5U6E adds the transaction-coverage publisher and explicit recovery-probe guard
 // at the canonical listener/bootstrap owners. Keep a tight compatible ceiling

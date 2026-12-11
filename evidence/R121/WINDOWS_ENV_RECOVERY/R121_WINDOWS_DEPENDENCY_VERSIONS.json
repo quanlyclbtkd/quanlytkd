@@ -1,0 +1,6 @@
+﻿{
+    "firebase":  "12.15.0",
+    "rules":  "5.0.0",
+    "firebaseTools":  "15.22.3",
+    "playwright":  "1.62.1"
+}

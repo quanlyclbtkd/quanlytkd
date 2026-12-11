@@ -1,0 +1,33 @@
+{
+  "status": "PASS",
+  "at": "2026-12-10T23:41:55.124Z",
+  "app": {
+    "file": "app.js",
+    "rawBytes": 731797,
+    "gzipBytes": 178295
+  },
+  "main": {
+    "file": "js/main.js",
+    "rawBytes": 306655,
+    "gzipBytes": 63835
+  },
+  "examCancellation": {
+    "file": "js/services/examCancellationTransaction.js",
+    "rawBytes": 7316,
+    "gzipBytes": 2687
+  },
+  "financeService": {
+    "file": "js/services/finance.service.js",
+    "rawBytes": 141826,
+    "gzipBytes": 34495
+  },
+  "sourceJsFileCount": 287,
+  "broadStaticCallSites": {
+    "getDoc": 44,
+    "getDocFromServer": 16,
+    "getDocs": 110,
+    "getDocsFromServer": 16,
+    "onSnapshot": 70
+  },
+  "note": "Static call-site counts are source occurrences, not runtime or billable Firestore reads."
+}
