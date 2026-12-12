@@ -42,6 +42,7 @@
 .ui-bottom-nav { display: none; }
 #tuitionPrimaryActions { display: none; }
 #debtPrimaryActions { display: none; }
+#coachMobileLogoutAction { display: none; }
 body:has(#tab_tx.active):not(:has(#superAdminView[style*="display: block"])):not(:has(#clubAccessBlockBanner)) #tuitionPrimaryActions { display: flex; }
 body:has(#tab_debt.active):not(:has(#superAdminView[style*="display: block"])):not(:has(#clubAccessBlockBanner)) #debtPrimaryActions { display: block; }
 .ui-filter-sheet-head { display: none; }
@@ -192,6 +193,26 @@ body:has(#tab_debt.active):not(:has(#superAdminView[style*="display: block"])):n
   body:has(#btn_dashboard[style*="display: none"]):has(#btn_tx[style*="display: none"]):has(#btn_active[style*="display: none"]):has(#tab_attendance.active) #mobileMoreModuleSection { display: none; }
   body:has(#superAdminView[style*="display: block"]) #mobileMoreModuleSection,
   body:has(#clubAccessBlockBanner) #mobileMoreModuleSection { display: none; }
+
+  /* R13-A3: reuse accepted tenant + Coach presentation; no navigation or data owner. */
+  body:has(#mainApp[style*="display: block"]):has(#loginOverlay[style*="display: none"]):not(:has(#superAdminView[style*="display: block"])):not(:has(#clubAccessBlockBanner)):has(#btn_dashboard[style*="display: none"]):has(#btn_tx[style*="display: none"]):has(#btn_active[style*="display: none"]):has(#tab_attendance.active) #coachMobileLogoutAction {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: var(--ui-touch-min);
+    margin: 0 0 8px;
+    padding: 10px 14px;
+    border: 1px solid #fecdd3;
+    border-radius: var(--ui-radius-sm);
+    background: #fff1f2;
+    color: #9f1239;
+    font-size: var(--ui-font-sm);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #coachMobileLogoutAction:focus-visible { outline: 2px solid #9f1239; outline-offset: 2px; }
 
   /* Mobile utilities mirror the existing desktop/current permission presentation. */
   body:has(#btnSettings[style*="display: none"]) #mmsSettingsAction,

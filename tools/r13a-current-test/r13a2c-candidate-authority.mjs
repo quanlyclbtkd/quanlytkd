@@ -10,6 +10,8 @@ import {buildImportGraph,affectedModules,buildTag,cacheToken} from '../v11r2/imp
 import {trialRequested} from '../r15-cancellation/test-authority.mjs';
 import {R13A2D_RUNTIME_SHA256,verifyR13A2DCandidateTest} from './r13a2d-candidate-authority.mjs';
 export {R13A2D_RUNTIME_SHA256};
+import {R13A3_RUNTIME_SHA256,verifyR13A3CandidateTest} from './r13a3-candidate-authority.mjs';
+export {R13A3_RUNTIME_SHA256};
 export const R13A2C_RUNTIME_SHA256='6744cca2a5df51d498112aa653724838ab91f46c4ed9c5c64fad45bdbe9a5cc9';
 const MANIFEST='tools/r13a-current-test/R13A2C_ATTENDANCE_RUNTIME_CANDIDATE_MANIFEST.json';
 const MANIFEST_SHA256='4412e60d675dbfe8e70ed888579443b347fc3ea3629e6bc96fe4d30ad0f42e2d';
@@ -40,11 +42,12 @@ export function verifyR13A2CCandidateTest(root,callerURL){
 }
 
 export function isR13ACurrentCandidateRuntime(hash){
- return hash===R13A2C_RUNTIME_SHA256||hash===R13A2D_RUNTIME_SHA256;
+ return hash===R13A2C_RUNTIME_SHA256||hash===R13A2D_RUNTIME_SHA256||hash===R13A3_RUNTIME_SHA256;
 }
 export function verifyR13ACurrentCandidateTest(root,callerURL){
  const hash=runtimeHash(path.resolve(root));
  if(hash===R13A2C_RUNTIME_SHA256)return verifyR13A2CCandidateTest(root,callerURL);
  if(hash===R13A2D_RUNTIME_SHA256)return verifyR13A2DCandidateTest(root,callerURL);
+ if(hash===R13A3_RUNTIME_SHA256)return verifyR13A3CandidateTest(root,callerURL);
  throw Object.assign(new Error('R13A_CURRENT_CANDIDATE_RUNTIME_NOT_ACCEPTED'),{code:'R13A_CURRENT_CANDIDATE_RUNTIME_NOT_ACCEPTED'});
 }

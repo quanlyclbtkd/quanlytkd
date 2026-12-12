@@ -384,7 +384,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     justify-content: center;
   }
 }
-</style><link rel="stylesheet" href="./css/ui-mobile-shell.css?v=qr-v11r6-a9r18-d1-mobile-debt-20261026"><!-- Compatibility marker: app.js?v=quit-context-render-loop-guard-20260722-v5s ./js/main.js?v=quit-context-render-loop-guard-20260722-v5s -->
+</style><link rel="stylesheet" href="./css/ui-mobile-shell.css?v=r13a3-coach-mobile-logout-20261212"><!-- Compatibility marker: app.js?v=quit-context-render-loop-guard-20260722-v5s ./js/main.js?v=quit-context-render-loop-guard-20260722-v5s -->
 <!-- Phase 4K-6V5U4 SuperAdmin Auth Principal Alignment: superadmin-auth-principal-20260811-v5u4; canonical self-bootstrap, no public Rules -->
 <!-- Phase 4K-6V5U3 Student Given-Name Search Priority: student-given-name-priority-20260811-v5u3; ranking-only, zero Firestore reads -->
 <!-- Phase 4K-6V5U-2E Attendance Excel documentId SDK fix: attendance-excel-documentid-sdk-fix-20260801-v5u2e; compatibility: tuition-command-cutover-20260730-v5u2 -->
@@ -508,6 +508,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
       </div>
       <!-- Coach info banner (ẩn mặc định, hiện khi login là HLV) -->
       <div id="coach_att_info" style="display:none;justify-content:center;margin-bottom:4px;"></div>
+      <button id="coachMobileLogoutAction" type="button" aria-label="Đăng xuất tài khoản HLV" onclick="window.handleLogout()"><span aria-hidden="true">🚪</span><span>Đăng xuất</span></button>
       <button id="att_bulk_btn" onclick="window.bulkCheckIn()" type="button" style="width:100%;padding:11px 16px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:12px;font-size:0.88rem;font-weight:800;cursor:pointer;box-shadow:0 3px 10px rgba(22,163,74,0.35);letter-spacing:0.02em;transition:opacity 0.2s;" onmouseenter="this.style.opacity='0.88'" onmouseleave="this.style.opacity='1'">✅ Đánh dấu tất cả có mặt</button>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <span style="font-size:0.7rem;font-weight:800;color:#64748b;">Trạng thái:</span>

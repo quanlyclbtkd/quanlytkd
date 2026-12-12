@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {runtimeHash} from '../v11r2/cutover.mjs';
 import {buildImportGraph,affectedModules,buildTag} from '../v11r2/import-graph.mjs';
 import {trialRequested} from '../r15-cancellation/test-authority.mjs';
-import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a2c-candidate-authority.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a2c-candidate-authority.mjs';
 
 export const R13A2B_RUNTIME_SHA256='0d4f4ae3e6ec49b010cc0f3b3520b49ec98133693601b8c748c7796f53c57bf0';
 const MANIFEST='tools/r13a-current-test/R13A2B_QR_MULTIITEM_AUTHORITY_MANIFEST.json';
@@ -23,7 +23,7 @@ const allowed=[
 function rel(root,url){return path.relative(root,fileURLToPath(url)).split(path.sep).join('/');}
 function exactSlice(source,a,b,code){const i=source.indexOf(a),j=source.indexOf(b,i);need(i>=0&&j>i,code);return source.slice(i,j);}
 
-export {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256};
+export {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256};
 export function verifyCurrentQrMultiitemTest(root,callerURL){
   root=path.resolve(root);
   if(isR13ACurrentCandidateRuntime(runtimeHash(root))){

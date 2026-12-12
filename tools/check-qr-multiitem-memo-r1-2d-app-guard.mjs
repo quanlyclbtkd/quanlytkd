@@ -22,7 +22,7 @@ import {runtimeHash} from './v11r2/cutover.mjs';
 import { MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE, verifySourceIdentity } from './v11r2/source-identity.mjs';
 import { APP_SHA256 } from './qr-report-release-closure-r1-1/release-policy.mjs';
 import { revertAuthorizedLockHunks } from './multiitem-single-flight-lock-ownership-r1/policy.mjs';
-import {R13A2B_RUNTIME_SHA256,R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,verifyCurrentQrMultiitemTest} from './r13a-current-test/qr-multiitem-authority.mjs';
+import {R13A2B_RUNTIME_SHA256,R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,verifyCurrentQrMultiitemTest} from './r13a-current-test/qr-multiitem-authority.mjs';
 const root=process.cwd();
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
@@ -55,7 +55,7 @@ export function verifyQrMultiitemMemoR1_2DAppWaiver(targetRoot=root){
  try{
   const source=fs.readFileSync(path.join(targetRoot,'app.js'),'utf8');
   const exactRuntime=runtimeHash(targetRoot);
-  if (exactRuntime===R13A2B_RUNTIME_SHA256 || exactRuntime===R13A2C_RUNTIME_SHA256 || exactRuntime===R13A2D_RUNTIME_SHA256) {
+  if (exactRuntime===R13A2B_RUNTIME_SHA256 || exactRuntime===R13A2C_RUNTIME_SHA256 || (exactRuntime===R13A2D_RUNTIME_SHA256||exactRuntime===R13A3_RUNTIME_SHA256)) {
     const authority=verifyCurrentQrMultiitemTest(targetRoot, import.meta.url);
     if (runtimeHash(path.join(targetRoot,'public'))!==exactRuntime) return {ok:false,reason:'R13A_CURRENT_PUBLIC_RUNTIME_MISMATCH'};
     if (sha(source)!=='7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057') return {ok:false,reason:'R13A_CURRENT_APP_SHA_MISMATCH'};

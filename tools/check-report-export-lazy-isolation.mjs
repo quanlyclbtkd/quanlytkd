@@ -9,7 +9,7 @@ import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
 import {runtimeHash} from './v11r2/cutover.mjs';
-import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,verifyCurrentReportExportTest} from './r13a-current-test/report-export-authority.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,verifyCurrentReportExportTest} from './r13a-current-test/report-export-authority.mjs';
 
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -170,7 +170,7 @@ try {
   const {HISTORY_AUTHORITY}=await import(pathToFileURL(path.join(root,'js/core/attendanceContract.js')).href);
   const serviceModule=await import(pathToFileURL(path.join(root,'js/services/attendance.service.js')).href);
   const reportRuntime=runtimeHash(root);
-  const reportProfile=(reportRuntime==='0d4f4ae3e6ec49b010cc0f3b3520b49ec98133693601b8c748c7796f53c57bf0'||(reportRuntime===R13A2C_RUNTIME_SHA256||reportRuntime===R13A2D_RUNTIME_SHA256))
+  const reportProfile=(reportRuntime==='0d4f4ae3e6ec49b010cc0f3b3520b49ec98133693601b8c748c7796f53c57bf0'||(reportRuntime===R13A2C_RUNTIME_SHA256||(reportRuntime===R13A2D_RUNTIME_SHA256||reportRuntime===R13A3_RUNTIME_SHA256)))
     ? verifyCurrentReportExportTest(root,import.meta.url)
     : checkerRuntimeProfile(root);
   globalThis.APP_BUILD_VERSION=reportProfile.identity.buildTag;

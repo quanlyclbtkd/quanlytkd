@@ -15,14 +15,14 @@ import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4
 import { examGuardedCollection } from './exam-collection-r9/pin.mjs';
 import { restoreR8Runtime } from './exam-collection-r9/scope.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256 } from './r13a-current-test/r13a2d-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256 } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 
 const root = process.cwd();
-const currentA2D = runtimeHash(root) === R13A2D_RUNTIME_SHA256;
+const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256].includes(runtimeHash(root));
 let pass = 0, fail = 0;
 const ok = (name, cond, detail='') => { if (cond) { pass++; console.log('✅ '+name); } else { fail++; console.error('❌ '+name+(detail?' — '+detail:'')); } };
 const run = (label, rel) => {

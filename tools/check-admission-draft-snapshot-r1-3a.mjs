@@ -3,10 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256 } from './r13a-current-test/r13a2d-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256 } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 
 const ROOT = process.cwd();
-const currentA2D = runtimeHash(ROOT) === R13A2D_RUNTIME_SHA256;
+const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256].includes(runtimeHash(ROOT));
 const EXPECT = process.env.R13A_EXPECT || 'green';
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => {

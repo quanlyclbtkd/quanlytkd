@@ -241,6 +241,18 @@ try {
 }
 
 check(pkg.scripts?.['check:ui-mobile-app-shell']==='node tools/check-ui-mobile-app-shell.mjs','Package exposes check:ui-mobile-app-shell');
+// R13-A3: static structural and presentation checks, in addition to the existing 83 checks.
+const coachLogout = [...html.matchAll(/<button\b[^>]*id="coachMobileLogoutAction"[^>]*>[^]*?<\/button>/g)];
+const logoutSelector = 'body:has(#mainApp[style*="display: block"]):has(#loginOverlay[style*="display: none"]):not(:has(#superAdminView[style*="display: block"])):not(:has(#clubAccessBlockBanner)):has(#btn_dashboard[style*="display: none"]):has(#btn_tx[style*="display: none"]):has(#btn_active[style*="display: none"]):has(#tab_attendance.active)';
+const logoutStyle = css.split(logoutSelector+' #coachMobileLogoutAction {')[1]?.split('}')[0] || '';
+check(coachLogout.length===1 && (html.match(/id="coachMobileLogoutAction"/g)||[]).length===1,'R13-A3 unique Coach logout');
+check(coachLogout[0]?.[0].includes('onclick="window.handleLogout()"') && !fsApi.test(coachLogout[0][0]) && !/signOut/.test(coachLogout[0][0]),'R13-A3 canonical handler only, no Firestore');
+check(coachLogout[0]?.[0].includes('type="button"') && coachLogout[0]?.[0].includes('aria-label="Đăng xuất tài khoản HLV"'),'R13-A3 accessible native button');
+check(/id="coach_att_info"[^>]*><\/div>\s*<button id="coachMobileLogoutAction"/.test(html),'R13-A3 independent sibling of mutable Coach info');
+check(css.includes('#coachMobileLogoutAction { display: none; }') && css.indexOf('#coachMobileLogoutAction { display: none; }')<css.indexOf('@media (max-width: 767px)'),'R13-A3 default hidden');
+check(css.indexOf(logoutSelector)>css.indexOf('@media (max-width: 767px)') && logoutStyle.includes('display: flex;') && logoutStyle.includes('min-height: var(--ui-touch-min);') && touch>=44,'R13-A3 accepted Coach mobile only; 44px touch target');
+check(counts.getDoc===22 && counts.getDocs===38 && counts.onSnapshot===16,'R13-A3 exact Firestore static budget 22/38/16');
+check(html.includes('ui-mobile-shell.css?v=r13a3-coach-mobile-logout-20261212'),'R13-A3 CSS cache lineage');
 console.log(`\nTotal: ${pass+fail} | PASS: ${pass} | FAIL: ${fail}`);
 if(fail)process.exit(1);
 console.log('\nH8R2.1C1 UI mobile app shell role/access gate PASS.');

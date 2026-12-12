@@ -7,11 +7,11 @@ import {fileURLToPath} from 'node:url';
 import {runtimeHash} from '../v11r2/cutover.mjs';
 import {buildImportGraph,affectedModules,buildTag} from '../v11r2/import-graph.mjs';
 import {trialRequested} from '../r15-cancellation/test-authority.mjs';
-import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a2c-candidate-authority.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a2c-candidate-authority.mjs';
 const REPORT_MANIFEST_SHA256='71e5f36045085e6fd5c07d244a38fa6234c452f0034216171fd62c30ded4f0f5';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const need=(ok,code)=>{if(!ok)throw Object.assign(new Error(code),{code});};
-export {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256};
+export {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256};
 export function verifyCurrentReportExportTest(root,callerURL){
  root=path.resolve(root);
  if(isR13ACurrentCandidateRuntime(runtimeHash(root)))return verifyR13ACurrentCandidateTest(root,callerURL);

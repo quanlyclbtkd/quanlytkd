@@ -8,12 +8,12 @@ import {pathToFileURL} from 'node:url';
 import {parse} from './v11r2/vendor/acorn.mjs';
 import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256, verifyR13A2DCandidateTest } from './r13a-current-test/r13a2d-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 
 // Same executable assertions run against the untouched parent and candidate.
 const root = path.resolve(process.env.FINANCE_LATENCY_SOURCE_ROOT || process.cwd());
-const currentA2D = runtimeHash(root) === R13A2D_RUNTIME_SHA256;
-const authority = currentA2D ? (() => { const verified=verifyR13A2DCandidateTest(root, import.meta.url); const m=JSON.parse(fs.readFileSync(path.join(root,'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json'),'utf8')); return {identity:verified.identity,currentManifest:{...m,canonicalRuntimeFiles:m.files}}; })() : checkerFinancialAuthority(root);
+const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256].includes(runtimeHash(root));
+const authority = currentA2D ? (() => { const verified=verifyR13ACurrentCandidateTest(root, import.meta.url); const m=JSON.parse(fs.readFileSync(path.join(root,(runtimeHash(root)==R13A3_RUNTIME_SHA256?'tools/r13a-current-test/R13A3_COACH_MOBILE_LOGOUT_CANDIDATE_MANIFEST.json':'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json')),'utf8')); return {identity:verified.identity,currentManifest:{...m,canonicalRuntimeFiles:m.files}}; })() : checkerFinancialAuthority(root);
 const { identity, currentManifest } = authority;
 console.log(`FINANCE_LATENCY_SOURCE_IDENTITY=${identity.id}`);
 if (currentManifest) console.log(`FINANCE_LATENCY_CURRENT_MANIFEST_SHA256=${identity.manifestSHA256}`);
