@@ -7,7 +7,7 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
 import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r15-1-payment-incident-20261207";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
@@ -103,7 +103,7 @@ function _beginTuitionFeedback() {
         }
     };
 }
-function _queueTuitionReceipt(name, result, expectedContext, revision) {
+function _queueTuitionReceipt(name, result, expectedContext, revision, recordRender) {
     // Invoke the existing receipt owner now so it captures the ACK's context.
     // Only its completion is detached; its QR validation and queue are intact.
     const current = () => _finCtxCurrent(expectedContext) && revision === _tuitionFeedbackRevision;
@@ -116,10 +116,26 @@ function _queueTuitionReceipt(name, result, expectedContext, revision) {
     if (!_finCtxCurrent(expectedContext) || !window.exportReceipt) return;
     try {
         const breakdown = [{ label: 'Học phí ' + result.monthLabel, amount: result.amount }];
+        const dispatchedAt = globalThis.performance?.now?.();
+        const dispatchedWallAt = Date.now();
         const receipt = window.exportReceipt(name, result.amount, 'Học phí', result.txDate || getLocalToday(), result.paidMonths.join(','), result.branch, '', 'BIÊN LAI THU TIỀN', breakdown);
         void Promise.resolve(receipt).then(value => {
-            if (value?.ok === false) unavailable(value.reason || value.error);
+            if (value?.ok === false) {
+                unavailable(value.reason || value.error);
+            } else if (recordRender && value?.modalVisible === true) {
+                const openedAt = Number(document.getElementById('receiptModal')?.dataset?.receiptOpenedAt);
+                if (openedAt >= dispatchedWallAt) {
+                    const queueWaitMs = value.diagnostics?.queueWaitMs;
+                    recordRender({
+                        receiptRenderStartAt: dispatchedAt + queueWaitMs,
+                        receiptModalOpenedAt: dispatchedAt + openedAt - dispatchedWallAt,
+                        receiptQueueWaitMs: queueWaitMs,
+                        receiptRenderMs: openedAt - dispatchedWallAt - queueWaitMs,
+                    });
+                }
+            }
         }).catch(unavailable);
+        return dispatchedAt;
     } catch (error) { unavailable(error); }
 }
 /** @deprecated Phase 3.1 — Firebase calls đã chuyển sang FinanceService / StudentService */
@@ -314,6 +330,7 @@ export function initFinance() {
         let amount;
         if(skipPrompt&&defaultFee&&Number(String(defaultFee).replace(/\D/g,''))>0)amount=Number(String(defaultFee).replace(/\D/g,''));
         else{const d=defaultFee?parseInt(defaultFee,10).toLocaleString('vi-VN'):'0',input=prompt(`XÁC NHẬN THU HỌC PHÍ\nVõ sinh: ${cleanName}\nKỳ học phí: ${monthLabel}\n\nNhập số tiền thu (VNĐ):`,d);if(input===null)return false;amount=Number(input.replace(/\D/g,''));if(amount<=0){window.showToast('⚠️ Số tiền không hợp lệ!',2500);return false;}}
+        const quickPayStartedAt = globalThis.performance?.now?.();
         const endFeedback = _beginTuitionFeedback(), receiptRevision = _tuitionFeedbackRevision;
         try{
             const tuitionOwner = window.TuitionCommandBoundary;
@@ -336,7 +353,20 @@ export function initFinance() {
             if(result.primaryCommitted===true&&(result.postCommitContextCurrent===false||!_finCtxCurrent(intent.financialContext))){window.showToast('✅ Khoản thu đã được ghi thành công tại CLB trước. Phiên hiện tại đã thay đổi nên dữ liệu hiển thị/biên lai chưa được cập nhật tại màn hình này. Không thu lại khoản tiền này.',7500);return true;}
             const monthsLabel=result.paidMonths.map(m=>{const[y,mo]=String(m).split('-');return`tháng ${parseInt(mo,10)}/${y}`}).join(', ');
             window.showToast(result.completedReplay?'ℹ️ Khoản học phí này đã được thu. Đang mở lại biên lai, không thu thêm tiền.':(result.paidMonths.length>1?`✅ ${cleanName} đóng học phí ${monthsLabel} (${result.paidMonths.length} tháng)!`:`✅ ${cleanName} đóng học phí ${monthsLabel}!`));
-            _queueTuitionReceipt(cleanName, result, intent.financialContext, receiptRevision);
+            let finishLatency;
+            const dispatchedAt = _queueTuitionReceipt(cleanName, result, intent.financialContext, receiptRevision, rendering => {
+                finishLatency?.({ ...rendering, clickToReceiptVisibleMs: rendering.receiptModalOpenedAt - quickPayStartedAt });
+            });
+            if (result.tuitionLatency && !result.completedReplay && Number.isFinite(quickPayStartedAt) && Number.isFinite(dispatchedAt)) {
+                const { primaryAckAt } = result.tuitionLatency;
+                // RAM-only, no student or transaction identifiers.
+                try {
+                    finishLatency = tuitionOwner.recordQuickPayLatency?.({ ...result.tuitionLatency,
+                        receiptQueuedAt: dispatchedAt,
+                        quickPayToPrimaryAckMs: primaryAckAt - quickPayStartedAt,
+                        primaryAckToReceiptDispatchMs: dispatchedAt - primaryAckAt });
+                } catch (_) {}
+            }
             return true;
         } catch (error) {
             console.warn('[finance.quickPay]', error?.verification || {code:error?.code || 'write-failed'});
@@ -818,7 +848,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }

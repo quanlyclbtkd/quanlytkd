@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -311,19 +311,38 @@ function render(profiles, config) {
     syncSelection(view);
 }
 
-function selectPaid() {
+function selectPaid(view = FinanceService.getExamQuarterView()) {
+    const belt = document.getElementById('exam_filter_belt')?.value;
+    const targetBelt = window.BELT_NEXT?.[belt];
     window.renderExamList();
-    const view = FinanceService.getExamQuarterView();
-    if (!state) return;
-    state.selected.clear();
-    if (!view?.verifiedComplete || view.retainedEvidence || view.accessDenied) {
-        syncSelection(view);
-        return window.showToast('Chưa đủ dữ liệu quý để tự động chọn võ sinh đã nộp phí.');
+    const model = state;
+    const filterKey = model?.filterKey;
+    const evidenceIsCurrent = () => {
+        const store = window.__store;
+        return model && state === model && model.filterKey === filterKey
+            && view?.verifiedComplete === true && view.state === 'COMPLETE' && view.freshnessState === 'CURRENT'
+            && !view.retainedEvidence && !view.accessDenied && !view.readFailure && view.ledger?.byProfile
+            && model.db === store?.db && model.scope === scope(view.period)
+            && window.userRole === 'admin' && !window.__examUpgradeInFlight
+            && targetBelt && window.BELT_NEXT?.[belt] === targetBelt
+            && model.belt === belt && document.getElementById('exam_filter_belt')?.value === belt
+            && model.branch === selectedBranch() && model.search === normalize(store?._globalSearchTerm)
+            && model.month === (document.getElementById('filterMonth')?.value || store?.selectedMonth)
+            && view === FinanceService.getExamQuarterView();
+    };
+    if (!evidenceIsCurrent()) return false;
+
+    const selected = new Map();
+    for (const id of model.eligible.keys()) {
+        if (paidMatches(id, model, view)) selected.set(id, 'paid');
     }
-    for (const id of state.eligible.keys()) if (paidMatches(id,state,view)) state.selected.set(id,'paid');
+    // The quarter can expire while the roster is being rendered or scanned.
+    if (!evidenceIsCurrent()) return false;
+    model.selected = selected;
     syncSelection(view);
-    window.showToast(state.selected.size ? `Đã chọn ${state.selected.size} võ sinh đủ điều kiện trong đai đang lọc.`
+    window.showToast(selected.size ? 'Đã chọn ' + selected.size + ' võ sinh đủ điều kiện trong đai đang lọc.'
         : 'Chưa có chứng từ xác minh đúng lượt thăng của võ sinh trong đai đang lọc.');
+    return true;
 }
 
 function toggleAll(checked) {

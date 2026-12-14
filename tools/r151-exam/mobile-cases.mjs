@@ -2,6 +2,7 @@ const variant=process.env.R15_VARIANT;
 const mode=process.env.R151_BROWSER;
 const count=mode==='late'?2:Number(process.env.R151_PROFILES||(mode==='coverage'?1500:100));
 const baseline=variant==='baseline';
+const isR13A5=process.env.R15_R13A5_CURRENT_LINEAGE==='1';
 const revision='demo-r151-certified';
 const belt='Đai vàng - Cấp 7';
 const fee=250000;
@@ -321,9 +322,15 @@ async function churn(device) {
     const profilePage=await state();
     assert.equal(profilePage.selected.length,count-1);
     assert.notEqual(profilePage.profileRows[0],selected.profileRows[0]);
-    await page.locator('#examPaidPages button[data-page-step="1"]').tap();
+    const paidSection=page.locator('#examQuarterPaidSection');
+    if (isR13A5) assert(await paidSection.isHidden());
+    const stepPaidPage=step=>{
+        const control=page.locator('#examPaidPages button[data-page-step="'+step+'"]');
+        return isR13A5 ? control.evaluate(button=>button.click()) : control.tap();
+    };
+    await stepPaidPage(1);
     assert.notEqual((await state()).paidRows[0],profilePage.paidRows[0]);
-    await page.locator('#examPaidPages button[data-page-step="-1"]').tap();
+    await stepPaidPage(-1);
     await page.evaluate(()=>{
         const input=document.getElementById('searchInput');
         input.value='nguyen anh duong';
@@ -374,7 +381,8 @@ async function churn(device) {
         };
         window.__r151HeldSelection=window.ExamRoster.getSelection();
     });
-    await page.locator('#examQuarterPaidRoster [data-exam-profile-id="quick"]').getByRole('button',{name:'Hủy ghi nhận',exact:true}).tap();
+    const cancellationRow=isR13A5 ? row(page,'quick') : page.locator('#examQuarterPaidRoster [data-exam-profile-id="quick"]');
+    await cancellationRow.getByRole('button',{name:'Hủy ghi nhận',exact:true}).tap();
     if (controlled) {
         await page.waitForFunction(()=>typeof window.__r151ReleasePageResult==='function');
         await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.readFailure==='read-timeout',null,{timeout:30000});
@@ -439,12 +447,13 @@ async function churn(device) {
     assert.equal(receipt.data().amount,fee);
     assert.equal(audit.data().profileId,'quick');
     assert.equal(audit.data().receiptId,'r151-quick');
-    assert.deepEqual(claim.data().examCancellationR15,audit.data());
+    if (isR13A5) assert.equal(claim.exists(),false);
+    else assert.deepEqual(claim.data().examCancellationR15,audit.data());
     assert.deepEqual(receipt.data().examCancellationR15,audit.data());
     assert.deepEqual(checkpoint.data(),{schema:'exam-cancellation-checkpoint-v2',period,receiptId:'r151-quick',at:audit.data().at});
-    report('Paid roster cancels the correct ID and drops it from multi-page selection',{
+    report('Cancellation removes the correct ID from multi-page selection',{
         removed:'quick',stillSelected:'race',before:beforeCancel.selected.length,selectedCount:selectedAfter.selected.length,
-        controlled,claim:claim.data(),audit:audit.data(),receipt:receipt.data(),sdk:difference(beforeCancelReads,await stats(page)),
+        controlled,claimExists:claim.exists(),claim:claim.data(),audit:audit.data(),receipt:receipt.data(),sdk:difference(beforeCancelReads,await stats(page)),
     });
 
     await page.evaluate(()=>window.toggleAllExam({checked:false}));
@@ -921,13 +930,15 @@ try {
             assert(sdkConcurrency(first.calls)<=1);
             first.peakSDK=sdkConcurrency(first.calls);
             if (await page.evaluate(()=>typeof window.FinanceService.getExamCancellationCheckpoint==='function')) {
-                // A warm sample starts after the cold tab's separate cancellation gate has painted.
+                // Older runtimes read a cancellation checkpoint before painting the action.
+                // The pinned R13-A5 runs that check inside cancellation; churn verifies its write.
                 await page.waitForFunction(()=>Array.from(document.querySelectorAll('#examQuarterPaidRoster button'))
                     .some(button=>button.textContent==='Hủy ghi nhận' && !button.disabled),null,{timeout:14000});
                 first.checkpoint=await page.evaluate(()=>({state:window.FinanceService.getExamCancellationCheckpoint().state,
                     tapToReadyMs:performance.now()-window.__r151Trace.tap,
                     reads:window.__r151Reads.filter(entry=>entry.kind==='checkpoint')}));
-                assert.equal(first.checkpoint.reads.length,1);
+                assert.equal(first.checkpoint.reads.length,isR13A5?0:1);
+                if (isR13A5) assert.equal(first.checkpoint.state,'unchecked');
             }
             await page.evaluate(()=>window.switchTab('tx'));
             await page.waitForFunction(()=>!document.getElementById('tab_exam').classList.contains('active'));

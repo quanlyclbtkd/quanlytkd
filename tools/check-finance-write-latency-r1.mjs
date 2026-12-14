@@ -8,15 +8,27 @@ import {pathToFileURL} from 'node:url';
 import {parse} from './v11r2/vendor/acorn.mjs';
 import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A5_MANIFEST, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 
 // Same executable assertions run against the untouched parent and candidate.
 const root = path.resolve(process.env.FINANCE_LATENCY_SOURCE_ROOT || process.cwd());
-const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256].includes(runtimeHash(root));
-const authority = currentA2D ? (() => { const verified=verifyR13ACurrentCandidateTest(root, import.meta.url); const m=JSON.parse(fs.readFileSync(path.join(root,(runtimeHash(root)==R13A3_RUNTIME_SHA256?'tools/r13a-current-test/R13A3_COACH_MOBILE_LOGOUT_CANDIDATE_MANIFEST.json':'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json')),'utf8')); return {identity:verified.identity,currentManifest:{...m,canonicalRuntimeFiles:m.files}}; })() : checkerFinancialAuthority(root);
+const sourceHash = runtimeHash(root);
+const currentA4 = [R13A4_RUNTIME_SHA256, R13A5_RUNTIME_SHA256].includes(sourceHash);
+const manifests = {
+    [R13A2D_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json',
+    [R13A3_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A3_COACH_MOBILE_LOGOUT_CANDIDATE_MANIFEST.json',
+    [R13A4_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A4_TUITION_QUICKPAY_TIMEOUT_LATENCY_CANDIDATE_MANIFEST.json',
+    [R13A5_RUNTIME_SHA256]: R13A5_MANIFEST,
+};
+const manifest = manifests[sourceHash];
+const authority = manifest ? (() => {
+    const verified = verifyR13ACurrentCandidateTest(root, import.meta.url);
+    const m = JSON.parse(fs.readFileSync(path.join(root, manifest), 'utf8'));
+    return {identity:verified.identity, currentManifest:{...m, canonicalRuntimeFiles:m.files}};
+})() : checkerFinancialAuthority(root);
 const { identity, currentManifest } = authority;
 console.log(`FINANCE_LATENCY_SOURCE_IDENTITY=${identity.id}`);
-if (currentManifest) console.log(`FINANCE_LATENCY_CURRENT_MANIFEST_SHA256=${identity.manifestSHA256}`);
+if (manifest) console.log(`FINANCE_LATENCY_CURRENT_MANIFEST_SHA256=${crypto.createHash('sha256').update(fs.readFileSync(path.join(root, manifest))).digest('hex')}`);
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const deferred = () => {let resolve, reject; const promise = new Promise((a,b) => {resolve=a;reject=b;}); return {promise,resolve,reject};};
@@ -147,7 +159,7 @@ window._fb_init={collection:(...args)=>({args,parent:{id:args[2]}}),doc:(...args
     if (ref?.args?.includes('profiles')) { calls.push({source:'profile'}); await provider({source:'profile',ref}); return {metadata:{fromCache:false,hasPendingWrites:false},exists:()=>true,data:()=>({...window.__store.profiles.S,paidMonths:[],paidUntil:''})}; }
     calls.push({source:'settings'});const ack=await provider({source:'settings',ref});return {...ack,data:()=>config};
   },
-  async getDocsFromServer(q){const w=(q.constraints||[]).flatMap(c=>c.filters||[c]).filter(c=>c.field);const source=w.some(x=>x.field==='profileId')?'tuition-profileId':w.some(x=>x.field==='description')?'tuition-description':w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':w.some(x=>x.field==='accountingMonths')?'canonical':'byDate';calls.push({source});return provider({source,q});},
+  async getDocsFromServer(q){const w=(q.constraints||[]).flatMap(c=>c.filters||[c]).filter(c=>c.field);const source=w.some(x=>x.field==='__name__')?'profile-server':w.some(x=>x.field==='profileId')&&w.some(x=>x.field==='description')?'receipt-combined':w.some(x=>x.field==='profileId')?'tuition-profileId':w.some(x=>x.field==='description')?'tuition-description':w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':w.some(x=>x.field==='accountingMonths')?'canonical':'byDate';calls.push({source});if(source==='profile-server'){await provider({source,q});return snap(trusted,[{...window.__store.profiles.S,id:'S',paidMonths:[],paidUntil:''}]);}return provider({source,q});},
   async getCountFromServer(q){calls.push({source:'count'});await provider({source:'count',q});return {data:()=>({count:0})};},where:(field,op,value)=>({field,op,value}),documentId:()=> '__name__',or:(...filters)=>({filters}),limit:n=>({limit:n}),startAfter:cursor=>({cursor}),query:(ref,...constraints)=>({ref,constraints}),getDocs:q=>{
   const w=q.constraints.flatMap(c=>c.filters || [c]).filter(c=>c.field), source=w.some(x=>x.field==='txMonth')?'byTxMonth':w.some(x=>x.field==='packageMonths')?'byPackageMonth':w.some(x=>x.field==='accountingMonths')?'canonical':'byDate';
   calls.push({source,month:w[0]?.value,cursor:q.constraints.some(c=>c.cursor)});return provider({source,q});
@@ -195,7 +207,7 @@ for(const size of [1,3,6,9,12]) {
   let d=await B.resolveTuitionSettlementForWrite({profile:p,studentName:'S',targetMonths:months});
   check(`${size} profile-paid months preserve zero READ`,()=>{assert.equal(d.status,'PAID');assert.equal(calls.length,0);});
   calls=[];d=await B.resolveTuitionSettlementForWrite({studentName:'S',targetMonths:months,expectedContext:F.captureFinancialWriteContext()});
-  check(`${size} unpaid months preserve exact successful READ count`,()=>{assert.equal(d.status,'VERIFIED_UNPAID');assert.equal(calls.length,3);});
+  check(`${size} unpaid months preserve exact successful READ count`,()=>{assert.equal(d.status,'VERIFIED_UNPAID');assert.equal(calls.length,currentA4?2:3);if(currentA4)assert.deepEqual(calls.map(x=>x.source),['profile','receipt-combined']);});
   calls=[];provider=async()=>{throw new Error('offline');};d=await B.resolveTuitionSettlementForWrite({studentName:'S',targetMonths:months,expectedContext:F.captureFinancialWriteContext()});
   check(`${size} months preserve first-month failure stop`,()=>{assert.equal(d.status,'UNKNOWN');assert.equal(calls.length,1);});
 }

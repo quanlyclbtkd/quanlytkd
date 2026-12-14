@@ -243,10 +243,19 @@ try {
         _guardAllowed(action) { return action === 'exam.collect'; },
         _finCtx() { return { clubId: store.clubId, uid: 'u', generation: 1, sessionEpoch: 1, authGeneration: 1 }; },
         _finCtxCurrent(ctx) { return ctx?.clubId === store.clubId; },
-        FinanceService: { async requireExamUnpaidForWrite(){ return { status: 'VERIFIED_UNPAID' }; }, async addTransaction(payload) {
-            _dynamicQuickExamAddCount++; _dynamicQuickExamPayload = payload;
-            store.transactions.push({ id: 'tx-exam-1', ...payload }); return 'tx-exam-1';
-        } },
+        FinanceService: {
+            async requireExamUnpaidForWrite({ studentName, month }) {
+                const recorded = store.transactions.some(row =>
+                    row.type === 'Lệ phí thi' && row.profileId === studentName && row.txMonth === month);
+                return { status: recorded ? 'PAID' : 'VERIFIED_UNPAID' };
+            },
+            async addTransaction(payload) {
+                _dynamicQuickExamAddCount++;
+                _dynamicQuickExamPayload = payload;
+                store.transactions.push({ id: 'tx-exam-1', ...payload });
+                return 'tx-exam-1';
+            },
+        },
         Date,
         console: { log() {}, warn() {}, error() {} }
     };
@@ -282,7 +291,7 @@ check(
 check(
     'H8R2.1A dynamic quickCollectExam writes exactly one canonical exam transaction',
     _dynamicQuickExamAddCount === 1,
-    `Expected addDoc=1, got ${_dynamicQuickExamAddCount}`
+    `Expected addTransaction=1, got ${_dynamicQuickExamAddCount}`
 );
 check(
     'H8R2.1A dynamic quick exam preserves profileKey + displayName + branch + amount',

@@ -4,13 +4,25 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A5_MANIFEST, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 const ROOT = process.cwd();
 const sha = p => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,p))).digest('hex');
 let pass=0, fail=0;
 const check=(n,ok,d='')=>{console.log(`${ok?'PASS':'FAIL'} ${n}${d?` :: ${d}`:''}`);ok?pass++:fail++;};
-const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256].includes(runtimeHash(ROOT));
-const authority = currentA2D ? (() => { const verified=verifyR13ACurrentCandidateTest(ROOT, import.meta.url); const m=JSON.parse(fs.readFileSync(path.join(ROOT,(runtimeHash(ROOT)==R13A3_RUNTIME_SHA256?'tools/r13a-current-test/R13A3_COACH_MOBILE_LOGOUT_CANDIDATE_MANIFEST.json':'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json')),'utf8')); return {identity:{...verified.identity,testOwnerBudget:m.testOwnerBudget||'22/38/16'},currentManifest:{...m,canonicalRuntimeFiles:m.files}}; })() : checkerFinancialAuthority(ROOT);
+const manifests = {
+  [R13A2D_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A2D_FINANCE_RUNTIME_CANDIDATE_MANIFEST.json',
+  [R13A3_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A3_COACH_MOBILE_LOGOUT_CANDIDATE_MANIFEST.json',
+  [R13A4_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A4_TUITION_QUICKPAY_TIMEOUT_LATENCY_CANDIDATE_MANIFEST.json',
+  [R13A5_RUNTIME_SHA256]: R13A5_MANIFEST,
+};
+const manifest = manifests[runtimeHash(ROOT)];
+const authority = manifest ? (() => {
+  const verified = verifyR13ACurrentCandidateTest(ROOT, import.meta.url);
+  const bytes = fs.readFileSync(path.join(ROOT, manifest));
+  const m = JSON.parse(bytes);
+  return {identity:{...verified.identity, manifestSHA256:crypto.createHash('sha256').update(bytes).digest('hex'),
+    testOwnerBudget:m.testOwnerBudget || '22/38/16'}, currentManifest:{...m, canonicalRuntimeFiles:m.files}};
+})() : checkerFinancialAuthority(ROOT);
 const { identity, currentManifest } = authority;
 const sourceManifest = currentManifest ?? JSON.parse(fs.readFileSync(path.join(ROOT,'tools/v11r2/manifests/V11R6_A9R18_QR_MULTIITEM_MONTH_AUTHORITY_R1_2D1.json'),'utf8'));
 const isQuarterReadScope = ['quarter-read-only-v1','quarter-guarded-receipt-v1'].includes(identity.examWriteContract);

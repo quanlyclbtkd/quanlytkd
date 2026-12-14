@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -22,6 +22,7 @@ const completedReplay = new Map();
 const profileMutationLanes = new Map();
 const COMPLETED_REPLAY_TTL_MS = 30000;
 let completedReplayContextToken = '';
+const quickPayLatencyHistory = [];
 const metrics = {
   build: BUILD,
   phase: PHASE,
@@ -162,7 +163,7 @@ const tuitionVerificationMessages = {
   'finance/source-count-unverified': 'Chưa xác minh được số phiếu trên máy chủ.',
   'finance/source-scope-mismatch': 'Nguồn phiếu trả dữ liệu ngoài kỳ học phí cần xác minh.',
   'finance/read-timeout': 'Đọc dữ liệu máy chủ quá thời gian chờ.',
-  'finance/previous-read-pending': 'Lần đọc trước vẫn đang chờ máy chủ. Khoản thu chưa được ghi. Hãy xác minh lại sau khi lượt đọc hoàn tất.',
+  'finance/previous-read-pending': 'Lượt xác minh trước vẫn đang chờ máy chủ. Hệ thống không gửi yêu cầu trùng. Hãy thử lại sau khi lượt đọc hoàn tất.',
   'deadline-exceeded': 'Đọc dữ liệu máy chủ quá thời gian chờ.',
   'unavailable': 'Hiện không kết nối được máy chủ để xác minh học phí.',
   'finance/snapshot-unverified': 'Dữ liệu còn trong bộ nhớ đệm hoặc đang chờ đồng bộ.',
@@ -200,6 +201,8 @@ function _tuitionWriteDecisionError(decision) {
     source: diagnostic.source || evidence.source || d.source || 'tuition-settlement',
     step: diagnostic.step || 'settlement', sdkCode: diagnostic.sdkCode,
     ...(diagnostic.indexRequired ? {indexRequired: true} : {}),
+    ...(diagnostic.transport ? {transport:diagnostic.transport, readMs:diagnostic.readMs, reusedPendingFlight:diagnostic.reusedPendingFlight, newSdkRequest:diagnostic.newSdkRequest} : {}),
+    ...(diagnostic.latency ? {latency:diagnostic.latency} : {}),
     ...(evidence.coverageDiagnostic ? { coverage: evidence.coverageDiagnostic } : {}),
   };
   return error;
@@ -241,7 +244,7 @@ function _settlementReceiptProjection(profile, name, months, rows) {
   return {ambiguous,rows:projected};
 }
 
-async function _resolveTuitionSettlementForWrite({ profile, studentName, targetMonths, reason = 'tuition-write', expectedContext = null } = {}) {
+async function _resolveTuitionSettlementForWrite({ profile, studentName, targetMonths, reason = 'tuition-write', expectedContext = null, latency = null } = {}) {
   const name = String(studentName || '').trim(), months = _normalizeMonths(targetMonths), service = _service();
   const contextCurrent = () => !expectedContext || service.isFinancialWriteContextCurrent?.(expectedContext) === true;
   const stale = (evidenceReadCount = 0) => ({ status: 'UNKNOWN', code: 'FINANCE_EVIDENCE_CONTEXT_STALE', targetMonths: months, evidenceReadCount });
@@ -255,14 +258,22 @@ async function _resolveTuitionSettlementForWrite({ profile, studentName, targetM
 
   // Recovery path: verify only the student's authoritative profile on the server.
   // paidMonths/paidUntil are updated atomically with every current tuition receipt;
-  // the final Firestore transaction re-reads this profile before writing, which
-  // closes the cross-device duplicate-payment race without requiring month-wide coverage.
+  // existing atomic tuition claims and Rules protect current duplicate payments
+  // without requiring month-wide coverage.
   let server;
+  const evidenceStart = performance.now();
   try {
     server = await service.getTuitionProfileForWrite?.({ studentName:name, expectedContext });
+    if (latency) {
+      latency.profileReadStartAt = evidenceStart;
+      latency.profileReadEndAt = performance.now();
+      latency.profileReadMs = latency.profileReadEndAt - evidenceStart;
+      latency.serverEvidenceTotalMs = latency.profileReadMs;
+      latency.profileTransport = server?.transport;
+    }
   } catch (error) {
     return { status:'UNKNOWN', code:error?.code || 'TUITION_SETTLEMENT_UNVERIFIED', targetMonths:months,
-      evidence:{ source:'direct-profile', diagnostic:{source:'tuition-direct',step:'profile',sdkCode:error?.code}, serverComplete:false }, evidenceReadCount:1 };
+      evidence:{ source:'direct-profile', diagnostic:{source:'tuition-direct',step:'profile',sdkCode:error?.code,...error?.diagnostic,latency:{profileReadMs:performance.now()-evidenceStart,serverEvidenceTotalMs:performance.now()-evidenceStart}}, serverComplete:false }, evidenceReadCount:error?.diagnostic?.newSdkRequest ?? 1 };
   }
   if (!server?.profile || !contextCurrent()) return stale(1);
   const latestProfile = server.profile;
@@ -282,16 +293,25 @@ async function _resolveTuitionSettlementForWrite({ profile, studentName, targetM
   // Legacy-positive fallback: current receipts update paidMonths/paidUntil atomically,
   // but old receipts may predate that invariant. Read only this profile's receipt lanes;
   // a legacy receipt can prove PAID, while absence authorizes a new payment only when
-  // both bounded server queries completed. Final commit still re-reads the profile in
-  // a Firestore transaction to close the concurrent-device race.
+  // both bounded identity lanes are complete. Existing atomic claims and Rules
+  // protect concurrent current payments.
   let receiptEvidence;
+  const receiptStart = performance.now();
   try {
+    server.assertCurrent?.();
     receiptEvidence = await service.getTuitionReceiptEvidenceForWrite?.({
       studentName:name, profileId:startProfileId, targetMonths:months, expectedContext,
     });
+    if (latency) {
+      latency.receiptEvidenceStartAt = receiptStart;
+      latency.receiptEvidenceEndAt = performance.now();
+      latency.receiptEvidenceMs = latency.receiptEvidenceEndAt - receiptStart;
+      latency.serverEvidenceTotalMs = latency.receiptEvidenceEndAt - evidenceStart;
+    }
   } catch (error) {
     return { status:'UNKNOWN', code:error?.code || 'TUITION_SETTLEMENT_UNVERIFIED', targetMonths:months,
-      evidence:{ source:'direct-profile-receipts', diagnostic:{source:'tuition-direct',step:'receipts',sdkCode:error?.code}, serverComplete:false }, evidenceReadCount:2 };
+      evidence:{ source:'direct-profile-receipts', diagnostic:{source:'tuition-direct',step:'receipts',sdkCode:error?.code,...error?.diagnostic,latency:{profileReadMs:receiptStart-evidenceStart,receiptEvidenceMs:performance.now()-receiptStart,serverEvidenceTotalMs:performance.now()-evidenceStart}}, serverComplete:false },
+      evidenceReadCount:1 + (error?.evidenceReadCount ?? error?.diagnostic?.newSdkRequest ?? 1) };
   }
   if (!receiptEvidence || !contextCurrent()) return stale(1 + Number(receiptEvidence?.readCount || 0));
   const projection = _settlementReceiptProjection(latestProfile, name, months, receiptEvidence.rows || []);
@@ -561,6 +581,7 @@ export const TuitionCommandBoundary = Object.freeze({
   },
 
   async collectTuition({ studentName, months, branch, amount, source = 'quickPay', expectedContext = null, intentProfileId = '', tuitionFeeSnapshot = null } = {}) {
+    const commandStartedAt = performance.now();
     const name = String(studentName || '').trim(), service = _service();
     const operationContext = expectedContext || service.captureFinancialWriteContext?.();
     if (!operationContext || service.isFinancialWriteContextCurrent?.(operationContext) !== true) return { ok: false, blocked: true, primaryWritePerformed: false, reason: 'finance/write-context-stale' };
@@ -598,7 +619,8 @@ export const TuitionCommandBoundary = Object.freeze({
       const replay = runContext?.getCompletedReplay?.();
       if (replay) return replay;
       let latestProfile = _profiles()[name] || profile;
-      const writeDecision = await _resolveTuitionSettlementForWrite({ profile: latestProfile, studentName: name, targetMonths: paidMonths, reason: source || 'quickPay', expectedContext: operationContext });
+      const latency = { commandStartAt: commandStartedAt, profileReadMs: 0, receiptEvidenceMs: 0, serverEvidenceTotalMs: 0 };
+      const writeDecision = await _resolveTuitionSettlementForWrite({ latency, profile: latestProfile, studentName: name, targetMonths: paidMonths, reason: source || 'quickPay', expectedContext: operationContext });
       if (writeDecision.status === 'PAID') {
         const settlement = writeDecision.settlement || _canonicalSettlement(latestProfile, name, paidMonths);
         metrics.duplicatePrevented++;
@@ -642,6 +664,8 @@ export const TuitionCommandBoundary = Object.freeze({
         const paidUntil = _canonicalPaidUntilAfterPayment(latestProfile, paidMonths) || lastMonth;
         writeDecision.assertEvidenceCurrent?.();
         _markDebtSyncOperation(syncOperationId, 'primaryWriteStart');
+        const commitStartedAt = performance.now();
+        latency.commitStartAt = commitStartedAt;
         const atomic = await service.commitAtomicWritePlan({
           expectedContext: operationContext,
           transactions: [{ data: txPayload, reason: 'tuition-command-collect' }],
@@ -654,6 +678,9 @@ export const TuitionCommandBoundary = Object.freeze({
             },
           }],
         });
+        const primaryAckAt = performance.now();
+        latency.commitMs = primaryAckAt-commitStartedAt;
+        latency.quickPayToPrimaryAckMs = primaryAckAt-commandStartedAt;
         txId = String(atomic?.txIds?.[0] || '');
         _markDebtSyncOperation(syncOperationId, 'primaryWriteAckAt');
         const postCommitContextCurrent = service.isFinancialWriteContextCurrent?.(operationContext) === true;
@@ -672,6 +699,7 @@ export const TuitionCommandBoundary = Object.freeze({
           txMonth: lastMonth,
           txDate,
           monthLabel: formatMonthCompact(paidMonths.join(',')),
+          tuitionLatency: {...latency, primaryAckAt, totalCommandMs:performance.now()-commandStartedAt},
         };
         if (postCommitContextCurrent) {
           _audit('tuition.quickPay', 'after', { ...auditPayload, txId, paidUntil }, auditIntent);
@@ -789,7 +817,7 @@ export const TuitionCommandBoundary = Object.freeze({
           throw Object.assign(new Error('Hồ sơ võ sinh đã thay đổi.'), { code:'tuition/delete-profile-stale' });
         }
         const evidence = await service.getTuitionReceiptEvidenceForWrite?.({
-          studentName, profileId: deleteProfileId, targetMonths: deletedMonths, expectedContext: operationContext,
+          studentName, profileId: deleteProfileId, targetMonths: deletedMonths, expectedContext: operationContext, forReversal: true,
         });
         if (!contextCurrent()) throw staleError();
         if (!evidence?.serverComplete) {
@@ -937,6 +965,24 @@ export const TuitionCommandBoundary = Object.freeze({
     return enter(0);
   },
 
+  recordQuickPayLatency(timings = {}) {
+    const row = {};
+    for (const field of ['commandStartAt', 'profileReadStartAt', 'profileReadEndAt',
+      'receiptEvidenceStartAt', 'receiptEvidenceEndAt', 'commitStartAt', 'primaryAckAt', 'receiptQueuedAt',
+      'profileReadMs', 'receiptEvidenceMs', 'serverEvidenceTotalMs', 'commitMs',
+      'quickPayToPrimaryAckMs', 'primaryAckToReceiptDispatchMs', 'totalCommandMs']) {
+      if (Number.isFinite(timings[field]) && timings[field] >= 0) row[field] = timings[field];
+    }
+    quickPayLatencyHistory.push(row);
+    if (quickPayLatencyHistory.length > 80) quickPayLatencyHistory.shift();
+    return receiptTimings => {
+      for (const field of ['receiptRenderStartAt', 'receiptModalOpenedAt', 'receiptQueueWaitMs',
+        'receiptRenderMs', 'clickToReceiptVisibleMs']) {
+        if (Number.isFinite(receiptTimings[field]) && receiptTimings[field] >= 0) row[field] = receiptTimings[field];
+      }
+    };
+  },
+  getQuickPayLatencyMetrics() { return quickPayLatencyHistory.map(row => ({...row})); },
   getMetrics() {
     return {
       ...metrics,

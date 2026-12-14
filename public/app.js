@@ -6302,6 +6302,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         }
 
         try {
+            window.updateNextBeltPreview?.();
             // H8R2 E: promotion is PER-STUDENT atomic/idempotent. Each write sets a
             // deterministic target belt from the expected source belt; retries cannot
             // increment an already-committed student again. Chunking stays inside the
@@ -6375,6 +6376,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                 btn.removeAttribute('aria-busy');
                 btn.textContent = btn.dataset.originalText || '⚡ Xác nhận thăng đai';
             }
+            window.updateNextBeltPreview?.();
         }
     };
 
@@ -8405,20 +8407,85 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         'Đai Đen - Đỏ':             'Đai Đen',
     };
 
+    function getExamAutoSelectActionState() {
+        const status = document.getElementById('examAutoSelectStatus');
+        const blocked = reason => ({
+            enabled: false, reason,
+            message: status?.getAttribute('data-' + reason) || 'Danh sách Thi đai chưa sẵn sàng.',
+        });
+        if (window.__examUpgradeInFlight) {
+            return blocked('upgrade-in-flight');
+        }
+        const belt = document.getElementById('exam_filter_belt')?.value;
+        if (!belt) {
+            return blocked('belt-required');
+        }
+        if (!window.BELT_NEXT?.[belt]) {
+            return blocked('no-next-belt');
+        }
+        const service = window.FinanceService;
+        if (typeof window.ExamRoster?.selectPaid !== 'function' || typeof service?.getExamQuarterView !== 'function') {
+            return blocked('roster-not-ready');
+        }
+        if (window.userRole !== 'admin') {
+            return blocked('action-not-allowed');
+        }
+
+        const view = service.getExamQuarterView();
+        if (view?.accessDenied || view?.readFailure === 'permission-denied') {
+            return blocked('quarter-access-denied');
+        }
+        if (view?.readFailure === 'offline' || globalThis.navigator?.onLine === false) {
+            return blocked('quarter-offline');
+        }
+        if (view?.readFailure === 'read-timeout' || view?.readFailure === 'previous-read-pending') {
+            return blocked(view.sdkDraining || view.readFailure === 'previous-read-pending' ? 'quarter-timeout-draining' : 'quarter-timeout');
+        }
+
+        if (!view || view.state === 'WAITING' || view.state === 'LOADING') {
+            return blocked(view?.retainedEvidence ? 'quarter-rechecking' : 'quarter-loading');
+        }
+        if (view.retainedEvidence || view.freshnessState === 'STALE') {
+            return blocked('quarter-stale');
+        }
+
+        const paidByProfile = view.ledger?.byProfile;
+        if (view.state !== 'COMPLETE' || view.freshnessState !== 'CURRENT' || view.verifiedComplete !== true
+            || view.readFailure || !paidByProfile || typeof paidByProfile !== 'object' || Array.isArray(paidByProfile)) {
+            return blocked('quarter-incomplete');
+        }
+        return { enabled: true, reason: 'ready', message: '', view };
+    }
+
+    function renderExamAutoSelectAction(action) {
+        const paid = document.getElementById('selectPaidExamStudents');
+        const disabled = !action.enabled;
+        if (paid && paid.disabled !== disabled) paid.disabled = disabled;
+        const status = document.getElementById('examAutoSelectStatus');
+        if (status && status.textContent !== action.message) status.textContent = action.message;
+    }
+
     window.updateNextBeltPreview = () => {
         const cur = document.getElementById('exam_filter_belt')?.value;
-        const next = window.BELT_NEXT[cur];
+        const next = window.BELT_NEXT?.[cur];
         const el = document.getElementById('nextBeltPreview');
-        if (el) el.textContent = next ? `→ Thăng lên: ${next}`
+        if (el) el.textContent = next ? '→ Thăng lên: ' + next
             : cur ? '→ Đã là cấp cao nhất' : 'Chọn một cấp đai để thực hiện thăng đai';
-        const blocked = !next || !!window.__examUpgradeInFlight;
         const upgrade = document.getElementById('btnBatchUpgrade');
-        const paid = document.getElementById('selectPaidExamStudents');
-        if (upgrade) upgrade.disabled = blocked;
-        if (paid) paid.disabled = blocked || window.FinanceService?.getExamQuarterView()?.verifiedComplete !== true;
+        if (upgrade) upgrade.disabled = !next || !!window.__examUpgradeInFlight;
+        renderExamAutoSelectAction(getExamAutoSelectActionState());
     };
 
-    window.selectPaidStudents = () => window.ExamRoster?.selectPaid();
+    window.selectPaidStudents = () => {
+        const action = getExamAutoSelectActionState();
+        if (action.enabled && window.ExamRoster.selectPaid(action.view)) return true;
+
+        const current = action.enabled ? getExamAutoSelectActionState() : action;
+        const message = current.message || 'Danh sách Thi đai vừa thay đổi. Vui lòng kiểm tra lại trước khi tự chọn.';
+        renderExamAutoSelectAction({ ...current, message });
+        window.showToast?.(message);
+        return false;
+    };
     window.toggleAllExam = source => window.ExamRoster?.toggleAll(source.checked);
 
 // ═══ THU GỘP NHIỀU KHOẢN (Multi-Item Receipt) ═══════════════

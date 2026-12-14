@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { runtimeHash } from '../v11r2/cutover.mjs';
+import { R13A5_RUNTIME_SHA256, verifyR13A5CandidateTest } from '../r13a-current-test/r13a5-candidate-authority.mjs';
 
 const [variant, output, predecessor] = process.argv.slice(2);
 assert(['baseline', 'candidate'].includes(variant) && output);
@@ -11,6 +12,10 @@ assert.equal(process.env.GCLOUD_PROJECT, 'demo-exam-usability-r13-browser');
 assert.match(process.env.FIRESTORE_EMULATOR_HOST || '', /^127\.0\.0\.1:\d{1,5}$/u);
 assert.match(process.env.FIREBASE_AUTH_EMULATOR_HOST || '', /^127\.0\.0\.1:\d{1,5}$/u);
 const localFirestorePort = Number(process.env.FIRESTORE_EMULATOR_HOST.split(':')[1]);
+const sourceRuntimeSHA = runtimeHash(process.cwd());
+const isR13A5 = sourceRuntimeSHA === R13A5_RUNTIME_SHA256;
+if (isR13A5) verifyR13A5CandidateTest(process.cwd(), import.meta.url);
+
 const source = 'tools/exam-financial-schema-r14/browser-r2.mjs';
 const pinned = fs.readFileSync(source, 'utf8');
 const testStart = pinned.indexOf('const devices = [];');
@@ -198,7 +203,8 @@ try {
         'tools/exam-participant-identity-r14/fixtures/xlsx.bundle.js'], { stdio:'inherit', env:{ ...process.env,
         R15_VARIANT:variant, R15_PREDECESSOR:predecessor || '',
         R15_PREDECESSOR_SHA:predecessor ? runtimeHash(predecessor) : '',
-        R15_RUNTIME_SHA:runtimeHash(process.cwd()), R15_TEST_DIR:import.meta.dirname } });
+        R15_RUNTIME_SHA:sourceRuntimeSHA, R15_R13A5_CURRENT_LINEAGE:isR13A5?'1':'0',
+        R15_TEST_DIR:import.meta.dirname } });
     if (result.error) throw result.error;
     process.exitCode = result.status ?? 1;
 } finally {

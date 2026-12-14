@@ -178,7 +178,11 @@ async function settlementCase(auth) {
     for(const name of [A,A,B]) blocked.push(await rejected(h,()=>h.invoke(name),h.id));
     h.releaseRead();
     const primary=await pending(h,first);
-    assert.deepEqual(pick(primary,['native','evidenceEntries','evidenceReads']),{native:1,evidenceEntries:1,evidenceReads:3});
+    assert.deepEqual(pick(primary,['native','evidenceEntries','evidenceReads']),{native:1,evidenceEntries:1,evidenceReads:auth.r13a4?2:3});
+    if(auth.r13a4) {
+        assert.deepEqual(h.eventsOf('evidence-getDocFromServer').map(e=>e.path),['clubs/A/profiles/'+A]);
+        assert.deepEqual(h.eventsOf('evidence-getDocsFromServer').map(e=>e.path),['clubs/A/transactions']);
+    }
     await h.drain();
     return {held,blocked,primary,final:lockReleased(h,first),extraReads:0,extraSettlementEntries:0,audit:auditSequence(h),events:h.events};
 }

@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a5-exam-auto-select-20261214";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;

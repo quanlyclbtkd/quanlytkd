@@ -22,7 +22,7 @@ import { getLocalToday } from "../utils/format.js?v=production-security-trust-bo
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { decodeFinancialDocument, encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
@@ -81,6 +81,96 @@ function _financialWriteContextToken(ctx) {
     const c = ctx || _financialWriteContext();
     return [c.clubId || '', c.uid || '', c.role || ''].join('|');
 }
+// An SDK request stays owned until it settles, even if a caller's deadline expires.
+const _directTuitionReadFlights = new WeakMap();
+const _tuitionReadDiagnostics = [];
+const _receiptLaneLimit = 201;
+const _receiptUnionLimit = 401;
+
+function _directTuitionError(code, diagnostic) {
+    return Object.assign(new Error('Chưa xác minh được dữ liệu học phí từ máy chủ.'), {
+        code, diagnostic: { ...diagnostic, sdkCode: code },
+    });
+}
+
+function _directTuitionScope(context, name) {
+    const db = window.__store?.db;
+    const { sessionEpoch, authGeneration, role } = _financialWriteContext();
+    const key = JSON.stringify([context.clubId, context.uid, role, sessionEpoch, authGeneration, name]);
+    const assertCurrent = () => {
+        const current = _financialWriteContext();
+        if (!name || !db || window.__store?.db !== db || (context.db && context.db !== db)
+            || !_financialWriteContextCurrent(context)
+            || current.role !== role || current.sessionEpoch !== sessionEpoch
+            || current.authGeneration !== authGeneration
+            || (context.sessionEpoch !== undefined && context.sessionEpoch !== sessionEpoch)
+            || (context.authGeneration !== undefined && context.authGeneration !== authGeneration)) {
+            throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code: 'finance/write-context-stale' });
+        }
+    };
+    assertCurrent();
+    return { db, key, assertCurrent };
+}
+
+async function _readDirectTuitionEvidence(scope, { step, transport, queryKey, read, requireDocs = false }) {
+    const startedAt = performance.now();
+    const { db, key, assertCurrent } = scope;
+    const diagnostic = { source: 'tuition-direct', step, transport, newSdkRequest: 0, reusedPendingFlight: false };
+    try {
+        assertCurrent();
+        let flights = _directTuitionReadFlights.get(db);
+        if (!flights) {
+            flights = new Map();
+            _directTuitionReadFlights.set(db, flights);
+        }
+        let entry = flights.get(key);
+        while (entry && entry.queryKey !== queryKey) {
+            // A different read for the same profile must settle before a fresh profile
+            // -> receipt sequence. Its result cannot supply evidence for this read.
+            diagnostic.reusedPendingFlight = true;
+            diagnostic.waitingForPreviousStage = entry.step;
+            await readWithDeadline(() => entry.settled, undefined, assertCurrent, {
+                timeoutCode: 'finance/previous-read-pending',
+            });
+            delete diagnostic.waitingForPreviousStage;
+            entry = flights.get(key);
+        }
+        const joinedMatchingRead = Boolean(entry);
+        if (!entry) {
+            const raw = Promise.resolve().then(() => {
+                assertCurrent();
+                diagnostic.newSdkRequest = 1;
+                return read();
+            });
+            const owner = { queryKey, step, raw };
+            flights.set(key, owner);
+            const clear = () => {
+                if (flights.get(key) === owner) flights.delete(key);
+            };
+            owner.settled = raw.then(clear, clear);
+            entry = owner;
+        } else {
+            diagnostic.reusedPendingFlight = true;
+        }
+        const snapshot = await readWithDeadline(() => entry.raw, undefined, assertCurrent, {
+            timeoutCode: joinedMatchingRead ? 'finance/previous-read-pending' : 'finance/read-timeout',
+        });
+        if (!isServerConfirmedSnapshot(snapshot) || (requireDocs && !Array.isArray(snapshot.docs))) {
+            throw _directTuitionError('finance/snapshot-unverified', diagnostic);
+        }
+        diagnostic.sdkCode = 'ok';
+        return { snapshot, diagnostic };
+    } catch (error) {
+        Object.assign(diagnostic, financialReadDiagnostic(error, 'tuition-direct',
+            diagnostic.waitingForPreviousStage || step));
+        throw _directTuitionError(diagnostic.sdkCode, { ...diagnostic, readMs: performance.now() - startedAt });
+    } finally {
+        diagnostic.readMs = performance.now() - startedAt;
+        _tuitionReadDiagnostics.push(Object.freeze(diagnostic));
+        if (_tuitionReadDiagnostics.length > 80) _tuitionReadDiagnostics.shift();
+    }
+}
+
 function _projectCommitted(rows, removedIds, scope, reason) {
     if (scope !== _projectionScope()) return;
     // Projection failures are secondary to the already confirmed financial write.
@@ -1108,6 +1198,7 @@ export const FinanceService = {
         finally { _completeEvidenceFlights.delete(entry); }
     },
 
+    getDirectTuitionReadDiagnostics() { return _tuitionReadDiagnostics.map(row => ({...row})); },
     captureFinancialWriteContext() { return _financialWriteContext(); },
     isFinancialWriteContextCurrent(ctx) { return _financialWriteContextCurrent(ctx); },
     financialWriteContextToken(ctx) { return _financialWriteContextToken(ctx); },
@@ -1115,24 +1206,17 @@ export const FinanceService = {
     async getTuitionProfileForWrite({ studentName, expectedContext = null } = {}) {
         const name = String(studentName || '').trim();
         const context = expectedContext || _financialWriteContext();
-        if (!name || !_financialWriteContextCurrent(context)) {
-            throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
-        }
-        const assertCurrent = () => {
-            if (!_financialWriteContextCurrent(context)) {
-                throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
-            }
-        };
-        const ref = _sdk().doc(_db(), 'clubs', context.clubId, 'profiles', name);
-        const snapshot = await readWithDeadline(_sdk().getDocFromServer, ref, assertCurrent);
-        assertCurrent();
-        if (!_verifiedSnapshot(snapshot)) {
-            throw Object.assign(new Error('Chưa xác minh được hồ sơ học phí từ máy chủ.'), { code:'finance/snapshot-unverified' });
-        }
-        if (!snapshot.exists()) {
-            throw Object.assign(new Error('Không tìm thấy hồ sơ võ sinh trên máy chủ.'), { code:'tuition/profile-missing' });
-        }
-        return { profile:{ ...snapshot.data(), id:name }, assertCurrent, readCount:1 };
+        const scope = _directTuitionScope(context, name);
+        const sdk = _sdk();
+        const ref = sdk.doc(scope.db, 'clubs', context.clubId, 'profiles', name);
+        const { snapshot, diagnostic } = await _readDirectTuitionEvidence(scope, {
+            step: 'profile', transport: 'get-doc', queryKey: 'profile:get-doc',
+            read: () => sdk.getDocFromServer(ref),
+        });
+        scope.assertCurrent();
+        if (!snapshot.exists()) throw _directTuitionError('tuition/profile-missing', diagnostic);
+        return { profile: { ...snapshot.data(), id: name }, assertCurrent: scope.assertCurrent,
+            readCount: 1, transport: 'get-doc', diagnostic };
     },
 
     async getTuitionProfileForDelete({ studentName, expectedContext = null } = {}) {
@@ -1164,50 +1248,84 @@ export const FinanceService = {
         return { profile:{ ...snapshot.docs[0].data(), id:name }, assertCurrent, readCount:1, transport:'run-query' };
     },
 
-    async getTuitionReceiptEvidenceForWrite({ studentName, profileId = '', targetMonths = [], expectedContext = null } = {}) {
+    async getTuitionReceiptEvidenceForWrite({
+        studentName, profileId = '', targetMonths = [], expectedContext = null, forReversal = false,
+    } = {}) {
         const name = String(studentName || '').trim();
         const stableId = String(profileId || name).trim();
         const months = [...new Set((Array.isArray(targetMonths) ? targetMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
         const context = expectedContext || _financialWriteContext();
-        if (!name || !stableId || !months.length || !_financialWriteContextCurrent(context)) {
-            throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+        const scope = _directTuitionScope(context, stableId && months.length && name);
+        const sdk = _sdk();
+        if (!['getDocsFromServer', 'query', 'collection', 'where', 'limit'].every(fn => typeof sdk[fn] === 'function')) {
+            throw Object.assign(new Error('Chưa tải được chức năng xác minh phiếu học phí.'), {
+                code: 'tuition/direct-evidence-sdk-unavailable',
+            });
         }
-        const assertCurrent = () => {
-            if (!_financialWriteContextCurrent(context)) {
-                throw Object.assign(new Error('Phiên học phí đã thay đổi.'), { code:'finance/write-context-stale' });
+        const col = sdk.collection(scope.db, 'clubs', context.clubId, 'transactions');
+        const read = (q, strategy) => _readDirectTuitionEvidence(scope, {
+            step: 'receipts', transport: strategy, requireDocs: true,
+            queryKey: JSON.stringify(['receipts', strategy, stableId, name]),
+            read: () => sdk.getDocsFromServer(q),
+        });
+        const rows = new Map();
+        const mergeReceipts = docs => {
+            for (const item of docs) {
+                if (!item?.id || rows.has(item.id)) continue;
+                rows.set(item.id, { ...item.data(), id: item.id });
             }
         };
-        const sdk = _sdk();
-        if (typeof sdk.getDocsFromServer !== 'function' || typeof sdk.query !== 'function'
-            || typeof sdk.where !== 'function' || typeof sdk.limit !== 'function') {
-            throw Object.assign(new Error('Chưa tải được chức năng xác minh phiếu học phí.'), { code:'tuition/direct-evidence-sdk-unavailable' });
-        }
-        const col = sdk.collection(context.db || _db(), 'clubs', context.clubId, 'transactions');
-        const rows = new Map();
-        let readCount = 0, serverComplete = true;
-        // Current/bundled receipts carry profileId; older tuition receipts used description.
-        // Read these lanes sequentially (never parallel) and use them only as positive evidence
-        // plus bounded absence proof for this one profile, not as a collection-wide scan.
-        const lanes = [
-            ['profileId', stableId],
-            ['description', name],
-        ];
-        for (const [field, value] of lanes) {
-            assertCurrent();
-            const q = sdk.query(col, sdk.where(field, '==', value), sdk.limit(201));
-            const snapshot = await readWithDeadline(() => sdk.getDocsFromServer(q), undefined, assertCurrent);
-            assertCurrent();
-            if (!isServerConfirmedSnapshot(snapshot) || !Array.isArray(snapshot.docs)) {
-                throw Object.assign(new Error('Chưa xác minh được phiếu học phí từ máy chủ.'), { code:'finance/snapshot-unverified' });
+        let readCount = 0, serverComplete = true, diagnostic;
+        if (!forReversal && typeof sdk.or === 'function') {
+            // The financial converter may omit fields from quarantined receipts.
+            // Use stored values to count Firestore matches, then decode the same rows.
+            const usesRawCollection = typeof col.withConverter === 'function';
+            const rawCol = usesRawCollection ? col.withConverter(null) : col;
+            const q = sdk.query(rawCol, sdk.or(sdk.where('profileId', '==', stableId),
+                sdk.where('description', '==', name)), sdk.limit(_receiptUnionLimit));
+            const result = await read(q, 'combined-or');
+            readCount = 1;
+            diagnostic = result.diagnostic;
+            let profileIdLaneCount = 0, descriptionLaneCount = 0;
+            for (const item of result.snapshot.docs) {
+                if (!item?.id) throw _directTuitionError('finance/snapshot-unverified', diagnostic);
+                if (rows.has(item.id)) continue;
+                const stored = item.data();
+                const matchesProfileId = stored?.profileId === stableId;
+                const matchesDescription = stored?.description === name;
+                if (!matchesProfileId && !matchesDescription) {
+                    throw _directTuitionError('finance/snapshot-unverified', diagnostic);
+                }
+                if (matchesProfileId) profileIdLaneCount++;
+                if (matchesDescription) descriptionLaneCount++;
+                const row = usesRawCollection ? decodeFinancialDocument(stored, item.id) : stored;
+                rows.set(item.id, { ...row, id: item.id });
             }
-            readCount++;
-            if (snapshot.docs.length >= 201) serverComplete = false;
-            for (const item of snapshot.docs) {
-                if (!item?.id || rows.has(item.id)) continue;
-                rows.set(item.id, { ...item.data(), id:item.id });
+            // Each original lane has its own limit. A receipt matching both counts
+            // against both limits, but supplies positive evidence only once.
+            serverComplete = result.snapshot.docs.length < _receiptUnionLimit
+                && profileIdLaneCount < _receiptLaneLimit
+                && descriptionLaneCount < _receiptLaneLimit;
+        } else {
+            // Reversals and SDKs without OR use the original bounded queries.
+            // An OR request error propagates to the caller.
+            for (const [field, value] of [['profileId', stableId], ['description', name]]) {
+                const q = sdk.query(col, sdk.where(field, '==', value), sdk.limit(_receiptLaneLimit));
+                try {
+                    const result = await read(q, field);
+                    readCount++;
+                    diagnostic = result.diagnostic;
+                    if (result.snapshot.docs.length >= _receiptLaneLimit) serverComplete = false;
+                    mergeReceipts(result.snapshot.docs);
+                } catch (error) {
+                    error.evidenceReadCount = readCount + Number(error.diagnostic?.newSdkRequest || 0);
+                    throw error;
+                }
             }
         }
-        return { rows:[...rows.values()], serverComplete, readCount, targetMonths:months, assertCurrent };
+        scope.assertCurrent();
+        return { rows: [...rows.values()], serverComplete, readCount,
+            targetMonths: months, assertCurrent: scope.assertCurrent, diagnostic };
     },
 
     async guardAtomicPaymentTransaction(transaction, { expectedContext = null, tuition = null, examIntent = null } = {}) {
