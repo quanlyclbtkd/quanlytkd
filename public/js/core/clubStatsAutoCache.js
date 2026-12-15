@@ -17,6 +17,7 @@ function hasVerifiedFinanceCacheCoverage(coverage, month) {
 const BOOTSTRAP_ATTEMPTS = 8;
 const BOOTSTRAP_DELAY_MS = 3500;
 const REVIEW_RETRY_DELAY_MS = 1000;
+const FINANCE_AUTO_VERIFY_REASON = 'finance-server-complete-auto-verification';
 
 let _started = false;
 let _timer = null;
@@ -26,6 +27,9 @@ let _lastMemberWrite = null;
 let _bootstrap = null;
 let _lastResult = null;
 let _syncInFlight = null;
+let _autoVerifyFlight = null;
+let _autoVerifyCoverageKey = '';
+const _autoVerifyMetrics = { triggerCount:0, active:0, peak:0, lastTrigger:'', lastKey:'', lastResult:null };
 
 function _nowVNDate() {
   return new Date(Date.now() + 7 * 3600 * 1000);
@@ -537,6 +541,48 @@ function _notifyFinancialReview(context, projection, coverage) {
   _hydratedFinanceScopes.delete(_financeScope(context, projection.mode));
   _enqueueClubStatsState({ kind: 'review', context, review, reason: 'financial-integrity-review' });
 }
+function _autoVerifyKey(context, projection, coverage) {
+  return JSON.stringify([_financeIdentity(context), projection?.epoch || null, projection?.mode || '', projection?.revision || '',
+    coverage?.pageEvidence?.epoch || null, coverage?.readMode || '', coverage?.mergedCount ?? null]);
+}
+function _financeAutoVerifyEligible(context, coverage) {
+  if (!context || !_financeContextCurrent(context) || globalThis.navigator?.onLine === false) return null;
+  if (!coverage || coverage !== window.__store?.transactionCoverage || coverage.month !== context.month
+      || coverage.clubId !== context.clubId || coverage.hitLimit === true || coverage.pageServerComplete !== true
+      || !_financeSourcesServerSettled(coverage)) return null;
+  if (_transitionCurrent(_financeTransition) && _financeTransition.phase !== 'complete') return null;
+  const projection = _financeProjection(context);
+  if (!projection || _reviewCurrent(_integrityReview, context, projection)) return null;
+  const monthProof = window.FinanceService?.getCurrentMonthProjection?.({month:context.month});
+  if (monthProof?.complete === true) return null;
+  return { projection, key:_autoVerifyKey(context, projection, coverage) };
+}
+function _requestFinanceAutoVerification(trigger = 'server-complete', coverage = window.__store?.transactionCoverage) {
+  const month = String(coverage?.month || _financeSelectedMonth() || '');
+  const context = _financeContext(month);
+  const eligible = _financeAutoVerifyEligible(context, coverage);
+  if (!eligible) return Promise.resolve({ ok:false, skipped:true, reason:'finance-auto-verification-not-ready' });
+  const { key } = eligible;
+  if (_autoVerifyFlight?.key === key) return _autoVerifyFlight.promise;
+  if (trigger === 'server-complete' && _autoVerifyCoverageKey === key) {
+    return Promise.resolve({ ok:false, skipped:true, reason:'finance-auto-verification-already-attempted' });
+  }
+  if (trigger === 'server-complete') _autoVerifyCoverageKey = key;
+  _autoVerifyMetrics.triggerCount++;
+  _autoVerifyMetrics.lastTrigger = trigger;
+  _autoVerifyMetrics.lastKey = key;
+  _autoVerifyMetrics.active++;
+  _autoVerifyMetrics.peak = Math.max(_autoVerifyMetrics.peak, _autoVerifyMetrics.active);
+  const promise = Promise.resolve().then(() => syncClubStatsCache(FINANCE_AUTO_VERIFY_REASON, context.month))
+    .then(result => { _autoVerifyMetrics.lastResult = result; return result; })
+    .finally(() => {
+      _autoVerifyMetrics.active = Math.max(0, _autoVerifyMetrics.active - 1);
+      if (_autoVerifyFlight?.promise === promise) _autoVerifyFlight = null;
+    });
+  _autoVerifyFlight = { key, promise };
+  return promise;
+}
+
 function notifyFinanceCoverage(coverage, snapshot) {
   if (!coverage || coverage !== window.__store?.transactionCoverage) return;
   const context = _financeContext(coverage.month);
@@ -548,8 +594,12 @@ function notifyFinanceCoverage(coverage, snapshot) {
     return;
   }
   _observeConfirmedReceipts(context, projection, coverage, snapshot);
-  if (coverage.hitLimit || !_transactionFinanceCoverage(context.month, context.clubId).financeComplete) return;
-  if (coverage.pageServerComplete !== true) return;
+  if (coverage.hitLimit || coverage.pageServerComplete !== true) return;
+  // R13-A8: once canonical transaction coverage is server-complete, the existing
+  // stats owner may restore a missing current-month proof exactly once for this
+  // evidence revision. No render path performs this verification.
+  void _requestFinanceAutoVerification('server-complete', coverage);
+  if (!_transactionFinanceCoverage(context.month, context.clubId).financeComplete) return;
   const t = _financeTransition;
   if (_transitionCurrent(t) && t.toMode === coverage.readMode && t.phase !== 'complete') {
     t.ready = true; _markFinanceTransitionDirty(t); _queueFinanceComplete(t); return;
@@ -582,7 +632,7 @@ function syncClubStatsCache(reason = 'manual', month = getCurrentMonthVN()) {
   }
   const context = _financeContext(month);
   if (!context) return Promise.resolve({ ok: false, skipped: true, reason: 'finance-cache-context-unverified' });
-  const verifyFinance = reason === 'manual' || reason === 'dashboard-manual-verification';
+  const verifyFinance = reason === 'manual' || reason === 'dashboard-manual-verification' || reason === FINANCE_AUTO_VERIFY_REASON;
   if (_transitionCurrent(_financeTransition) && _financeTransition.phase !== 'complete') {
     if (verifyFinance && _financeTransition.barrierAck && _financeTransition.context.month === month) {
       return _enqueueClubStatsState({ kind:'complete', token:_financeTransition, context, reason, verifyFinance });
@@ -716,7 +766,7 @@ async function _writeClubStatsState(request) {
     const review = request.review;
     let verification = null;
     if (request.verifyFinance && _financeContextCurrent(request.context)) {
-      verification = await window.FinanceService?.verifyCurrentMonthProjection?.({ month:monthKey });
+      verification = await window.FinanceService?.verifyCurrentMonthProjection?.({ month:monthKey, reason:request.reason });
     }
     if (!_financeContextCurrent(request.context)) return { ok:false, stale:true, reason:'DROP_STALE' };
     const projection = _financeProjection(request.context);
@@ -938,7 +988,10 @@ function scheduleClubStatsAutoCacheSync(reason = 'schedule', retry = false) {
   _timer = setTimeout(async () => {
     _timer = null;
     if (_bootstrap !== slot || !_financeContextCurrent(context)) return;
-    const result = await Promise.resolve().then(() => syncClubStatsCache(reason,context.month))
+    const result = await Promise.resolve().then(() =>
+      (reason === 'window-focus' || reason === 'dashboard-open')
+        ? _requestFinanceAutoVerification(reason, window.__store?.transactionCoverage)
+        : syncClubStatsCache(reason,context.month))
       .catch(error => ({ok:false,reason:error?.code || 'cache-write-failed'}));
     if (_bootstrap !== slot || !_financeContextCurrent(context) || _timer) return;
     if (result?.ok) slot.attempts = BOOTSTRAP_ATTEMPTS;
@@ -1017,6 +1070,11 @@ syncClubStatsCache.notifyReceiptEditAcknowledged = notifyReceiptEditAcknowledged
 syncClubStatsCache.getObservedRootCoverage = getObservedRootCoverage;
 syncClubStatsCache.isFinanceTransitionPending = isFinanceTransitionPending;
 syncClubStatsCache.schedule = scheduleClubStatsAutoCacheSync;
+syncClubStatsCache.requestFinanceAutoVerification = _requestFinanceAutoVerification;
+syncClubStatsCache.getAutoVerifyDiagnostics = () => ({
+  triggerCount:_autoVerifyMetrics.triggerCount, flightPeak:_autoVerifyMetrics.peak, inFlight:!!_autoVerifyFlight,
+  lastTrigger:_autoVerifyMetrics.lastTrigger, lastResult:_autoVerifyMetrics.lastResult,
+});
 syncClubStatsCache.getFinanceTransitionState = () => ({ phase: _financeTransition?.phase || 'idle',
   month: _financeTransition?.context.month || '', toMode: _financeTransition?.toMode || '',
   barrierAck: _financeTransition?.barrierAck === true, targetReady: _financeTransition?.ready === true,

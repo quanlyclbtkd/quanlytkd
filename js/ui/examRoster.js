@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a8-runtime-integration-20261215";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -151,16 +151,16 @@ function pageRows(prefix, items) {
     return items.slice(page * PAGE_SIZE,(page + 1) * PAGE_SIZE);
 }
 
-function profileRow(entry, view, readiness, previousEvidence, singleBranch) {
+function profileRow(entry, view, readiness, paymentPresentation, previousEvidence, singleBranch) {
     const {id, profile, name, belt} = entry;
     const ledger = view?.ledger;
     const payment = ledger?.byProfile?.[id];
     const cancelled = ledger?.cancelledByProfile?.[id];
-    const positive = readiness?.ready === true ? readiness.positiveByProfile?.[id] : null;
-    const displayPayment = Array.isArray(positive) && positive.length ? positive[0] : null;
+    const paymentState = FinanceService.getExamProfilePaymentState(id,paymentPresentation);
+    const displayPayment = paymentState.receipt;
     const row = document.createElement('tr');
     row.dataset.examProfileId = id;
-    row.dataset.examPaymentState = readiness?.ready !== true ? 'UNKNOWN' : displayPayment ? 'PAID' : 'VERIFIED_UNPAID';
+    row.dataset.examPaymentState = paymentState.state;
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'exam-check w-4 h-4 accent-orange-500 rounded';
@@ -190,7 +190,7 @@ function profileRow(entry, view, readiness, previousEvidence, singleBranch) {
     }
     if (!singleBranch) cell(row, branchName(profile.branch || 'CS1')).className = 'col-branch';
     cell(row,belt);
-    cell(row,displayPayment ? `Đã nộp (${money(displayPayment.amount)})` : FinanceService.examUnpaidLabel(id,readiness));
+    cell(row,displayPayment ? `Đã nộp (${money(displayPayment.amount)})` : paymentState.label);
     // Cancellation authority remains receipt-specific and comes from the full quarter view.
     window.ExamCancellationView?.renderAction(cell(row),id,profile,payment,cancelled,view);
     return row;
@@ -276,6 +276,7 @@ function render(profiles, config) {
     if (!body || !paid || !filter) return;
     const view = FinanceService.getExamQuarterView();
     const readiness = FinanceService.getExamAutoSelectReadiness();
+    const paymentPresentation = FinanceService.getExamProfilePaymentPresentation?.();
     const auth = window.__verifiedAuthContextState;
     const profileAuthority = window.getProfilesListenerMetrics?.();
     const profileClub = profileAuthority?.authorityClubId;
@@ -322,11 +323,12 @@ function render(profiles, config) {
     const visible = pageRows('profile',state.filtered);
     const profilesReady = !!view && profileAuthority?.fullAuthorityComplete;
     const profileKey = [...presentation,state.filterKey,state.profilePage,profilesReady,singleBranch,
-        readiness.ready,readiness.evidenceRevision,readiness.paymentObservation,readiness.profileAuthorityToken,readiness.positiveByProfile];
+        readiness.ready,readiness.evidenceRevision,readiness.paymentObservation,readiness.profileAuthorityToken,
+        paymentPresentation?.revision,paymentPresentation?.paymentSourcesComplete,paymentPresentation?.positiveByProfile];
     if (!sameInputs(state.profileKey,profileKey) || !body.firstChild) {
         const message = state.profiles.length === 0 && profilesReady === false ? 'Đang tải danh sách võ sinh…'
             : search ? 'Không tìm thấy võ sinh phù hợp' : filter.value ? 'Không có võ sinh nào ở cấp đai này' : 'Không có võ sinh đang tập';
-        replaceRows(body,visible.map(entry => profileRow(entry,view,readiness,previousEvidence,singleBranch)),message,singleBranch ? 5 : 6);
+        replaceRows(body,visible.map(entry => profileRow(entry,view,readiness,paymentPresentation,previousEvidence,singleBranch)),message,singleBranch ? 5 : 6);
         state.profileKey = profileKey;
     }
     syncSelection(readiness);

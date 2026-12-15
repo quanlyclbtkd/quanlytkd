@@ -43,7 +43,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     isFinanceSemanticSourceFresh,
-} from "./computation/financeRenderer.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+} from "./computation/financeRenderer.js?v=a9r18-r13a8-runtime-integration-20261215";
 import {
     computeAndCacheStudents,
     getStudentsSummary,

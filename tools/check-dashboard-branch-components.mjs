@@ -1,128 +1,46 @@
 /**
- * tools/check-dashboard-branch-components.mjs
- * Phase 4K-5N — Verify branch revenue uses components as primary source
- *
- * Fails if:
- *   1. normalizeBranchCodeForStats is absent
- *   2. getComponentAmountForSelectedMonth is absent
- *   3. financeRenderer branch stats doesn't use getAccountingComponents / expandTransactionComponentsForAccounting
- *   4. financeRenderer branch stats still only relies on t.type (no component path)
- *   5. Double-count risk: incTuition/incExam counted again after component loop
- *   6. debugDashboardBranchRevenue is absent
- *   7. debugRuntimeSmokeTest doesn't include dashboardBranchRevenue
+ * R13-A8 — Dashboard branch component accounting gate.
+ * Recognizes the canonical imported component architecture and runs a behavioral
+ * fixture so stale regex assumptions cannot force legacy globals back into runtime.
  */
-
+import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
+const __dirname=dirname(fileURLToPath(import.meta.url)); const root=resolve(__dirname,'..');
+const read=rel=>{const p=resolve(root,rel);return existsSync(p)?readFileSync(p,'utf8'):null};
+const fin=read('js/ui/render/computation/financeRenderer.js'), dash=read('js/modules/dashboard.js'), main=read('js/main.js');
+let passed=0; const ok=(label,cond)=>{assert.ok(cond,label);passed++;console.log('PASS',label)};
+ok('01 dashboard.js readable',!!dash); ok('02 financeRenderer.js readable',!!fin); ok('03 js/main.js readable',!!main);
+ok('04 canonical accountingComponents import',/import \{[^}]*accountingComponents[^}]*getFinancialComponentAmountForMonth/.test(fin));
+ok('05 canonical component loop',/const parts = accountingComponents\(t\);[\s\S]*for \(const part of parts\)/.test(fin));
+ok('06 branch normalized by canonical helper',/normalizeBranchCodeForStats\?\.\(t\.branch, bCount/.test(fin));
+ok('07 tuition component allocation',/part\.kind === 'tuition'[\s\S]*incTuition \+= allocated/.test(fin));
+ok('08 exam component updates branch exam stats',/part\.kind === 'exam'[\s\S]*bExamStats\[branch\] \+= allocated/.test(fin));
+ok('09 no legacy getAccountingComponents dependency',!fin.includes('window.getAccountingComponents(') && !fin.includes('window.expandTransactionComponentsForAccounting('));
+ok('10 dashboard branch debug remains available',dash.includes('window.debugDashboardBranchRevenue'));
+ok('11 runtime smoke references branch debug',main.includes('debugDashboardBranchRevenue'));
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = resolve(__dirname, '..');
-
-function readFile(rel) {
-    const abs = resolve(root, rel);
-    if (!existsSync(abs)) return null;
-    return readFileSync(abs, 'utf-8');
-}
-
-const PASS = '\x1b[32m✅ PASS\x1b[0m';
-const FAIL = '\x1b[31m❌ FAIL\x1b[0m';
-let failures = 0;
-
-function check(label, condition, hint) {
-    if (condition) {
-        console.log(`${PASS}  ${label}`);
-    } else {
-        console.log(`${FAIL}  ${label}`);
-        if (hint) console.log(`       💡 ${hint}`);
-        failures++;
-    }
-}
-
-console.log('\n🔍 Phase 4K-5N — check-dashboard-branch-components\n');
-
-const dash   = readFile('js/modules/dashboard.js');
-const fin    = readFile('js/ui/render/computation/financeRenderer.js');
-const mainJs = readFile('js/main.js');
-
-check('dashboard.js readable',    !!dash,   'js/modules/dashboard.js không tìm thấy');
-check('financeRenderer.js readable', !!fin, 'js/ui/render/computation/financeRenderer.js không tìm thấy');
-check('js/main.js readable',      !!mainJs, 'js/main.js không tìm thấy');
-
-if (!dash || !fin || !mainJs) {
-    console.error('\n❌ Cannot continue — required files missing\n');
-    process.exit(1);
-}
-
-// 1. normalizeBranchCodeForStats
-check(
-    'window.normalizeBranchCodeForStats được định nghĩa trong dashboard.js',
-    dash.includes('window.normalizeBranchCodeForStats'),
-    'Thêm window.normalizeBranchCodeForStats = function(branchInput, branchCount) {...} vào initDashboard()'
-);
-
-// 2. getComponentAmountForSelectedMonth
-check(
-    'window.getComponentAmountForSelectedMonth được định nghĩa trong dashboard.js',
-    dash.includes('window.getComponentAmountForSelectedMonth'),
-    'Thêm window.getComponentAmountForSelectedMonth = function(component, selectedMonth) {...} vào initDashboard()'
-);
-
-// 3. financeRenderer uses getAccountingComponents or expandTransactionComponentsForAccounting for branch stats
-const finUsesCompFn = fin.includes('getAccountingComponents') || fin.includes('expandTransactionComponentsForAccounting');
-check(
-    'financeRenderer branch stats dùng getAccountingComponents / expandTransactionComponentsForAccounting',
-    finUsesCompFn,
-    'Thêm: const _brComps = window.getAccountingComponents(t) || window.expandTransactionComponentsForAccounting(t) || t.components'
-);
-
-// 4. financeRenderer has a _usedCompBranch / component branch path (not just t.type)
-check(
-    'financeRenderer branch stats có component path (không chỉ dùng t.type)',
-    fin.includes('_usedCompBranch') || fin.includes('_usedComponentBranch'),
-    'Thêm: let _usedCompBranch = false; if (components && components.length > 0) { _usedCompBranch = true; ... }'
-);
-
-// 5. Double-count prevention — legacy fallback is guarded by !_usedCompBranch
-check(
-    'financeRenderer có !_usedCompBranch guard để tránh double count',
-    fin.includes('!_usedCompBranch') || fin.includes('!usedComponentBranchAccounting'),
-    'Bọc legacy fallback trong: if (!_usedCompBranch) { ... }'
-);
-
-// 6. financeRenderer uses normalizeBranchCodeForStats for branch lookup
-check(
-    'financeRenderer dùng normalizeBranchCodeForStats để normalize branch',
-    fin.includes('normalizeBranchCodeForStats'),
-    'Thêm: const _normBr = window.normalizeBranchCodeForStats(t.branch || "CS1", bCount)'
-);
-
-// 7. debugDashboardBranchRevenue
-check(
-    'window.debugDashboardBranchRevenue được định nghĩa',
-    dash.includes('window.debugDashboardBranchRevenue'),
-    'Thêm window.debugDashboardBranchRevenue = function() {...} vào initDashboard()'
-);
-
-// 8. debugRuntimeSmokeTest includes dashboardBranchRevenue
-check(
-    'debugRuntimeSmokeTest references debugDashboardBranchRevenue',
-    mainJs.includes('debugDashboardBranchRevenue'),
-    'Thêm safeCall("debugDashboardBranchRevenue", window.debugDashboardBranchRevenue) vào window.debugRuntimeSmokeTest'
-);
-
-// 9. bExamStats is updated in the component path (examKey / examFeeMap)
-check(
-    'financeRenderer component branch path cập nhật bExamStats',
-    fin.includes('bExamStats[') && fin.includes("ck === 'exam'"),
-    "Thêm: bExamStats[cBr] += ca khi ck === 'exam' trong component loop"
-);
-
-console.log('');
-if (failures === 0) {
-    console.log(`\x1b[32m✅ All dashboard branch component checks passed\x1b[0m\n`);
-    process.exit(0);
-} else {
-    console.log(`\x1b[31m❌ ${failures} check(s) failed\x1b[0m\n`);
-    process.exit(1);
-}
+// Behavioral fixture: tuition-only, exam-only, combined tuition+exam, inventory; two branches.
+globalThis.window=globalThis;
+globalThis.document={getElementById(id){return id==='filterMonth'?{value:'2026-12'}:null;}};
+globalThis.performance ??= {now:()=>Date.now()};
+window.PerformanceMonitor={record(){},markStart(){return 0},markEnd(){}};
+window.normalizeBranchCodeForStats=(branch,bCount)=>/^CS[1-9]\d*$/.test(String(branch)) && Number(String(branch).slice(2))<=bCount?String(branch):'CS1';
+window.__store={clubId:'club-r13a8',selectedMonth:'2026-12',_transactionsVersion:1,_settingsVersion:1,_inventoryCategoryVersion:1,transactionCoverage:{complete:true,pageServerComplete:true}};
+const mod=await import(pathToFileURL(resolve(root,'js/ui/render/computation/financeRenderer.js')).href+`?r13a8=${Date.now()}`);
+const txs=[
+ {id:'t1',type:'Học phí',amount:100000,txMonth:'2026-12',paymentMonth:'2026-12',packageMonths:['2026-12'],date:'2026-12-01',branch:'CS1',description:'A'},
+ {id:'e1',type:'Lệ phí thi',amount:250000,txMonth:'2026-12',date:'2026-12-02',branch:'CS2',description:'B'},
+ {id:'c1',type:'Học phí + Lệ phí thi',amount:300000,tuitionAmount:100000,examAmount:200000,txMonth:'2026-12',paymentMonth:'2026-12',packageMonths:['2026-12'],date:'2026-12-03',branch:'CS1',description:'C'},
+ {id:'i1',type:'Thu Võ phục',amount:50000,txMonth:'2026-12',date:'2026-12-04',branch:'CS2',description:'D',components:[{kind:'inventory',type:'Thu Võ phục',amount:50000,month:'2026-12'}]},
+];
+mod.invalidateFinanceRender('all');
+mod.computeAndCacheFinance(txs,{curTabId:'dashboard',selBranch:'all',search:'',isSingleBranch:false,isAdmin:true,invCats:['Võ phục'],bCount:2});
+const s=mod.getFinanceSummary();
+assert.equal(s.incTuition,200000); assert.equal(s.incExam,450000); assert.equal(s.incUniform,50000);
+assert.equal(s.bStats.CS1.income,400000); assert.equal(s.bStats.CS2.income,300000);
+assert.equal(s.bExamStats.CS1,200000); assert.equal(s.bExamStats.CS2,250000);
+assert.equal(s.bStats.CS1.income+s.bStats.CS2.income,700000);
+ok('12 behavioral branch accounting has no double count',true);
+console.log(`DASHBOARD BRANCH COMPONENTS PASS ${passed}/12`);

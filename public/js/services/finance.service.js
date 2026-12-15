@@ -442,6 +442,7 @@ const LEGACY_EXAM_TYPES = ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Thu g
 let examQuarterSlot = null;
 let examQuarterRead = null;
 let examAutoSelectRevision = 0;
+let examProfilePaymentRevision = 0;
 const examExportEvidence = new WeakMap();
 
 const examCancellationFlights = new Map();
@@ -757,23 +758,58 @@ function _positivePayments(ledger) {
     return Object.freeze(result);
 }
 
-function _publishExamAutoSelectEvidence(slot) {
-    const proof = slot.paymentProof;
-    if (!proof?.sourcesComplete || proof.paymentObservation !== _examPaymentObservation(slot.context)
-        || Date.now() - proof.checkedAt > EXAM_CACHE_AGE_MS || globalThis.navigator?.onLine === false) return;
-    const metrics = window.getProfilesListenerMetrics?.();
-    const profileReason = _examProfilesReason(slot.context, metrics);
-    if (profileReason) return;
-    const profileAuthorityToken = _profileAuthorityToken(metrics);
-    if (!profileAuthorityToken) return;
-    const profiles = window.__store?.profiles;
-    const ledger = buildExamQuarterLedger(slot.context.period.periodKey, proof.rows, {
+// R13-A8: row presentation and Auto-select are separate authorities, fed by the
+// same quarter payment proof. This projection never reads Firestore. It may
+// publish known positive receipts before the global Auto-select gate is ready;
+// absence is trusted only after the payment sources themselves are complete.
+function _publishExamProfilePaymentEvidence(slot) {
+    const proof = slot?.paymentProof;
+    if (!proof || proof.paymentObservation !== _examPaymentObservation(slot.context)
+        || Date.now() - proof.checkedAt > EXAM_CACHE_AGE_MS) {
+        if (slot) slot.profilePaymentEvidence = null;
+        return null;
+    }
+    const profiles = window.__store?.profiles || {};
+    const ledger = buildExamQuarterLedger(slot.context.period.periodKey, proof.rows || [], {
         profiles, verifiedSeal:proof.verifiedSeal, sealedHistorical:proof.sealedHistorical,
     });
     const positiveByProfile = _positivePayments(ledger);
     const ambiguousIssueCount = ledger.issues.filter(issue => issue?.possibleExamPayment === true).length;
     const duplicateCount = ledger.duplicates.length;
     const positiveProfileCount = Object.keys(positiveByProfile).length;
+    const identity = JSON.stringify([
+        slot.context.key, proof.paymentObservation, proof.checkedAt, proof.sourcesComplete === true, proof.failure || '',
+        Object.entries(positiveByProfile).map(([profileId, receipts]) => [profileId,
+            receipts.map(r => [r.id, r.amount, r.beltAtPayment, r.targetBelt, r.paymentRevision])]),
+        ambiguousIssueCount, duplicateCount,
+    ]);
+    const previous = slot.profilePaymentEvidence;
+    const revision = previous?.identity === identity ? previous.revision : ++examProfilePaymentRevision;
+    slot.profilePaymentEvidence = Object.freeze({
+        period:slot.context.period.periodKey, contextKey:slot.context.key,
+        paymentObservation:proof.paymentObservation, paymentCheckedAt:proof.checkedAt,
+        paymentSourcesComplete:proof.sourcesComplete === true, paymentFailure:proof.failure || null,
+        paymentSourceNames:Object.freeze([...(proof.sourceNames || [])]),
+        positiveByProfile, positiveProfileCount, ambiguousIssueCount, duplicateCount,
+        revision, identity,
+    });
+    return slot.profilePaymentEvidence;
+}
+
+function _publishExamAutoSelectEvidence(slot) {
+    const proof = slot.paymentProof;
+    const profilePayment = _publishExamProfilePaymentEvidence(slot);
+    if (!proof?.sourcesComplete || proof.paymentObservation !== _examPaymentObservation(slot.context)
+        || Date.now() - proof.checkedAt > EXAM_CACHE_AGE_MS || globalThis.navigator?.onLine === false) return;
+    const metrics = window.getProfilesListenerMetrics?.();
+    const profileReason = _examProfilesReason(slot.context, metrics);
+    if (profileReason) return;
+    const profileAuthorityToken = _profileAuthorityToken(metrics);
+    if (!profileAuthorityToken || !profilePayment) return;
+    const positiveByProfile = profilePayment.positiveByProfile;
+    const ambiguousIssueCount = profilePayment.ambiguousIssueCount;
+    const duplicateCount = profilePayment.duplicateCount;
+    const positiveProfileCount = profilePayment.positiveProfileCount;
     const identity = JSON.stringify([
         slot.context.key, proof.paymentObservation, profileAuthorityToken,
         Object.entries(positiveByProfile).map(([profileId, receipts]) => [profileId,
@@ -1351,7 +1387,7 @@ export const FinanceService = {
         _verifiedMonthProjection = null;
     },
 
-    async verifyCurrentMonthProjection({ month, serverReviewRevision = '' } = {}) {
+    async verifyCurrentMonthProjection({ month, serverReviewRevision = '', reason = '' } = {}) {
         _verifiedMonthProjection = null;
         const context = _evidenceContext(month);
         const stamp = _coverageCompleteForContext(context);
@@ -1361,7 +1397,8 @@ export const FinanceService = {
         const listenerEvidence = window.__store.transactionCoverage.pageEvidence;
         const mutation = _monthProjectionMutation;
         const evidence = await this.getCompleteMonthEvidence({ month, serverReviewRevision,
-            reason:serverReviewRevision ? 'finance-cache-integrity-recovery' : 'finance-cache-manual-verification' });
+            reason:serverReviewRevision ? 'finance-cache-integrity-recovery'
+                : reason === 'finance-server-complete-auto-verification' ? reason : 'finance-cache-manual-verification' });
         if (!evidence.serverComplete || evidence.source !== 'certified-accounting-months') {
             return { ...evidence, complete:false };
         }
@@ -1727,6 +1764,62 @@ export const FinanceService = {
         return view;
     },
 
+    /** R13-A8 row presentation snapshot. RAM-only; never authorizes Auto-select/write. */
+    getExamProfilePaymentPresentation() {
+        const context = _examContext();
+        const slot = examQuarterSlot;
+        if (!context || slot?.context.key !== context.key || slot.context.db !== context.db) return null;
+        const proof = slot.paymentProof;
+        if (!proof || proof.paymentObservation !== _examPaymentObservation(context)
+            || Date.now() - proof.checkedAt > EXAM_CACHE_AGE_MS) return null;
+        const evidence = slot.profilePaymentEvidence || _publishExamProfilePaymentEvidence(slot);
+        return evidence?.contextKey === context.key && evidence.paymentObservation === proof.paymentObservation
+            ? evidence : null;
+    },
+
+    getExamProfilePaymentState(profileId, presentation = this.getExamProfilePaymentPresentation()) {
+        const id = String(profileId || '').trim();
+        const receipts = id && Array.isArray(presentation?.positiveByProfile?.[id])
+            ? presentation.positiveByProfile[id] : null;
+        if (receipts?.length) return Object.freeze({ state:'PAID', label:'Đã nộp', receipts, receipt:receipts[0] });
+        if (presentation?.paymentSourcesComplete === true && !presentation.paymentFailure) {
+            return Object.freeze({ state:'UNPAID', label:'Chưa đóng phí', receipts:Object.freeze([]), receipt:null });
+        }
+        return Object.freeze({ state:'VERIFYING', label:'Đang xác minh trạng thái phí', receipts:Object.freeze([]), receipt:null });
+    },
+
+    getExamAutoSelectDiagnostics() {
+        const context = _examContext();
+        const slot = examQuarterSlot;
+        const current = !!context && slot?.context.key === context.key && slot.context.db === context.db;
+        const proof = current ? slot.paymentProof : null;
+        const metrics = window.getProfilesListenerMetrics?.() || {};
+        const evidence = current ? slot.autoSelectEvidence : null;
+        const presentation = current ? slot.profilePaymentEvidence : null;
+        const readiness = this.getExamAutoSelectReadiness();
+        return Object.freeze({
+            period:context?.period?.periodKey || proof?.period || '',
+            contextCurrent:current,
+            paymentProofExists:!!proof,
+            paymentSourcesComplete:proof?.sourcesComplete === true,
+            paymentSourceNames:Object.freeze([...(proof?.sourceNames || [])]),
+            paymentFailure:proof?.failure || null,
+            paymentCheckedAt:proof?.checkedAt || null,
+            paymentObservation:proof?.paymentObservation ?? null,
+            profilesFullAuthorityComplete:metrics.fullAuthorityComplete === true,
+            profilesServerConfirmed:metrics.authorityServerConfirmed === true,
+            profilesFreshness:metrics.authorityFreshness || '',
+            profilesPendingWrites:metrics.authorityHasPendingWrites === true,
+            profileAuthorityToken:_profileAuthorityToken(metrics),
+            autoSelectEvidenceExists:!!evidence,
+            autoSelectReady:readiness.ready === true,
+            autoSelectReason:readiness.reason || '',
+            positiveProfileCount:presentation?.positiveProfileCount ?? evidence?.positiveProfileCount ?? 0,
+            ambiguousIssueCount:presentation?.ambiguousIssueCount ?? evidence?.ambiguousIssueCount ?? 0,
+            duplicateCount:presentation?.duplicateCount ?? evidence?.duplicateCount ?? 0,
+        });
+    },
+
     getExamAutoSelectReadiness() {
         const context = _examContext();
         const slot = examQuarterSlot;
@@ -2005,10 +2098,8 @@ export const FinanceService = {
     isExamPaymentRecord(row) { return hasExamPayment(row); },
     isExamPaymentCancelled(row) { return row?.examPaidCancelled === true || !!receiptExamCancellation(row); },
     examWriteHoldMessage() { return this.getExamQuarterView()?.writeStatus?.message || EXAM_READ_ONLY_MESSAGE; },
-    examUnpaidLabel(profileId, readiness = this.getExamAutoSelectReadiness()) {
-        if (!readiness?.ready) return 'Đang xác minh trạng thái phí';
-        if (Array.isArray(readiness?.positiveByProfile?.[profileId]) && readiness.positiveByProfile[profileId].length) return 'Đã nộp';
-        return 'Chưa đóng phí';
+    examUnpaidLabel(profileId, _readiness = null) {
+        return this.getExamProfilePaymentState(profileId).label;
     },
     examCollectionAvailableForProfile(profileId, view = this.getExamQuarterView()) {
         const context = _examContext();

@@ -8407,6 +8407,13 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         'Đai Đen - Đỏ':             'Đai Đen',
     };
 
+    window.debugExamAutoSelectReadiness = function() {
+        const result = window.FinanceService?.getExamAutoSelectDiagnostics?.() || null;
+        if (result) console.table(result);
+        else console.warn('[debugExamAutoSelectReadiness] FinanceService diagnostics unavailable');
+        return result;
+    };
+
     function getExamAutoSelectActionState() {
         const status = document.getElementById('examAutoSelectStatus');
         const blocked = reason => ({
@@ -8432,7 +8439,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         }
 
         const readiness = service.getExamAutoSelectReadiness();
-        return readiness.ready ? { enabled:true, reason:'ready', message:'', readiness } : { ...blocked(readiness.reason), readiness };
+        return readiness.ready ? { enabled:true, reason:'ready', message:status?.getAttribute('data-ready') || 'Sẵn sàng tự chọn võ sinh đã đóng phí.', readiness } : { ...blocked(readiness.reason), readiness };
     }
 
     function renderExamAutoSelectAction(action) {

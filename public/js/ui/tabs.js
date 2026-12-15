@@ -54,7 +54,7 @@ import { runTabRenders, cleanupTabRenders, flushDirtyRenders } from './render/re
 // Phase 3.6: Listener Ownership Isolation — tab-scoped mount/cleanup
 import { cleanupListenersByTabId } from '../utils/listeners.js';
 import { mountAttendanceListeners, cleanupAttendanceListeners } from "../listeners/attendance.listeners.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215";
+import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r13a8-runtime-integration-20261215";
 
 // ────────────────────────────────────────────────────────────────
 // PHASE 2C IMPLEMENTATION
@@ -317,6 +317,10 @@ function _switchToDashboard(store) {
     if (selectedMonth && typeof window.scheduleDashboardHistoryFetch === 'function') {
         window.scheduleDashboardHistoryFetch(selectedMonth, 'dashboard-tab-open').catch(() => {});
     }
+    // R13-A8: navigation may request one bounded auto-verification through the
+    // existing clubStats owner. The scheduler performs all authority/coverage
+    // checks; tab rendering itself stays Firestore-read-free.
+    window.syncClubStatsCache?.schedule?.('dashboard-open');
 }
 
 /**

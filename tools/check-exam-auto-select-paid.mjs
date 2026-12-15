@@ -77,15 +77,15 @@ const cases = [
         ['access denied', 'quarter-access-denied', /chưa có quyền/u],
         ['loading', 'quarter-loading', /Đang tải/u],
         ['retained or expired evidence', 'quarter-stale', /thay đổi hoặc hết hạn/u],
-        ['incomplete payment source', 'payment-source-incomplete', /Chưa xác minh đủ/u],
+        ['incomplete payment source', 'payment-source-incomplete', /Đang xác minh đầy đủ giao dịch lệ phí thi/u],
         ['missing physical IDs', 'payment-source-count-mismatch', /chưa khớp/u],
         ['offline', 'quarter-offline', /ngoại tuyến/u],
         ['timeout with drain', 'quarter-timeout-draining', /chờ lượt đọc/u],
-        ['timeout without drain', 'quarter-timeout', /quá thời gian/u],
+        ['timeout without drain', 'quarter-timeout', /phản hồi chậm/u],
         ['payment changed', 'payment-changed', /vừa thay đổi/u],
         ['invalid payment page', 'payment-invalid-page', /không hợp lệ/u],
         ['profiles loading', 'profiles-loading', /danh sách võ sinh/u],
-        ['profiles pending', 'profiles-pending-write', /đồng bộ thay đổi/u],
+        ['profiles pending', 'profiles-pending-write', /Hồ sơ đang đồng bộ/u],
         ['profiles context change', 'profiles-context-mismatch', /phiên hiện tại/u],
     ].map(([name,reason,message])=>[name,f=>f.setReadiness(current({ready:false,reason})),message]),
 ];
@@ -113,7 +113,7 @@ for (const [name, prepare, message] of cases) {
     assert.equal(f.paid.disabled,false);
     assert.equal(f.upgrade.disabled,false);
     assert.equal(f.preview.textContent,'→ Thăng lên: ' + next);
-    assert.equal(f.status.textContent,'');
+    assert.match(f.status.textContent,/Sẵn sàng tự chọn võ sinh đã đóng phí/u);
     console.log('PASS loading to payment-ready without requiring a report or changing belt');
 }
 {

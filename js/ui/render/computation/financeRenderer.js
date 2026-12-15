@@ -493,8 +493,18 @@ export function computeAndCacheFinance(transactions, params) {
             : '';
 
         if (isUniformTx) {
-            if      (_invClass.direction === 'income')  incUniform += partAmount(parts[0]);
-            else if (_invClass.direction === 'expense') expUniform += partAmount(parts[0]);
+            const inventoryAllocated = parts.reduce((sum, part) => sum + Math.max(0, Number(partAmount(part)) || 0), 0);
+            if (_invClass.direction === 'income') {
+                incUniform += inventoryAllocated;
+                // R13-A8: branch revenue is a component-accounting total. Inventory sales
+                // belong to the same branch income as tuition/exam while still returning
+                // here so the generic component loop cannot double-count them.
+                if (isBranchMatch && isSearchMatch && inventoryAllocated > 0) {
+                    const branch = window.normalizeBranchCodeForStats?.(t.branch, bCount, { strict: true }) || safeBranch;
+                    const totals = bStats[branch] ??= { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
+                    totals.income += inventoryAllocated;
+                }
+            } else if (_invClass.direction === 'expense') expUniform += inventoryAllocated;
             // direction === 'gift' → không cộng doanh thu / chi
             return;
         }

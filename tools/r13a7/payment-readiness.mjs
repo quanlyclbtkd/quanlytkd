@@ -87,7 +87,7 @@ async function mountRoster(f,{search='',branch='all'}={}) {
     window.__store._globalSearchTerm=search;
     const url=new URL('../../js/ui/examRoster.js',import.meta.url);
     // The roster and service must share the exact FinanceService singleton.
-    const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215');
+    const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a8-runtime-integration-20261215');
     const originals=new Map();
     for(const key of ['getExamQuarterView','getExamAutoSelectReadiness','getExamCancellationCheckpoint','examQuarterForMonth',
         'examUnpaidLabel','examWriteHoldMessage','examCancellationHoldMessage']) {
