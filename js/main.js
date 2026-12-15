@@ -113,12 +113,12 @@ import { LegacyRenderEntrypoints }            from './core/legacyRenderEntrypoin
 import { InlineHandlerAudit }                from './core/inlineHandlerAudit.js';
 import { EventActionBridge, initEventActionBridge } from './ui/eventActionBridge.js';
 import { initLegacyUiShell }                  from './ui/legacyUiShell.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23';
-import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r13a2c-attendance-excel-reader-compat-20261211";
+import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 import { store, resetStore, installSemanticSourceEpochBridge } from './store.js';
 import { initFirebase }                        from "./firebase/config.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { showToast, registerToastGlobal }      from './ui/toast.js';
 import { registerModalGlobals }                from './ui/modal.js';
-import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r13a5-exam-auto-select-20261214";
+import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 import { initRender }                          from "./ui/render.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 // V5U6D compatibility marker: ./ui/render.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 // Phase 3.4: Render Isolation Architecture — island initialisers + legacy shims
@@ -250,7 +250,7 @@ import { SecurityPosture }   from './core/securityPosture.js';
 import { ActionGuard }        from './core/actionGuard.js';
 import { initCanonicalDomainCommandBoundary } from './core/canonicalDomainCommandBoundary.js?v=tuition-command-cutover-20260730-v5u2';
 import { initStudentStatusCommandBoundary } from "./core/studentStatusCommandBoundary.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r13a4-quickpay-evidence-20261214";
+import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 // Phase 4K-6E: Transaction Delete Integrity
 import { TransactionDeleteIntegrity } from './core/transactionDeleteIntegrity.js';
 // Phase 4K-6F: Legacy App Kernel Audit + Diagnostics Extraction
@@ -295,7 +295,7 @@ import {
     getQuitStatusValues,
     getProfilesListenerMetrics,
     ensureAllProfilesForExport,
-} from "./listeners/profiles.listeners.js?v=a9r18-r13a5-exam-auto-select-20261214";
+} from "./listeners/profiles.listeners.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 // Compatibility marker: ./listeners/profiles.listeners.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 
 // H8R2.1 cache compatibility: ./listeners/profiles.listeners.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./modules/attendance.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./core/studentStatusCommandBoundary.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1 ; ./modules/inventory.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
@@ -353,7 +353,7 @@ import {
 } from "./firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
 
 // ── Phase 2d–3.2A: Business modules (eager — cần khi login) ────
-import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r13a4-quickpay-evidence-20261214";
+import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 // V5U6G compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // Compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // PHẦN 1 FIX + Phase 4K-2: Unified Search Controller — real cache + SearchBlob + stale guard
@@ -365,7 +365,7 @@ import {
     debugSearchPerformance,
 } from './modules/searchRuntime.js?v=student-given-name-priority-20260811-v5u3';
 // Compatibility marker: ./modules/finance.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
-import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r13a4-quickpay-evidence-20261214";
+import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 import { initInventory }                              from "./modules/inventory.js?v=a9r18-r15-1-inventory-sync-20261206";
 // Compatibility marker: from './modules/attendance.js'
 import { initAttendance }                             from "./modules/attendance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";

@@ -1120,9 +1120,8 @@ export function initReports() {
         };
         const incomplete = 'Chưa tải đủ chứng từ quý để xuất danh sách đăng ký. Vui lòng tải lại dữ liệu quý.';
         await _exportGuard.verifyRuntime();
-        // Export is the strict completeness lane. The normal Thi đai tab deliberately
-        // avoids aggregation counts to protect interactive quota and cancellation/payment UI.
-        await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true, strict: true }));
+        // Export verifies the current quarter using the same completeness proof as the tab.
+        await _exportGuard.wait(() => finance.loadExamQuarterEvidence({ refresh: true, afterPending: true }));
         let view = available();
         if (!view) return window.showToast?.(incomplete);
         if (!view.ledger.records.length) return window.showToast?.('Quý này không còn đăng ký có lệ phí hiệu lực.');

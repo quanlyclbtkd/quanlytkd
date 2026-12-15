@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a5-exam-auto-select-20261214";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -74,7 +74,6 @@ let _pendingExamRenderReason = '';
 let _pendingProfileAuthorityToken = '';
 let _lastRenderedProfileAuthorityToken = '';
 let _deferredExamRetry = null;
-let _examCheckpointRender = null;
 const _examCancelConfirmations = new Set();
 const _examCancelKey = (view, receiptId) => JSON.stringify([view.contextKey, receiptId]);
 
@@ -165,7 +164,7 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
 
 /**
  * Dựng lại danh sách Thi đai từ dữ liệu quý đang có khi Hồ sơ được xác minh.
- * Nếu quý vừa đủ chứng cứ, dùng chung lượt kiểm mốc Hủy của tab.
+ * Giữ lịch dựng tab hiện có. Cập nhật Hồ sơ không đọc mốc Hủy.
  *
  * @param {string} reason
  * @param {{clubId?:string,sessionEpoch?:number|string,ownerUid?:string,version?:number}} [profileAuthority]
@@ -177,8 +176,9 @@ export function requestExamPresentationRefresh(reason = 'profiles-server-fresh',
         return { accepted: true, deduped: true };
     }
     if (_isExamActive()) {
-        if (!FinanceService.getExamQuarterView()?.ledger) requestExamQuarterRefresh('exam-profile-ready');
-        else _checkExamCancellationCheckpoint(FinanceService.refreshExamQuarterProfileProjection());
+        const view = FinanceService.getExamQuarterView();
+        if (!view || view.state === 'WAITING') requestExamQuarterRefresh('exam-profile-ready');
+        else FinanceService.refreshExamQuarterProfileProjection();
     }
     return _triggerExamRender(reason, {
         dedupeProfileAuthority: true,
@@ -202,11 +202,11 @@ export function mountExamListeners(context = {}) {
     const key = _examKey(clubId);
 
     if (hasListener(key)) {
-        // One presentation owner only. Re-entering the tab must not start another
-        // quarter read while the same owner is already mounted. Refresh only when
-        // there is no usable ledger yet; normal post-write paths explicitly refresh.
-        const view = FinanceService.getExamQuarterView?.();
-        if (!view?.ledger && !view?.sdkDraining) requestExamQuarterRefresh('exam-tab-remount-no-ledger');
+        // Reuse a current quarter, including an in-flight load or a draining SDK request.
+        const view = FinanceService.getExamQuarterView();
+        if (!view?.sdkDraining && !['CURRENT','LOADING'].includes(view?.freshnessState)) {
+            requestExamQuarterRefresh('exam-tab-remount');
+        }
         markListenerSnapshot(key);
         _triggerExamRender('exam-tab-remount');
         return;
@@ -236,7 +236,6 @@ export function mountExamListeners(context = {}) {
  */
 export function cleanupExamListeners(reason = 'tab-leave') {
     _deferredExamRetry = null;
-    _examCheckpointRender = null;
     const clubId = (window.__store && window.__store.clubId) || 'unknown';
     removeListener(_examKey(clubId), reason);
 }
@@ -420,6 +419,9 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     window.requestExamQuarterRefresh = requestExamQuarterRefresh;
     window.examQuarterForMonth = month => FinanceService.examQuarterForMonth(month);
     window.addEventListener('app:context-ready', () => requestExamQuarterRefresh('exam-context-ready'));
+    const renderConnectivity = () => _triggerExamRender('exam-connectivity');
+    window.addEventListener('offline', renderConnectivity);
+    window.addEventListener('online', renderConnectivity);
     globalThis.document?.addEventListener?.('visibilitychange', () => {
         if (!_deferredExamRetry || document.visibilityState !== 'visible') return;
         const interrupted = _deferredExamRetry;

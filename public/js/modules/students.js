@@ -31,7 +31,7 @@ import { getLocalToday, formatDate, formatMonth, formatMonthCompact, addMonthsTo
 import { escapeHtml } from '../utils/helpers.js';
 import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 
 const _registrationForms = new Map();
@@ -1329,7 +1329,7 @@ export function initStudentPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("./students.js?v=a9r18-r13a4-quickpay-evidence-20261214").then(() => {}); // no-op — chỉ để IDE không warn
+        import("./students.js?v=a9r18-r13a6-exam-quarter-completeness-20261215").then(() => {}); // no-op — chỉ để IDE không warn
         import("../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208").then(({ StudentService }) => {
 
             const store = window.__store;

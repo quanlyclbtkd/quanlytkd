@@ -78,7 +78,7 @@ async function ensureReportsApi() {
   if (reportsApi) return reportsApi;
   if (!reportsModulePromise) {
     // Compatibility marker: ../reports.js?v=release-authority-exam-state-purity-firebase-final-verification-20260829-v5u6h6
-    reportsModulePromise = import("../reports.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208")
+    reportsModulePromise = import("../reports.js?v=a9r18-r13a6-exam-quarter-completeness-20261215")
       .then((mod) => {
         if (typeof mod.initReports !== 'function') {
           throw new Error('reports.js không export initReports()');

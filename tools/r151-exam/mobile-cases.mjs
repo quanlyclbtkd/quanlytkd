@@ -713,11 +713,16 @@ async function checkAccountChange(device,user) {
 try {
     const user=await register('demo-r151-browser');
     await seed(user);
-    const complete=await sdk.getDocsFromServer(sdk.query(sdk.collection(operatorDb,'clubs',club,'transactions'),sdk.where('examPeriod','==',period)));
-    assert.equal(complete.size,count);
+    const receiptQuery=sdk.query(sdk.collection(operatorDb,'clubs',club,'transactions'),sdk.where('examPeriod','==',period));
     const idsOnServer=Array.from({length:count},(_,i)=>'r151-'+idFor(i)).sort();
-    assert.deepEqual(complete.docs.map(row=>row.id).sort(),idsOnServer);
-    proof.independentServerCount=complete.size;
+    if (process.env.R13A6_PROOF) {
+        proof.independentServerCount=(await sdk.getCountFromServer(receiptQuery)).data().count;
+    } else {
+        const complete=await sdk.getDocsFromServer(receiptQuery);
+        assert.deepEqual(complete.docs.map(row=>row.id).sort(),idsOnServer);
+        proof.independentServerCount=complete.size;
+    }
+    assert.equal(proof.independentServerCount,count);
     browser=await loadPlaywright().chromium.launch({executablePath:browserExecutable(),args:['--no-sandbox',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost','--disable-background-networking',
         '--disable-renderer-backgrounding','--disable-background-timer-throttling']});
@@ -751,7 +756,8 @@ try {
         const device=await enterFixture(origin,user,390);
         devices.push(device);
         proof.endpoints=await endpoints(device.page);
-        if (process.env.R15Q_SCENARIO==='account') await checkAccountChange(device,user);
+        if (process.env.R13A6_PROOF) await a6BrowserCase(device,idsOnServer);
+        else if (process.env.R15Q_SCENARIO==='account') await checkAccountChange(device,user);
         else await checkShortPage(device,idsOnServer);
     } else if (mode==='late') {
         const width=Number(process.env.R151_WIDTH || 320);
@@ -921,7 +927,7 @@ try {
             assert(expectedPages>=normalPages&&expectedPages<=24);
             assert.equal(first.sources.reduce((n,s)=>n+s.pages,0),expectedPages);
             assert.deepEqual([first.sdk.points,first.sdk.queries,first.sdk.listeners],[4,expectedPages,0]);
-            if (process.env.R15Q_VERIFY_COUNTS==='1') {
+            if (process.env.R15Q_VERIFY_COUNTS==='1'||process.env.R15_R13A6_QUARTER_PROOF==='1') {
                 assert.equal(first.sdk.counts,first.sources.reduce((n,s)=>n+s.countCalls,0));
                 assert(first.sdk.counts>=2&&first.sdk.counts<=4);
             } else assert.equal(first.sdk.counts,0);

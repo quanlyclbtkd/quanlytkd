@@ -4,8 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runtimeHash } from '../v11r2/cutover.mjs';
 
-const [source, output] = process.argv.slice(2);
-assert(source && output);
+const [source = '.', output] = process.argv.slice(2);
 const period = '2026-Q4', revision = 'demo-quarter-proof', fee = 250000;
 const quarter = { periodKey: period, year: 2026, quarter: 4, startMonth: '2026-10', endMonth: '2026-12' };
 const confirmed = { fromCache: false, hasPendingWrites: false };
@@ -78,7 +77,7 @@ async function setup(n, options={}) {
             const after=q.filters.find(item=>item.kind==='cursor')?.document.id||'';
             const pageSize=q.filters.find(item=>item.kind==='limit').size;
             let docs=baseRows(q).filter(row=>row.id>after).slice(0,pageSize).map(row=>doc(row,q.path));
-            if (options.page) docs=await options.page({docs,index,canonical,after,finance});
+            if (options.page) docs=await options.page({docs,index,canonical,after,finance,source:findSource(q)});
             const entry=mock.ops.at(-1);
             assert.equal(entry.kind,'page');
             Object.assign(entry,{documents:docs.length,lastId:docs.at(-1)?.id});
@@ -114,7 +113,7 @@ function pass(name,view,mock) {
 
 async function test(name,n,options,check) {
     const f=await setup(n,options);
-    const view=await f.finance.loadExamQuarterEvidence({ refresh:true, strict:true });
+    const view=await f.finance.loadExamQuarterEvidence({ refresh:true });
     check(view,f);
     pass(name,view,f.mock);
 }
@@ -143,16 +142,14 @@ try {
     {
         const f=await setup(1,{count:()=>{throw Object.assign(new Error('aggregation throttled'),{code:'resource-exhausted'});}});
         const view=await f.finance.loadExamQuarterEvidence({refresh:true});
-        assert.equal(view.verifiedComplete,true);
-        assert.equal(view.strictCompleteness,false);
-        assert.equal(f.mock.ops.filter(op=>op.kind==='count').length,0);
-        assert.equal(f.finance.examCancellationCandidate('p-0001',view)?.id,'tx-0001');
+        incomplete(view,'resource-exhausted');
+        assert.equal(f.mock.ops.filter(op=>op.kind==='count').length,1);
         const reads=f.mock.ops.length;
-        assert.equal(await f.finance.loadExamQuarterEvidence(),view);
+        assert.equal(f.finance.refreshExamQuarterProfileProjection(),undefined);
         assert.equal(f.mock.ops.length,reads);
-        pass('Interactive Thi đai tab performs no aggregation count and reopens from the same owner cache',view,f.mock);
+        pass('Interactive quarter refuses an unavailable count and profile projection cannot change that result',view,f.mock);
     }
-    for (const n of [0,199,200,201,400,1500]) {
+    for (const n of [0,1,198,199,200,201,400,1500]) {
         await test(`Exact source ${n}`,n,{},(view,f)=>{
             exact(view,n,f);
             assert.equal(view.queries[0].pages,Math.floor(n/200)+1);
@@ -245,6 +242,64 @@ try {
         return docs;
     }},view=>incomplete(view,'observed-receipt-change'));
 
+    await test('Same cardinality with a changed server-observed receipt blocks publication',1,{page:({finance,docs,index})=>{
+        if (index===1) {
+            const original=records(1);
+            assert(finance.examEvidenceAffectedBy(original,original.map(row=>({...row,examTargetBelt:'Đai xanh dương - Cấp 5'}))));
+        }
+        return docs;
+    }},(view,f)=>{
+        incomplete(view,'observed-receipt-change');
+        assert.equal(view.ledger.count,0);
+        assert.equal(f.mock.ops.filter(op=>op.kind==='count').length,0);
+    });
+
+    await test('Distinct versions of a physical ID in overlapping sources cannot certify the quarter',2,{
+        expenseOverlap:true,
+        page:({docs,source})=>source==='txMonth'?docs.map(doc=>({...doc,data:()=>({...doc.data(),amount:45001})})):docs,
+    },view=>{
+        incomplete(view,'observed-receipt-change');
+        assert.equal(view.ledger.count,0);
+    });
+
+    await test('Count permission denial does not expose the paid ledger',1,{
+        count:()=>{throw Object.assign(Error('fixture denied'),{code:'permission-denied'});},
+    },view=>{
+        incomplete(view,'permission-denied');
+        assert.equal(view.accessDenied,true);
+        assert.equal(view.ledger.count,0);
+    });
+
+    {
+        let shorten=false;
+        const f=await setup(201,{page:({docs,index})=>shorten && index>0 ? docs.slice(0,198) : docs});
+        const prior=await f.finance.loadExamQuarterEvidence();
+        exact(prior,201,f);
+        shorten=true;
+        const incompleteView=await f.finance.loadExamQuarterEvidence({refresh:true});
+        incomplete(incompleteView,'source-count-mismatch');
+        assert.equal(incompleteView.retainedEvidence,true);
+        assert.equal(incompleteView.ledger,prior.ledger);
+        assert.equal(f.finance.refreshExamQuarterProfileProjection(),undefined);
+        assert.equal(f.finance.getExamQuarterView(),incompleteView);
+        pass('Retained visible rows cannot be promoted by the profile listener after a short page',incompleteView,f.mock);
+    }
+    {
+        const f=await setup(1);
+        const profiles=f.store.profiles;
+        f.store.profiles={};
+        const pending=await f.finance.loadExamQuarterEvidence();
+        assert.equal(pending.verifiedComplete,false);
+        assert.equal(pending.queryComplete,true);
+        f.store.profiles=profiles;
+        const reads=f.mock.ops.length;
+        const updated=f.finance.refreshExamQuarterProfileProjection();
+        exact(updated,1,f);
+        assert.equal(updated.lastSuccessfulReadAt,pending.lastSuccessfulReadAt);
+        assert.equal(f.mock.ops.length,reads);
+        pass('A late server roster resolves identities from the already verified receipt set',updated,f.mock);
+    }
+
     for (const stage of ['page','count','certificate']) {
         const barrier=pause();
         const f=await setup(1,{
@@ -253,14 +308,14 @@ try {
             waitForPoint:async parts=>{if (stage==='certificate'&&parts.length===4) await barrier.wait();},
         });
         globalThis.setTimeout=(callback,delay,...args)=>nativeSetTimeout(callback,delay===20000?25:delay,...args);
-        const pending=f.finance.loadExamQuarterEvidence({ strict:true });
+        const pending=f.finance.loadExamQuarterEvidence();
         await barrier.started;
         const view=await pending;
         incomplete(view,'read-timeout');
         const sent=f.mock.ops.length;
         const report=await f.finance.loadExamQuarterForReport(quarter,()=>{});
         incomplete(report,'previous-read-pending');
-        const refresh=await f.finance.loadExamQuarterEvidence({refresh:true, strict:true});
+        const refresh=await f.finance.loadExamQuarterEvidence({refresh:true});
         incomplete(refresh,'previous-read-pending');
         assert.equal(f.mock.ops.length,sent);
         barrier.release();
@@ -296,23 +351,61 @@ try {
         pass(`A changed ${variant} discards the old result and serializes behind the SDK`,view,f.mock);
     }
 
+    for (const variant of ['quarter','account']) {
+        const barrier=pause();
+        const f=await setup(2,{page:async({docs,index})=>{if (index===1) await barrier.wait();return docs;}});
+        let recovery, attempts=0;
+        window.requestExamQuarterRefresh=(reason,options)=>{
+            if (reason==='exam-sdk-drained') {
+                attempts++;
+                recovery=f.finance.loadExamQuarterEvidence(options);
+            }
+        };
+        globalThis.setTimeout=(callback,delay,...args)=>nativeSetTimeout(callback,delay===20000?25:delay,...args);
+        const old=f.finance.loadExamQuarterEvidence();
+        await barrier.started;
+        const failed=await old;
+        incomplete(failed,'read-timeout');
+        assert.equal(failed.sdkDraining,true);
+        const sent=f.mock.ops.length;
+        if (variant==='quarter') f.mock.month='2027-01';
+        else {
+            f.principal.uid='demo-next-admin';
+            f.principal.sessionEpoch++;
+            f.store.auth.currentUser={uid:f.principal.uid};
+        }
+        const queued=await f.finance.loadExamQuarterEvidence();
+        incomplete(queued,'previous-read-pending');
+        assert.equal(queued.ledger,null);
+        assert.equal(f.mock.ops.length,sent);
+        barrier.release();
+        await new Promise(resolve=>nativeSetTimeout(resolve,1));
+        assert.equal(attempts,1);
+        const view=await recovery;
+        assert.equal(view.verifiedComplete,true);
+        assert.notEqual(view.contextKey,failed.contextKey);
+        if (variant==='quarter') assert.deepEqual([view.period,view.ledger.count],['2027-Q1',0]);
+        pass(`An expired SDK page cannot cross a changed ${variant}; the new scope retries once after drain`,view,f.mock);
+        globalThis.setTimeout=nativeSetTimeout;
+    }
+
     const f=await setup(1);
     const open=f.finance.loadExamQuarterEvidence();
     const report=f.finance.loadExamQuarterForReport(quarter,()=>{});
     const view=await open;
     const strictReport=await report;
-    assert.equal(view.strictCompleteness,false);
-    assert.equal(strictReport.strictCompleteness,true);
+    assert.equal(view.strictCompleteness,true);
+    assert.equal(strictReport,view);
     assert.equal(strictReport.verifiedComplete,true);
     const readsAfterStrict=f.mock.ops.length;
     assert.equal(f.mock.ops.filter(op=>op.kind==='count').length,2);
     f.mock.month='2026-11';
     assert.equal(await f.finance.loadExamQuarterEvidence(),strictReport);
     assert.equal(f.mock.ops.length,readsAfterStrict);
-    pass('Live report waits for the interactive owner then performs one strict pass; same quarter reopens without reads',strictReport,f.mock);
-    fs.writeFileSync(output,JSON.stringify({status:'PASS',runtimeSHA256:runtimeHash(source),cases},null,2)+'\n');
+    pass('Live report shares the interactive proof; same quarter reopens without reads',strictReport,f.mock);
+    if (output) fs.writeFileSync(output,JSON.stringify({status:'PASS',runtimeSHA256:runtimeHash(source),cases},null,2)+'\n');
 } catch (error) {
-    fs.writeFileSync(output,JSON.stringify({status:'FAIL',runtimeSHA256:runtimeHash(source),cases,failure:String(error.stack||error)},null,2)+'\n');
+    if (output) fs.writeFileSync(output,JSON.stringify({status:'FAIL',runtimeSHA256:runtimeHash(source),cases,failure:String(error.stack||error)},null,2)+'\n');
     throw error;
 } finally {
     globalThis.setTimeout=nativeSetTimeout;

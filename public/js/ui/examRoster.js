@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a4-quickpay-evidence-20261214";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -217,7 +217,12 @@ function renderSummary(view, profiles, previousEvidence, admin) {
         ? 'Chưa xác minh đủ chứng từ. Trang phiếu quá thời gian chờ, đang chờ máy chủ kết thúc lượt đọc.'
         : 'Chưa xác minh đủ chứng từ quý. Đang chờ lượt đọc máy chủ kết thúc.';
     else if (view?.refreshingAfterCommit && view.state === 'LOADING') message = 'Đang xác minh lại danh sách đã nộp…';
-    else if (view?.retainedEvidence) message = 'Chưa tải đủ chứng từ quý. Đang hiện danh sách lần xác minh trước.';
+    else if (['source-count-mismatch', 'rewind-page-changed'].includes(view?.readFailure)) {
+        message = 'Chưa xác minh đủ chứng từ quý. Số phiếu tải được chưa khớp với máy chủ.';
+        if (previousEvidence) message += ' Đang hiện danh sách lần xác minh trước.';
+    } else if (['source-count-changed', 'observed-receipt-change', 'coverage-changed'].includes(view?.readFailure)) {
+        message = 'Dữ liệu quý vừa thay đổi. Tải lại dữ liệu quý để xác minh.';
+    } else if (view?.retainedEvidence) message = 'Chưa tải đủ chứng từ quý. Đang hiện danh sách lần xác minh trước.';
     else if (view?.readFailure === 'offline') message = 'Thiết bị đang ngoại tuyến. Kết nối lại và tải lại dữ liệu quý.';
     else if (view?.readFailure === 'page-limit') message = 'Chưa xác minh đủ: lượt đọc đã chạm giới hạn chứng từ của quý.';
     else if (view?.state === 'PARTIAL') message = view.queryComplete ? 'Quý còn chứng từ cần đối soát.'

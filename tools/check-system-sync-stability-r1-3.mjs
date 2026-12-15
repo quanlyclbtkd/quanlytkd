@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A5_MANIFEST, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A5_MANIFEST,R13A6_MANIFEST, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 const ROOT = process.cwd();
 const sha = p => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,p))).digest('hex');
 let pass=0, fail=0;
@@ -14,6 +14,7 @@ const manifests = {
   [R13A3_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A3_COACH_MOBILE_LOGOUT_CANDIDATE_MANIFEST.json',
   [R13A4_RUNTIME_SHA256]: 'tools/r13a-current-test/R13A4_TUITION_QUICKPAY_TIMEOUT_LATENCY_CANDIDATE_MANIFEST.json',
   [R13A5_RUNTIME_SHA256]: R13A5_MANIFEST,
+  [R13A6_RUNTIME_SHA256]: R13A6_MANIFEST,
 };
 const manifest = manifests[runtimeHash(ROOT)];
 const authority = manifest ? (() => {

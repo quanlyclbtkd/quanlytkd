@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {pathToFileURL} from 'node:url';
 import {runtimeHash} from '../v11r2/cutover.mjs';
-import {R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
+import {R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 import {Store} from '../inventory-stock-r1/harness.mjs';
 import {HANDLER_START,HANDLER_END} from './policy.mjs';
 import {FIXTURE_USER_AGENT} from '../financial-audit-scheduling-optimization-r1-1/reference.mjs';
@@ -67,7 +67,7 @@ export async function loadFixtureAuthority(root) {
         source('window.buildMultiItemTuitionPackageMonths =','window.debugMultiItemTuitionPackageCoverage'),
         handler,
     ].join('\n');
-    return {r13a4:[R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256].includes(runtimeHash(root)),handler,code,FinanceService,InventoryService,TuitionCommandBoundary,format,guard,financialDocument};
+    return {r13a4:[R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256].includes(runtimeHash(root)),handler,code,FinanceService,InventoryService,TuitionCommandBoundary,format,guard,financialDocument};
 }
 
 let scenarioGeneration=0;

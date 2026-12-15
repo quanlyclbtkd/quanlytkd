@@ -342,7 +342,7 @@ function _examReadError(code, step) {
     return Object.assign(new Error(code), { code, step });
 }
 
-async function _readCompleteQuerySource({ col, source, constraints, matches, read, current, sealedCount = null, allowRewind, verifyCount = false }) {
+async function _readCompleteQuerySource({ col, source, constraints, matches, read, current, sealedCount = null, allowRewind }) {
     const sdk = _sdk();
     const baseQuery = sdk.query(col, ...constraints, sdk.orderBy(sdk.documentId()));
     const rows = new Map();
@@ -387,9 +387,9 @@ async function _readCompleteQuerySource({ col, source, constraints, matches, rea
             }
             const unique = rows.size + page.size;
             if (docs.length < EXAM_PAGE_SIZE) {
-                if (sealedCount === null && verifyCount) {
-                    // Strict export/audit lane only. Normal tab presentation deliberately avoids
-                    // aggregation queries so opening Thi đai cannot exhaust Firestore quota.
+                if (sealedCount === null) {
+                    // A server-confirmed short page can still omit documents. Count the
+                    // same physical source before publishing a complete quarter.
                     const aggregate = await read(`${source}/count`, () => {
                         countCalls++;
                         return sdk.getCountFromServer(baseQuery);
@@ -626,13 +626,22 @@ async function _serverExamAuthority(context, period, read = (_step, operation) =
     }
 }
 
-async function _loadExamQuarterSlot(slot, current, read, { verifyCount = false } = {}) {
+async function _loadExamQuarterSlot(slot, current, read) {
     const sdk = _sdk(), { clubId, period, db } = slot.context;
     const observation = _examObservation(slot.context);
     const col = sdk.collection(db, 'clubs', clubId, 'transactions');
+    const assertObservation = step => {
+        if (observation !== _examObservation(slot.context)) throw _examReadError('observed-receipt-change', step);
+    };
+    const readObserved = async (step, operation) => {
+        assertObservation(step);
+        const result = await read(step, operation);
+        assertObservation(step);
+        return result;
+    };
     const readAuthority = async () => {
         try {
-            return await _serverExamAuthority(slot.context, period.periodKey, read);
+            return await _serverExamAuthority(slot.context, period.periodKey, readObserved);
         } catch (error) {
             // Positive receipt evidence can still be loaded independently.
             return { coverage: null, writeStatus: EXAM_STATUS_UNVERIFIED, readFailure: _examReadFailure(error), readFailureStep: error?.step };
@@ -644,14 +653,16 @@ async function _loadExamQuarterSlot(slot, current, read, { verifyCount = false }
     const sealedCount = coverage?.phase === 'sealed-read-only' ? coverage.documents : null;
     if (!current()) return null;
     const exact = (source, constraints, matches, count = null) => _readCompleteQuerySource({ col, source, constraints,
-        matches, read, current, sealedCount:count, allowRewind:active || count !== null, verifyCount });
+        matches, read:readObserved, current, sealedCount:count, allowRewind:active || count !== null });
     const canonical = await exact('exam-period', [sdk.where('examPeriod', '==', period.periodKey)],
         row => row.examPeriod === period.periodKey, sealedCount);
     if (!current()) return null;
     const sources = [canonical];
     const middleMonth = `${period.year.toString().padStart(4, '0')}-${String(period.quarter * 3 - 1).padStart(2, '0')}`;
     const months = [period.startMonth, middleMonth, period.endMonth];
-    const canContinue = !['permission-denied', 'read-timeout', 'offline'].includes(canonical.failure);
+    const stopped = failure => ['permission-denied', 'read-timeout', 'offline', 'resource-exhausted',
+        'previous-read-pending', 'observed-receipt-change'].includes(failure);
+    const canContinue = !stopped(canonical.failure);
     if (active && canContinue) {
         // Exam expenses still use their existing month writer after activation.
         sources.push(await exact('exam-expense-month', [sdk.where('txMonth', 'in', months),
@@ -666,7 +677,7 @@ async function _loadExamQuarterSlot(slot, current, read, { verifyCount = false }
         if (!current()) return null;
         // Equality filters keep historical documents that lack timestamp.
         // Multi-item tuition receipts carry paymentKind=bundle even when type is Học phí.
-        if (!['permission-denied', 'read-timeout', 'offline'].includes(legacy.failure)) {
+        if (!stopped(legacy.failure)) {
             sources.push(await exact('legacy-month', [sdk.and(
                 sdk.where('txMonth', 'in', months),
                 sdk.or(sdk.where('type', 'in', LEGACY_EXAM_TYPES), sdk.where('paymentKind', '==', 'bundle')),
@@ -683,25 +694,29 @@ async function _loadExamQuarterSlot(slot, current, read, { verifyCount = false }
     const cancelledHere = examCancellationObservation.owner === slot.context.scopeKey ? examCancellationObservation.receipts : null;
     const conflictsWithCancellation = row => cancelledHere?.has(row.id) && row.examPaidCancelled !== true && !receiptExamCancellation(row);
     const contradicted = sources.some(source => source.rows.some(conflictsWithCancellation));
-    const queryComplete = !changed && !contradicted && sources.every(source => source.complete);
     const accessDenied = [initial.readFailure, checked.readFailure, ...sources.map(s => s.failure)].includes('permission-denied');
+    const rows = new Map();
+    let overlapChanged = false;
+    if (!accessDenied && !changed) {
+        for (const source of sources) for (const row of source.rows) {
+            if (conflictsWithCancellation(row)) continue;
+            const seen = rows.get(row.id);
+            if (seen && _receiptSignature(seen) !== _receiptSignature(row)) overlapChanged = true;
+            rows.set(row.id, row);
+        }
+    }
+    if (overlapChanged) rows.clear();
+    const queryComplete = !changed && !contradicted && !overlapChanged && sources.every(source => source.complete);
     const failures = [initial, checked, ...sources.map(source => ({ readFailure: source.failure, readFailureStep: source.failureStep }))];
     const firstFailure = failures.find(item => item.readFailure === 'permission-denied')
         || failures.find(item => item.readFailure === 'read-timeout')
         || failures.find(item => EXAM_TRANSIENT_READ_ERRORS.has(item.readFailure))
         || failures.find(item => item.readFailure);
-    const readFailure = firstFailure?.readFailure || (changed || contradicted ? 'observed-receipt-change'
+    const readFailure = firstFailure?.readFailure || (changed || contradicted || overlapChanged ? 'observed-receipt-change'
         : coverage && !stableCoverage ? 'coverage-changed' : null);
-    const rows = new Map();
-    if (!accessDenied) {
-        for (const source of sources) for (const row of source.rows) {
-            if (!conflictsWithCancellation(row)) rows.set(row.id, row);
-        }
-    }
-    // Keep a prior view for a total read failure only. Merging it into a partial
-    // server response can resurrect receipts removed since the previous read.
+    // Keep a prior view only as display evidence. Do not merge it with partial pages.
     const lastVerified = slot.lastVerifiedEvidence;
-    const retainedEvidence = !accessDenied && !contradicted && !!lastVerified?.ledger && !queryComplete
+    const retainedEvidence = !accessDenied && !contradicted && !overlapChanged && !!lastVerified?.ledger && !queryComplete
         && lastVerified.observation === _examObservation(slot.context);
     slot.rows = retainedEvidence ? lastVerified.rows : Array.from(rows.values());
     const ledger = retainedEvidence ? lastVerified.ledger : buildExamQuarterLedger(period.periodKey, slot.rows, {
@@ -730,7 +745,7 @@ async function _loadExamQuarterSlot(slot, current, read, { verifyCount = false }
     const directCollectionReady = !accessDenied && _examCollector(slot.context) && globalThis.navigator?.onLine !== false
         && !['exam/feature-disabled','exam/history-preparing'].includes(writeStatus.code);
     const evidence = { period: period.periodKey, label: examPeriodLabel(period.periodKey), state: verifiedComplete ? 'COMPLETE' : 'PARTIAL',
-        verifiedComplete, strictCompleteness: verifyCount || checkedCoverage?.phase === 'sealed-read-only',
+        verifiedComplete, strictCompleteness: queryComplete,
         canCollect: directCollectionReady, directCollectionReady, ledger, writeStatus,
         cancellationTrial: verifiedComplete && slot.cancellationOptInVerified,
         coveragePhase: stableCoverage ? checkedCoverage.phase : '', coverageRevision: stableCoverage ? checkedCoverage.revision : null,
@@ -1506,7 +1521,8 @@ export const FinanceService = {
             return { ...view, ledger:null, retainedEvidence:false, verifiedComplete:false, canCollect:false, cancellationTrial:false };
         }
         if (view.ledger && !view.accessDenied && view.freshnessState === 'CURRENT'
-            && (slot.needsRefresh || globalThis.navigator?.onLine === false || Date.now() - view.lastSuccessfulReadAt > EXAM_CACHE_AGE_MS)) {
+            && (slot.needsRefresh || slot.observation !== _examObservation(context) || globalThis.navigator?.onLine === false
+                || Date.now() - view.lastSuccessfulReadAt > EXAM_CACHE_AGE_MS)) {
             const safe = slot.lastVerifiedEvidence?.observation === _examObservation(context);
             return { ...view, state: 'PARTIAL', freshnessState: 'STALE', verifiedComplete: false, canCollect: false,
                 ledger:safe ? view.ledger : null, cancellationTrial:false, retainedEvidence:safe };
@@ -1514,7 +1530,7 @@ export const FinanceService = {
         return view;
     },
 
-    async loadExamQuarterEvidence({ refresh = false, afterPending = false, afterCommit = false, afterDrain = false, strict = false } = {}) {
+    async loadExamQuarterEvidence({ refresh = false, afterPending = false, afterCommit = false, afterDrain = false, retry = false } = {}) {
         const context = _examContext();
         if (!context) {
             examQuarterSlot = null;
@@ -1523,11 +1539,10 @@ export const FinanceService = {
         const previous = examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db ? examQuarterSlot : null;
         if (previous?.flight) {
             // A commit or an invalidated hidden tab needs one pass after the read already in progress.
-            if ((refresh && afterPending) || previous.needsRefresh || strict) {
+            if ((refresh && afterPending) || previous.needsRefresh) {
                 previous.followupAfterCommit ||= afterCommit || previous.needsRefresh;
-                previous.followupStrict ||= strict;
                 previous.followup ||= previous.flight.then(() => _quarterSlotCurrent(previous)
-                    ? this.loadExamQuarterEvidence({ refresh: true, afterCommit: previous.followupAfterCommit, strict: previous.followupStrict === true })
+                    ? this.loadExamQuarterEvidence({ refresh: true, afterCommit: previous.followupAfterCommit })
                     : null);
             }
             return previous.followup || previous.flight;
@@ -1536,7 +1551,7 @@ export const FinanceService = {
             return { ...this.getExamQuarterView(), readFailure:'previous-read-pending', readFailureStep:'quarter/queue' };
         }
         if (!refresh && !previous?.needsRefresh && previous?.view.freshnessState === 'CURRENT'
-            && (!strict || previous.view.strictCompleteness === true)
+            && previous.view.strictCompleteness === true && previous.observation === _examObservation(context)
             && Date.now() - previous.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS) return this.getExamQuarterView();
         const retained = previous?.lastVerifiedEvidence?.observation === _examObservation(context)
             ? previous.lastVerifiedEvidence : null;
@@ -1552,17 +1567,22 @@ export const FinanceService = {
         const currentSlot = () => _quarterSlotCurrent(slot);
         const reading = _startExamQuarterRead(currentSlot, read => {
             slot.view.lastAttemptAt = Date.now();
-            return _loadExamQuarterSlot(slot, currentSlot, read, { verifyCount: strict });
+            slot.observation = _examObservation(context);
+            return _loadExamQuarterSlot(slot, currentSlot, read);
         });
         const reader = examQuarterRead;
         const flight = reading.then(evidence => {
             if (!_quarterSlotCurrent(slot) || !evidence) return null;
             const current = evidence.queryComplete && !evidence.readFailure;
             if (current) {
+                if (slot.observation !== _examObservation(context)) {
+                    throw _examReadError('observed-receipt-change', 'quarter/publish');
+                }
                 const before = slot.lastVerifiedEvidence?.ledger?.byProfile;
                 for (const row of evidence.ledger.cancellations) {
                     if (before?.[row.profileId]?.id === row.id) _rememberExamCancellation(context, row.id, evidence.period, false);
                 }
+                slot.observation = _examObservation(context);
             }
             if (evidence.verifiedComplete) slot.lastVerifiedEvidence = {
                 rows:slot.rows, ledger:evidence.ledger, observation:_examObservation(context),
@@ -1572,7 +1592,7 @@ export const FinanceService = {
                 lastAttemptAt: slot.view.lastAttemptAt,
                 lastSuccessfulReadAt: current ? Date.now() : slot.view.lastSuccessfulReadAt };
             const stamp = examExportEvidence.get(evidence);
-            if (stamp) _rememberExamExportEvidence(slot.view, context, stamp.observation, stamp.checkedAt);
+            if (stamp) _rememberExamExportEvidence(slot.view, context, slot.observation, stamp.checkedAt);
             return slot.view;
         }).catch(error => {
             if (!_quarterSlotCurrent(slot)) return null;
@@ -1596,14 +1616,14 @@ export const FinanceService = {
                 void reader.settled.then(() => {
                     if (!_quarterSlotCurrent(slot)) return;
                     slot.view = { ...slot.view, sdkDraining:false };
-                    if (!afterDrain) window.requestExamQuarterRefresh?.('exam-sdk-drained', { refresh:true, afterDrain:true });
+                    if (!afterDrain && !retry) window.requestExamQuarterRefresh?.('exam-sdk-drained', { refresh:true, afterDrain:true });
                     else window.requestExamQuarterRefresh?.('exam-sdk-retry-finished', { renderOnly:true });
                 });
                 return slot.view;
             }
             // An acknowledged payment can outlive a transient fetch failure. Retry once in this owner.
-            if (retryAfterCommit && !slot.followup && EXAM_TRANSIENT_READ_ERRORS.has(evidence?.readFailure)) {
-                return this.loadExamQuarterEvidence({ refresh:true, strict });
+            if (retryAfterCommit && !afterDrain && !retry && !slot.followup && EXAM_TRANSIENT_READ_ERRORS.has(evidence?.readFailure)) {
+                return this.loadExamQuarterEvidence({ refresh:true, retry:true });
             }
             return slot.followup || evidence;
         });
@@ -1622,17 +1642,15 @@ export const FinanceService = {
         const live = examQuarterSlot?.context.key === context.key && examQuarterSlot.context.db === context.db ? examQuarterSlot : null;
         if (live?.flight) {
             const view = await live.flight;
-            if (!current()) return null;
-            if (view?.strictCompleteness === true) return view;
-            // A report/export must never inherit the lighter interactive proof.
-            // Wait for the tab read, then perform one strict pass with count verification.
-            return await this.loadExamQuarterEvidence({ refresh:true, strict:true });
+            return current() ? view : null;
         }
-        if (live?.view?.freshnessState === 'CURRENT' && live.view.strictCompleteness === true && current()) {
+        if (live?.view?.freshnessState === 'CURRENT' && live.view.strictCompleteness === true && !live.needsRefresh
+            && live.observation === _examObservation(context)
+            && Date.now() - live.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS && current()) {
             return live.view;
         }
         try {
-            return await _startExamQuarterRead(current, read => _loadExamQuarterSlot({ context, rows: [] }, current, read, { verifyCount: true }));
+            return await _startExamQuarterRead(current, read => _loadExamQuarterSlot({ context, rows: [] }, current, read));
         } catch (error) {
             // Preserve the other verified workbook sections if this quarter was queued behind a stuck SDK read.
             if (_examReadFailure(error) !== 'previous-read-pending') throw error;
@@ -1643,20 +1661,19 @@ export const FinanceService = {
 
     refreshExamQuarterProfileProjection() {
         const slot = examQuarterSlot;
-        if (slot?.view.freshnessState !== 'CURRENT' || !_quarterSlotCurrent(slot) || !slot.rows.length || slot.needsRefresh) return;
-        const fresh = Date.now() - slot.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS;
-        const verifiedSeal = fresh && slot.verifiedSeal;
+        if (slot?.view.freshnessState !== 'CURRENT' || !_quarterSlotCurrent(slot) || !slot.rows.length || slot.needsRefresh
+            || !slot.view.strictCompleteness || !slot.view.queryComplete || slot.view.readFailure || slot.view.retainedEvidence
+            || slot.observation !== _examObservation(slot.context) || globalThis.navigator?.onLine === false
+            || Date.now() - slot.view.lastSuccessfulReadAt > EXAM_CACHE_AGE_MS) return;
         const ledger = buildExamQuarterLedger(slot.view.period, slot.rows, {
-            profiles: window.__store?.profiles, verifiedSeal,
+            profiles: window.__store?.profiles, verifiedSeal: slot.verifiedSeal,
             sealedHistorical: slot.view.coveragePhase === 'sealed-read-only',
         });
-        const verifiedComplete = verifiedSeal && slot.view.writeStatus?.coverage?.incomplete !== true && slot.view.queryComplete && !ledger.issues.length && !ledger.duplicates.length;
-        const observation = _examObservation(slot.context);
-        if (fresh) slot.lastVerifiedEvidence = { rows: slot.rows, ledger, observation };
+        const verifiedComplete = slot.verifiedSeal && slot.view.writeStatus?.coverage?.incomplete !== true && !ledger.issues.length && !ledger.duplicates.length;
+        if (verifiedComplete) slot.lastVerifiedEvidence = { rows: slot.rows, ledger, observation:slot.observation };
         slot.view = { ...slot.view, ledger, verifiedComplete, cancellationTrial: verifiedComplete && slot.cancellationOptInVerified === true,
-            retainedEvidence: slot.view.retainedEvidence || !fresh,
             state: verifiedComplete ? 'COMPLETE' : 'PARTIAL' };
-        _rememberExamExportEvidence(slot.view, slot.context, observation, slot.view.lastSuccessfulReadAt);
+        _rememberExamExportEvidence(slot.view, slot.context, slot.observation, slot.view.lastSuccessfulReadAt);
         return slot.view;
     },
     examEvidenceAffectedBy(previous, next) {

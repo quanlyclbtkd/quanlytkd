@@ -7,20 +7,26 @@ import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import * as sdk from 'firebase/firestore';
 import { encodeFinancialDocument } from '../../js/core/examFinancialDocument.js';
 import { browserExecutable, loadPlaywright } from '../test-runtime.mjs';
-import { R13A5_CACHE_TOKEN, verifyR13A5CandidateTest } from '../r13a-current-test/r13a5-candidate-authority.mjs';
+import { R13A5_RUNTIME_SHA256, R13A5_CACHE_TOKEN, R13A6_RUNTIME_SHA256, R13A6_CACHE_TOKEN,
+    verifyR13ACurrentCandidateTest } from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 import { R13A4_RUNTIME_SHA256 } from '../r13a-current-test/r13a4-candidate-authority.mjs';
 import { runtimeHash } from '../v11r2/cutover.mjs';
 
 const [output, parentRoot] = process.argv.slice(2);
-assert(output && parentRoot, 'Provide output JSON and exact R13-A4 SOURCE paths');
-assert.equal(runtimeHash(path.resolve(parentRoot)), R13A4_RUNTIME_SHA256);
-assert.equal(runtimeHash(path.resolve(parentRoot, 'public')), R13A4_RUNTIME_SHA256);
+assert(output && parentRoot, 'Provide output JSON and the exact immediate parent SOURCE paths');
+const sourceRuntime=runtimeHash(process.cwd());
+assert([R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256].includes(sourceRuntime));
+const isR13A6=sourceRuntime===R13A6_RUNTIME_SHA256;
+const parentRuntime=isR13A6?R13A5_RUNTIME_SHA256:R13A4_RUNTIME_SHA256;
+const moduleToken=isR13A6?R13A6_CACHE_TOKEN:R13A5_CACHE_TOKEN;
+assert.equal(runtimeHash(path.resolve(parentRoot)),parentRuntime);
+assert.equal(runtimeHash(path.resolve(parentRoot,'public')),parentRuntime);
 const projectId = 'demo-a9r18-r13a5-exam';
 assert.equal(process.env.GCLOUD_PROJECT, projectId);
 for (const key of ['FIRESTORE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST']) {
     assert.match(process.env[key] || '', /^127\.0\.0\.1:\d+$/u);
 }
-const verified = verifyR13A5CandidateTest(process.cwd(), import.meta.url);
+const verified = verifyR13ACurrentCandidateTest(process.cwd(), import.meta.url);
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const dbPort = Number(process.env.FIRESTORE_EMULATOR_HOST.split(':')[1]);
 const source = path.join(process.cwd(),'public');
@@ -61,7 +67,7 @@ function fixtureHtml(root, fallback) {
     if(fallback){
         const legacyScript = /<script defer src="app\.js\?v=[^"]+"><\/script>/u;
         assert.match(html,legacyScript);
-        html=html.replace(legacyScript,'<script type="module" src="./js/main.js?v='+R13A5_CACHE_TOKEN+'"></script>');
+        html=html.replace(legacyScript,'<script type="module" src="./js/main.js?v='+moduleToken+'"></script>');
     }
     const mark='    window._fb_init = { initializeApp, getFirestore,';
     const start=html.indexOf(mark);
@@ -362,6 +368,23 @@ try {
         assert(!rr.result && rr.disabled && rr.checked,name);assert.match(rr.message,messages[name],name);
     }
     mark('blockedActionsPreserveManualSelection',blocked);
+    if (isR13A6) {
+        await noActionIO(page,'offline and online presentation',async ()=>{
+            await page.evaluate(()=>{
+                Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+                window.dispatchEvent(new Event('offline'));
+            });
+            await waitStatus(page,/ngoại tuyến/u);
+            assert(await button(page).isDisabled());
+            await page.evaluate(()=>{
+                delete navigator.onLine;
+                window.dispatchEvent(new Event('online'));
+            });
+            await ready(page);
+        });
+        assert.deepEqual(await ids(page),['manual-unpaid']);
+        mark('connectivityChangesUpdateButtonWithoutSdk');
+    }
 
     async function armExpiry(stage) {
         await page.evaluate(phase=>{
@@ -455,27 +478,36 @@ try {
     await ready(fallback.page);
     const relevant = new Set(['app.js','js/main.js','js/ui/tabs.js','js/ui/examRoster.js',
         'js/listeners/exam.listeners.js','js/listeners/profiles.listeners.js']);
+    if (isR13A6) relevant.add('js/services/finance.service.js');
     for (const state of [main,fallback]) {
         const paths=state.requests.map(raw=>{
             const url=new URL(raw,'http://test');
             return [url.pathname.replace(/^\/(?:main|fallback)\//u,''),url.searchParams.get('v')];
         }).filter(([file])=>relevant.has(file));
         assert.equal(new Set(paths.map(([file])=>file)).size,relevant.size);
-        assert(paths.every(([,token])=>token===R13A5_CACHE_TOKEN),JSON.stringify(paths));
+        assert(paths.every(([file,token])=>token===(file==='app.js'?R13A5_CACHE_TOKEN:moduleToken)),JSON.stringify(paths));
     }
     mark('mainAndFallbackCacheTokens');
     await fallback.context.close();
 
     await ready(page);
-    const candidateError=await reproduceCheckpointListenerError(page,'candidate');
+    let candidateError=null;
+    if (isR13A6) {
+        const name='Synthetic listener probe candidate';
+        await env.withSecurityRulesDisabled(ctx=>sdk.updateDoc(
+            sdk.doc(ctx.firestore(),'clubs',club,'profiles','paid-z-cs2'),{displayName:name}));
+        await page.waitForFunction(expected=>window.__store?.profiles?.['paid-z-cs2']?.displayName===expected
+            && window.__store?._lastExamRenderReason==='full-profiles-authoritative-snapshot',name);
+    } else candidateError=await reproduceCheckpointListenerError(page,'candidate');
     const parent=await enter(origin,'parent',390);
     await openExam(parent.page);
     await setBelt(parent.page);
     await ready(parent.page);
     const parentError=await reproduceCheckpointListenerError(parent.page,'parent');
-    assert.equal(candidateError,parentError);
-    mark('profileListenerConsoleErrorReproducedOnPinnedParent',{
-        parentRuntimeSHA256:R13A4_RUNTIME_SHA256, candidateError, parentError,
+    if (isR13A6) assert(!proof.checkpointListenerErrors.some(entry=>entry.variant!=='parent'));
+    else assert.equal(candidateError,parentError);
+    mark(isR13A6?'profileListenerUpdatesWithoutParentError':'profileListenerConsoleErrorReproducedOnPinnedParent',{
+        parentRuntimeSHA256:parentRuntime, candidateError, parentError,
         trigger:'Server-confirmed profile update while Exam is active and the quarter has a ledger',
         excludedFromAutoSelectActionMeasurement:true,
     });
