@@ -2,7 +2,9 @@ const variant=process.env.R15_VARIANT;
 const mode=process.env.R151_BROWSER;
 const count=mode==='late'?2:Number(process.env.R151_PROFILES||(mode==='coverage'?1500:100));
 const baseline=variant==='baseline';
+const paymentScenario=!!process.env.R13A7_PROOF;
 const isR13A5=process.env.R15_R13A5_CURRENT_LINEAGE==='1';
+const isR13A7=process.env.R15_R13A7_PAYMENT_PROOF==='1';
 const revision='demo-r151-certified';
 const belt='Đai vàng - Cấp 7';
 const fee=250000;
@@ -12,11 +14,11 @@ const devices=[];
 const idFor=i=>i===0?'quick':i===1?'race':'scale-'+String(i).padStart(4,'0');
 const profileFor=i=>({profileId:idFor(i),displayName:i<2?'Demo Tên Trùng':i===count-1?'Nguyễn Ánh Dương':'Demo '+i,
     ...(mode==='late'?{memberId:'VTF-DEMO-'+idFor(i)}:{}),
-    status:'active',branch:'CS1',belt:i===count-1&&count>2?'Đai đỏ - Cấp 4':belt,
+    status:'active',branch:'CS1',belt:paymentScenario?'Đai trắng - Cấp 10':i===count-1&&count>2?'Đai đỏ - Cấp 4':belt,
     joinDate:'2026-10-01',tuitionFee:100000,paidUntil:'2026-12',paidMonths:['2026-10','2026-11','2026-12']});
 const certificate=(period,rev)=>({schema:'trusted-exam-quarter-v2',financialSchema:'typed-payment-parts-v2',
     phase:'ACTIVE',period,revision:rev,historyDigest:'a'.repeat(64),unresolved:0,blockedProfiles:{}});
-Object.assign(proof,{variant,mode,runtimeSHA256:process.env.R15_RUNTIME_SHA,profileCount:count,receiptCount:count,bookingMonth,measurements:[]});
+Object.assign(proof,{variant,mode,runtimeSHA256:process.env.R15_RUNTIME_SHA,profileCount:count,receiptCount:paymentScenario?3:count,bookingMonth,measurements:[]});
 proof.transport=process.env.R151_LONG_POLL==='1'?'forced-long-polling':'default-webchannel';
 proof.clock=process.env.R151_REAL_CLOCK==='1'?'real':'fixed';
 proof.bootstrapRetries=[];
@@ -53,11 +55,12 @@ async function seed(user) {
                 const profile=profileFor(i);
                 const id=profile.profileId, receiptId='r151-'+id;
                 if (mode!=='late'||i===0) page.set(sdk.doc(root,'profiles',id),profile);
+                if (paymentScenario && i>=3) continue;
                 const date=bookingMonth+'-01';
                 page.set(sdk.doc(root,'transactions',receiptId),encodeFinancialDocument({
                     type:'Lệ phí thi',amount:fee,examAmount:fee,profileId:id,examPeriod:period,examWriteRevision:revision,
                     examTitle:'Thi Quý 4/2026', date,txMonth:bookingMonth,branch:'CS1',timestamp:Date.parse(date),
-                    currentBeltAtPayment:profile.belt,examTargetBelt:profile.belt===belt?'Đai xanh lá - Cấp 6':'Đai đỏ 1 vạch - Cấp 3',
+                    currentBeltAtPayment:profile.belt,examTargetBelt:paymentScenario?'Đai trắng 1 vạch - Cấp 9':profile.belt===belt?'Đai xanh lá - Cấp 6':'Đai đỏ 1 vạch - Cấp 3',
                     accountingMonths:[bookingMonth],primaryAccountingMonth:bookingMonth,
                 }));
                 page.set(sdk.doc(root,'examObligations',period,'participants',id),{receiptId,amount:fee,origin:'payment',authorityRevision:revision});
@@ -432,6 +435,13 @@ async function churn(device) {
     }
     await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.verifiedComplete
         && window.FinanceService.getExamQuarterView().ledger?.cancelledByProfile.quick,null,{timeout:45000});
+    if (isR13A7) {
+        await page.waitForFunction(()=>window.FinanceService.getExamAutoSelectReadiness().ready
+            && !document.getElementById('selectPaidExamStudents').disabled);
+        assert.equal((await state()).selected.length,0);
+        assert.equal(await row(page,'quick').getAttribute('data-exam-payment-state'),'CANCELLED_REOPENED');
+        assert(await page.evaluate(()=>window.selectPaidStudents()));
+    }
     const selectedAfter=await state();
     assert.equal(selectedAfter.selected.length,count-2);
     assert(!selectedAfter.selected.includes('quick')&&selectedAfter.selected.includes('race'));
@@ -714,15 +724,15 @@ try {
     const user=await register('demo-r151-browser');
     await seed(user);
     const receiptQuery=sdk.query(sdk.collection(operatorDb,'clubs',club,'transactions'),sdk.where('examPeriod','==',period));
-    const idsOnServer=Array.from({length:count},(_,i)=>'r151-'+idFor(i)).sort();
-    if (process.env.R13A6_PROOF) {
+    const idsOnServer=Array.from({length:paymentScenario?3:count},(_,i)=>'r151-'+idFor(i)).sort();
+    if (process.env.R13A6_PROOF || paymentScenario) {
         proof.independentServerCount=(await sdk.getCountFromServer(receiptQuery)).data().count;
     } else {
         const complete=await sdk.getDocsFromServer(receiptQuery);
         assert.deepEqual(complete.docs.map(row=>row.id).sort(),idsOnServer);
         proof.independentServerCount=complete.size;
     }
-    assert.equal(proof.independentServerCount,count);
+    assert.equal(proof.independentServerCount,paymentScenario?3:count);
     browser=await loadPlaywright().chromium.launch({executablePath:browserExecutable(),args:['--no-sandbox',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost','--disable-background-networking',
         '--disable-renderer-backgrounding','--disable-background-timer-throttling']});
@@ -756,7 +766,8 @@ try {
         const device=await enterFixture(origin,user,390);
         devices.push(device);
         proof.endpoints=await endpoints(device.page);
-        if (process.env.R13A6_PROOF) await a6BrowserCase(device,idsOnServer);
+        if (paymentScenario) await a7BrowserCase(device);
+        else if (process.env.R13A6_PROOF) await a6BrowserCase(device,idsOnServer);
         else if (process.env.R15Q_SCENARIO==='account') await checkAccountChange(device,user);
         else await checkShortPage(device,idsOnServer);
     } else if (mode==='late') {
@@ -959,7 +970,15 @@ try {
             warm.checkpoint=await page.evaluate(()=>({state:window.FinanceService.getExamCancellationCheckpoint?.().state,
                 ready: Array.from(document.querySelectorAll('#examQuarterPaidRoster button'))
                     .some(button=>button.textContent==='Hủy ghi nhận'&&!button.disabled)}));
-            if (process.env.R151_MEASURE_XLSX==='1') await measureWorkbook(page);
+            if (process.env.R13A7_SCALE) await a7Scale(device);
+            if (process.env.R151_MEASURE_XLSX==='1') {
+                await measureWorkbook(page);
+                if (isR13A7) {
+                    // Paint the view replaced by the export's direct refresh before
+                    // measuring render calls with unchanged inputs.
+                    await page.evaluate(()=>{window.renderExamList();window.updateNextBeltPreview();});
+                }
+            }
             if (!baseline&&width===390&&count===1500&&index===requested.length-1&&process.env.R15Q_SKIP_INTERACTIONS!=='1') await churn(device);
             await device.context.close();
         }

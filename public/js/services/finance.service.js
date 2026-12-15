@@ -441,6 +441,7 @@ const EXAM_ROLES = new Set(['admin', 'owner', 'viewer', 'super_admin']);
 const LEGACY_EXAM_TYPES = ['Lệ phí thi', 'Học phí + Lệ phí thi', 'Thu gộp', 'Thu nhập học', 'Chi phí kỳ thi'];
 let examQuarterSlot = null;
 let examQuarterRead = null;
+let examPaymentRevision = 0;
 const examExportEvidence = new WeakMap();
 
 const examCancellationFlights = new Map();
@@ -626,6 +627,103 @@ async function _serverExamAuthority(context, period, read = (_step, operation) =
     }
 }
 
+function _examPaymentRow(row, period) {
+    return row.type !== 'Chi phí kỳ thi' && (hasExamPayment(row) || row.examPeriod === period
+        || row.financialIntegrityR14?.possibleExamPayment === true || row.examPaidCancelled === true
+        || Object.hasOwn(row, EXAM_CANCELLATION_FIELD));
+}
+
+function _examPaymentProof(sources, { initial, checked, count, conflictsWithCancellation, observation, checkedAt, period }) {
+    const failures = [initial.readFailure, checked.readFailure, ...sources.map(source => source.failure)];
+    const failure = ['permission-denied', 'offline', 'read-timeout', 'previous-read-pending']
+        .find(code => failures.includes(code)) || failures.find(Boolean);
+    const rows = new Map();
+    for (const source of sources) for (const row of source.rows) {
+        if (!_examPaymentRow(row, period)) continue;
+        const seen = rows.get(row.id);
+        if (conflictsWithCancellation(row) || (seen && _receiptSignature(seen) !== _receiptSignature(row))) {
+            return { sourcesComplete:false, failure:'observed-receipt-change', observation, checkedAt };
+        }
+        rows.set(row.id, row);
+    }
+    return { rows:[...rows.values()], observation, checkedAt, failure,
+        sourcesComplete:sources.length === count && sources.every(source => source.complete) };
+}
+
+function _examProfilesReason(context, profiles) {
+    if (!profiles) return 'profiles-loading';
+    if ((profiles.authorityClubId && profiles.authorityClubId !== context.clubId)
+        || (profiles.activeOwnerUid && profiles.activeOwnerUid !== context.uid)
+        || (profiles.authoritySessionEpoch != null && profiles.authoritySessionEpoch !== context.generation)) return 'profiles-context-mismatch';
+    if (profiles.authorityHasPendingWrites === true) return 'profiles-pending-write';
+    if (profiles.authorityFreshness === 'stale') return 'profiles-stale';
+    if (profiles.fullAuthorityComplete !== true || profiles.authorityServerConfirmed !== true || profiles.authorityFreshness !== 'fresh'
+        || profiles.authorityHasPendingWrites !== false || profiles.authorityClubId !== context.clubId || profiles.activeOwnerUid !== context.uid) {
+        return 'profiles-loading';
+    }
+    return '';
+}
+
+function _examPaymentProofReason(slot) {
+    if (globalThis.navigator?.onLine === false) return 'quarter-offline';
+    const proof = slot.paymentProof;
+    if (!proof) {
+        if (slot.view.sdkDraining || slot.view.readFailure === 'previous-read-pending') return 'quarter-sdk-draining';
+        if (slot.view.state === 'LOADING') return 'quarter-loading';
+        if (slot.view.readFailure === 'permission-denied') return 'quarter-access-denied';
+        if (slot.view.readFailure === 'read-timeout') return 'quarter-timeout';
+        if (slot.view.readFailure === 'offline') return 'quarter-offline';
+        return 'payment-source-incomplete';
+    }
+    if (proof.failure === 'permission-denied') return 'quarter-access-denied';
+    if (proof.failure === 'offline') return 'quarter-offline';
+    if (proof.failure === 'previous-read-pending') return 'quarter-sdk-draining';
+    if (proof.failure === 'read-timeout') return slot.view.sdkDraining ? 'quarter-sdk-draining' : 'quarter-timeout';
+    if (slot.needsRefresh || proof.observation !== _examObservation(slot.context)
+        || Date.now() - proof.checkedAt > EXAM_CACHE_AGE_MS
+        || ['observed-receipt-change', 'coverage-changed', 'source-count-changed', 'rewind-page-changed'].includes(proof.failure)) return 'quarter-stale';
+    if (proof.failure === 'source-count-mismatch') return 'payment-source-count-mismatch';
+    if (proof.failure === 'page-limit') return 'payment-page-limit';
+    if (!proof.sourcesComplete || proof.failure) return 'payment-source-incomplete';
+    if (!proof.coverageVerified) return 'payment-coverage-unverified';
+    return '';
+}
+
+function _refreshExamPaymentProjection(slot) {
+    if (_examPaymentProofReason(slot)) return;
+    const authority = window.getProfilesListenerMetrics?.();
+    if (_examProfilesReason(slot.context, authority)) {
+        slot.paymentProjection = null;
+        return;
+    }
+    const profiles = window.__store?.profiles;
+    const { authoritySnapshotVersion: version } = authority;
+    if (slot.paymentProjection?.version === version && slot.paymentProjection.profiles === profiles) return;
+    const proof = slot.paymentProof;
+    const ledger = buildExamQuarterLedger(slot.context.period.periodKey, proof.rows, {
+        profiles, verifiedSeal:true, sealedHistorical:proof.sealedHistorical,
+    });
+    const paymentIssueCount = ledger.issues.length + ledger.records.filter(row =>
+        typeof row.beltAtPayment !== 'string' || !row.beltAtPayment.trim()
+        || typeof row.targetBelt !== 'string' || !row.targetBelt.trim()).length;
+    const duplicateCount = ledger.duplicates.length;
+    const { byProfile, cancelledByProfile, count } = ledger;
+    // Keep the plan's revision through display-only profile changes. A different
+    // receipt, identity, issue or cancellation always changes the revision.
+    const identity = JSON.stringify([
+        ledger.records.map(row => [row.profileId, row.id, row.amount, row.beltAtPayment, row.targetBelt, row.paymentRevision]),
+        ledger.cancellations.map(row => [row.profileId, row.id]), paymentIssueCount, duplicateCount,
+    ]);
+    const previous = slot.paymentProjection;
+    const evidenceRevision = previous?.identity === identity ? previous.evidenceRevision : ++examPaymentRevision;
+    for (const record of [...Object.values(byProfile), ...Object.values(cancelledByProfile)]) {
+        if (record.cancellation) Object.freeze(record.cancellation);
+        Object.freeze(record);
+    }
+    slot.paymentProjection = { version, profiles, identity, evidenceRevision, paymentIssueCount, duplicateCount,
+        ledger:Object.freeze({count, byProfile:Object.freeze(byProfile), cancelledByProfile:Object.freeze(cancelledByProfile)}) };
+}
+
 async function _loadExamQuarterSlot(slot, current, read) {
     const sdk = _sdk(), { clubId, period, db } = slot.context;
     const observation = _examObservation(slot.context);
@@ -663,6 +761,12 @@ async function _loadExamQuarterSlot(slot, current, read) {
     const stopped = failure => ['permission-denied', 'read-timeout', 'offline', 'resource-exhausted',
         'previous-read-pending', 'observed-receipt-change'].includes(failure);
     const canContinue = !stopped(canonical.failure);
+    const live = examQuarterSlot === slot;
+    // Close the proof of active payments before reading the independent expense
+    // source. The same authority reads are used even if the expense SDK call stalls.
+    let checked = live && active && canonical.complete ? await readAuthority() : null;
+    const paymentCheckedAt = Date.now();
+    if (!current()) return null;
     if (active && canContinue) {
         // Exam expenses still use their existing month writer after activation.
         sources.push(await exact('exam-expense-month', [sdk.where('txMonth', 'in', months),
@@ -685,7 +789,7 @@ async function _loadExamQuarterSlot(slot, current, read) {
             if (!current()) return null;
         }
     }
-    const checked = coverage ? await readAuthority() : initial;
+    checked ??= coverage ? await readAuthority() : initial;
     if (!current()) return null;
     const checkedCoverage = checked.coverage;
     const stableCoverage = !!checkedCoverage && JSON.stringify(checkedCoverage) === JSON.stringify(coverage);
@@ -693,6 +797,19 @@ async function _loadExamQuarterSlot(slot, current, read) {
     slot.verifiedSeal = !changed && stableCoverage && canonical.complete && (active || sealedCount !== null);
     const cancelledHere = examCancellationObservation.owner === slot.context.scopeKey ? examCancellationObservation.receipts : null;
     const conflictsWithCancellation = row => cancelledHere?.has(row.id) && row.examPaidCancelled !== true && !receiptExamCancellation(row);
+    if (live) {
+        const proof = _examPaymentProof(sources.filter(source => source.source !== 'exam-expense-month'), {
+            initial, checked, count:active || (sealedCount !== null && canonical.complete) ? 1 : 3,
+            conflictsWithCancellation, observation, checkedAt:active ? paymentCheckedAt : Date.now(), period:period.periodKey,
+        });
+        if (changed) proof.failure = 'observed-receipt-change';
+        else if (coverage && !stableCoverage && !proof.failure) proof.failure = 'coverage-changed';
+        proof.coverageVerified = slot.verifiedSeal && checkedCoverage.incomplete !== true
+            && Object.keys(checkedCoverage.blockedProfiles || {}).length === 0
+            && !['exam/feature-disabled', 'exam/history-preparing'].includes(checked.writeStatus.code);
+        proof.sealedHistorical = sealedCount !== null;
+        slot.paymentProof = proof;
+    }
     const contradicted = sources.some(source => source.rows.some(conflictsWithCancellation));
     const accessDenied = [initial.readFailure, checked.readFailure, ...sources.map(s => s.failure)].includes('permission-denied');
     const rows = new Map();
@@ -842,14 +959,6 @@ function _currentExamIntent(intent) {
     const profile = _examProfile(intent.profileId);
     return !!profile && profile.branch === intent.branch && profile.belt === intent.belt;
 }
-
-function _observedExamFinancialReview(period, view) {
-    if (view?.period === period && view.ledger?.issues?.some(issue => issue.possibleExamPayment === true)) return true;
-    const coverage = window.__store?.transactionCoverage;
-    if (coverage?.clubId !== window.__store?.clubId || quarterFromMonth(coverage?.month).periodKey !== period) return false;
-    return coverage?.financialIntegrityIssues?.some(issue => issue.possibleExamPayment === true) === true;
-}
-
 
 async function _readDirectExamProfileEvidence(context, period, profileId, assertCurrent, { displayName = '', examTitle = '' } = {}) {
     const sdk = _sdk();
@@ -1530,6 +1639,29 @@ export const FinanceService = {
         return view;
     },
 
+    getExamAutoSelectReadiness() {
+        const context = _examContext();
+        const slot = examQuarterSlot;
+        if (!context) return Object.freeze({ ready:false, reason:'context-stale' });
+        if (slot?.context.key !== context.key || slot.context.db !== context.db) {
+            return Object.freeze({ ready:false, reason:'quarter-loading', period:context.period.periodKey, contextKey:context.key });
+        }
+        const authority = window.getProfilesListenerMetrics?.();
+        const profilesReason = _examProfilesReason(context, authority);
+        const projection = slot.paymentProjection;
+        const reason = _examPaymentProofReason(slot) || profilesReason
+            || (!projection || projection.version !== authority.authoritySnapshotVersion
+                || projection.profiles !== window.__store?.profiles ? 'profiles-loading' : '')
+            || (projection.duplicateCount ? 'payment-duplicate' : '')
+            || (projection.paymentIssueCount ? 'payment-issue' : '') || 'ready';
+        const ready = reason === 'ready';
+        return Object.freeze({ ready, reason, period:context.period.periodKey, contextKey:context.key,
+            evidenceRevision:projection?.evidenceRevision, verifiedAt:slot.paymentProof?.checkedAt,
+            paymentSourcesComplete:slot.paymentProof?.sourcesComplete === true, profilesComplete:!profilesReason,
+            paymentIssueCount:projection?.paymentIssueCount, duplicateCount:projection?.duplicateCount,
+            ledger:ready ? projection.ledger : null, byProfile:ready ? projection.ledger.byProfile : null });
+    },
+
     async loadExamQuarterEvidence({ refresh = false, afterPending = false, afterCommit = false, afterDrain = false, retry = false } = {}) {
         const context = _examContext();
         if (!context) {
@@ -1552,7 +1684,10 @@ export const FinanceService = {
         }
         if (!refresh && !previous?.needsRefresh && previous?.view.freshnessState === 'CURRENT'
             && previous.view.strictCompleteness === true && previous.observation === _examObservation(context)
-            && Date.now() - previous.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS) return this.getExamQuarterView();
+            && Date.now() - previous.view.lastSuccessfulReadAt <= EXAM_CACHE_AGE_MS) {
+            _refreshExamPaymentProjection(previous);
+            return this.getExamQuarterView();
+        }
         const retained = previous?.lastVerifiedEvidence?.observation === _examObservation(context)
             ? previous.lastVerifiedEvidence : null;
         const retryAfterCommit = afterCommit || previous?.needsRefresh;
@@ -1582,6 +1717,9 @@ export const FinanceService = {
                 for (const row of evidence.ledger.cancellations) {
                     if (before?.[row.profileId]?.id === row.id) _rememberExamCancellation(context, row.id, evidence.period, false);
                 }
+                if (slot.paymentProof?.observation === slot.observation) {
+                    slot.paymentProof.observation = _examObservation(context);
+                }
                 slot.observation = _examObservation(context);
             }
             if (evidence.verifiedComplete) slot.lastVerifiedEvidence = {
@@ -1591,6 +1729,7 @@ export const FinanceService = {
                 freshnessState: current ? 'CURRENT' : 'INCOMPLETE',
                 lastAttemptAt: slot.view.lastAttemptAt,
                 lastSuccessfulReadAt: current ? Date.now() : slot.view.lastSuccessfulReadAt };
+            _refreshExamPaymentProjection(slot);
             const stamp = examExportEvidence.get(evidence);
             if (stamp) _rememberExamExportEvidence(slot.view, context, slot.observation, stamp.checkedAt);
             return slot.view;
@@ -1599,6 +1738,8 @@ export const FinanceService = {
             const lastVerified = slot.lastVerifiedEvidence?.observation === _examObservation(context)
                 ? slot.lastVerifiedEvidence : null;
             slot.rows = lastVerified?.rows || [];
+            slot.paymentProof = null;
+            slot.paymentProjection = null;
             slot.verifiedSeal = false;
             slot.cancellationOptInVerified = false;
             slot.view = { ...slot.view, state: 'PARTIAL', freshnessState: 'INCOMPLETE', verifiedComplete: false,
@@ -1661,7 +1802,9 @@ export const FinanceService = {
 
     refreshExamQuarterProfileProjection() {
         const slot = examQuarterSlot;
-        if (slot?.view.freshnessState !== 'CURRENT' || !_quarterSlotCurrent(slot) || !slot.rows.length || slot.needsRefresh
+        if (!slot || !_quarterSlotCurrent(slot)) return;
+        _refreshExamPaymentProjection(slot);
+        if (slot.view.freshnessState !== 'CURRENT' || !slot.rows.length || slot.needsRefresh
             || !slot.view.strictCompleteness || !slot.view.queryComplete || slot.view.readFailure || slot.view.retainedEvidence
             || slot.observation !== _examObservation(slot.context) || globalThis.navigator?.onLine === false
             || Date.now() - slot.view.lastSuccessfulReadAt > EXAM_CACHE_AGE_MS) return;
@@ -1746,13 +1889,10 @@ export const FinanceService = {
     isExamPaymentRecord(row) { return hasExamPayment(row); },
     isExamPaymentCancelled(row) { return row?.examPaidCancelled === true || !!receiptExamCancellation(row); },
     examWriteHoldMessage() { return this.getExamQuarterView()?.writeStatus?.message || EXAM_READ_ONLY_MESSAGE; },
-    examUnpaidLabel(profileId, view) {
-        if (view?.state === 'LOADING' || view?.state === 'WAITING') return 'Đang tải trạng thái phí';
-        if (view?.ledger?.byProfile?.[profileId]) return 'Đã nộp';
-        if (view?.ledger?.cancelledByProfile?.[profileId]) return 'Chưa đóng phí (đã hủy phiếu cũ)';
-        if (view?.period && _observedExamFinancialReview(view.period, view)) return 'Cần kiểm tra phiếu thu';
-        if (view?.canCollect === true) return 'Chưa đóng phí';
-        return 'Chưa xác minh trạng thái phí';
+    examUnpaidLabel(profileId, readiness = this.getExamAutoSelectReadiness()) {
+        if (!readiness.ready) return 'Đang đối soát phiếu thu…';
+        if (readiness.byProfile[profileId]) return 'Đã nộp';
+        return readiness.ledger.cancelledByProfile[profileId] ? 'Chưa đóng lệ phí thi (đã hủy phiếu cũ)' : 'Chưa đóng lệ phí thi';
     },
     examCollectionAvailableForProfile(profileId, view = this.getExamQuarterView()) {
         const context = _examContext();

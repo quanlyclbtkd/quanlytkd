@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -92,22 +92,23 @@ function updateFilters(search, belt, month, quarter, admin, branch) {
     for (const id of state.selected.keys()) if (!state.eligible.has(id)) state.selected.delete(id);
 }
 
-function paidMatches(id, model, view) {
-    const receipt = view?.verifiedComplete ? view.ledger.byProfile[id] : null;
+function paidMatches(id, model, readiness) {
+    const receipt = readiness?.ready === true ? readiness.byProfile[id] : null;
     const profile = model.eligible.get(id)?.profile;
     return !!receipt && !!profile
-        && !window.isNewlyUpgradedExamStudent?.(id,profile,model.month,view.period)
+        && !window.isNewlyUpgradedExamStudent?.(id,profile,model.month,readiness.period)
         && receipt.beltAtPayment === model.belt && receipt.targetBelt === window.BELT_NEXT?.[model.belt];
 }
 
-function currentSelection(view, model = state) {
-    return [...model.selected].filter(([id, mode]) => model.eligible.has(id) && (mode !== 'paid' || paidMatches(id,model,view)))
+function currentSelection(readiness, model = state) {
+    return [...model.selected].filter(([id, mode]) => model.eligible.has(id)
+        && (mode !== 'paid' || (model.paidRevision === readiness.evidenceRevision && paidMatches(id,model,readiness))))
         .map(([id]) => id);
 }
 
-function syncSelection(view = FinanceService.getExamQuarterView()) {
+function syncSelection(readiness = FinanceService.getExamAutoSelectReadiness()) {
     if (!state) return;
-    const selected = new Set(currentSelection(view));
+    const selected = new Set(currentSelection(readiness));
     for (const checkbox of document.querySelectorAll('#examList .exam-check')) checkbox.checked = selected.has(checkbox.value);
     const master = document.getElementById('checkAllExam');
     if (master) {
@@ -139,15 +140,18 @@ function pageRows(prefix, items) {
     return items.slice(page * PAGE_SIZE,(page + 1) * PAGE_SIZE);
 }
 
-function profileRow(entry, view, previousEvidence, singleBranch) {
+function profileRow(entry, view, readiness, previousEvidence, singleBranch) {
     const {id, profile, name, belt} = entry;
     const ledger = view?.ledger;
     const payment = ledger?.byProfile[id];
     const cancelled = ledger?.cancelledByProfile[id];
+    const displayPayment = readiness.ready ? readiness.byProfile[id] : payment;
+    const displayPrevious = !readiness.ready && previousEvidence;
     const row = document.createElement('tr');
     row.dataset.examProfileId = id;
-    row.dataset.examPaymentState = payment ? (previousEvidence ? 'PREVIOUSLY_PAID' : 'PAID')
-        : view?.verifiedComplete ? 'VERIFIED_UNPAID' : cancelled ? 'CANCELLED_REOPENED' : 'UNKNOWN';
+    row.dataset.examPaymentState = displayPayment ? (displayPrevious ? 'PREVIOUSLY_PAID' : 'PAID')
+        : !readiness.ready ? 'UNKNOWN'
+            : readiness.ledger.cancelledByProfile[id] ? 'CANCELLED_REOPENED' : 'VERIFIED_UNPAID';
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'exam-check w-4 h-4 accent-orange-500 rounded';
@@ -177,10 +181,9 @@ function profileRow(entry, view, previousEvidence, singleBranch) {
     }
     if (!singleBranch) cell(row, branchName(profile.branch || 'CS1')).className = 'col-branch';
     cell(row,belt);
-    cell(row,payment ? `Đã nộp (${money(payment.amount)})${previousEvidence ? ' · lần xác minh trước' : ''}`
-        : cancelled ? 'Chưa đóng phí (đã hủy phiếu cũ)'
-            : FinanceService.examUnpaidLabel(id,view));
-    window.ExamCancellationView?.renderAction(cell(row),id,profile,payment,cancelled,view);
+    cell(row,displayPayment ? `Đã nộp (${money(displayPayment.amount)})${displayPrevious ? ' · lần xác minh trước' : ''}`
+        : FinanceService.examUnpaidLabel(id,readiness));
+    window.ExamCancellationView?.renderAction(cell(row),id,profile,displayPayment,cancelled,view);
     return row;
 }
 
@@ -263,6 +266,7 @@ function render(profiles, config) {
     const filter = document.getElementById('exam_filter_belt');
     if (!body || !paid || !filter) return;
     const view = FinanceService.getExamQuarterView();
+    const readiness = FinanceService.getExamAutoSelectReadiness();
     const auth = window.__verifiedAuthContextState;
     const profileAuthority = window.getProfilesListenerMetrics?.();
     const profileClub = profileAuthority?.authorityClubId;
@@ -280,8 +284,10 @@ function render(profiles, config) {
     projectProfiles(profiles);
     const branch = selectedBranch();
     updateFilters(search,filter.value,month,quarter,admin,branch);
-    if (view?.verifiedComplete) {
-        for (const [id,mode] of state.selected) if (mode === 'paid' && !paidMatches(id,state,view)) state.selected.delete(id);
+    for (const [id,mode] of state.selected) {
+        if (mode === 'paid' && (state.paidRevision !== readiness.evidenceRevision || !paidMatches(id,state,readiness))) {
+            state.selected.delete(id);
+        }
     }
     const presentation = [key,view?.ledger,view?.state,view?.label,view?.retainedEvidence,view?.verifiedComplete,
         view?.cancellationTrial,view?.accessDenied,view?.canCollect,view?.queryComplete,view?.readFailure,view?.readFailureStep,view?.writeStatus?.code,
@@ -306,17 +312,18 @@ function render(profiles, config) {
     }
     const visible = pageRows('profile',state.filtered);
     const profilesReady = !!view && profileAuthority?.fullAuthorityComplete;
-    const profileKey = [...presentation,state.filterKey,state.profilePage,profilesReady,singleBranch];
+    const profileKey = [...presentation,state.filterKey,state.profilePage,profilesReady,singleBranch,
+        readiness.ready,readiness.evidenceRevision,readiness.ledger];
     if (!sameInputs(state.profileKey,profileKey) || !body.firstChild) {
         const message = state.profiles.length === 0 && profilesReady === false ? 'Đang tải danh sách võ sinh…'
             : search ? 'Không tìm thấy võ sinh phù hợp' : filter.value ? 'Không có võ sinh nào ở cấp đai này' : 'Không có võ sinh đang tập';
-        replaceRows(body,visible.map(entry => profileRow(entry,view,previousEvidence,singleBranch)),message,singleBranch ? 5 : 6);
+        replaceRows(body,visible.map(entry => profileRow(entry,view,readiness,previousEvidence,singleBranch)),message,singleBranch ? 5 : 6);
         state.profileKey = profileKey;
     }
-    syncSelection(view);
+    syncSelection(readiness);
 }
 
-function selectPaid(view = FinanceService.getExamQuarterView()) {
+function selectPaid(readiness = FinanceService.getExamAutoSelectReadiness()) {
     const belt = document.getElementById('exam_filter_belt')?.value;
     const targetBelt = window.BELT_NEXT?.[belt];
     window.renderExamList();
@@ -324,27 +331,28 @@ function selectPaid(view = FinanceService.getExamQuarterView()) {
     const filterKey = model?.filterKey;
     const evidenceIsCurrent = () => {
         const store = window.__store;
+        const live = FinanceService.getExamAutoSelectReadiness();
         return model && state === model && model.filterKey === filterKey
-            && view?.verifiedComplete === true && view.state === 'COMPLETE' && view.freshnessState === 'CURRENT'
-            && !view.retainedEvidence && !view.accessDenied && !view.readFailure && view.ledger?.byProfile
-            && model.db === store?.db && model.scope === scope(view.period)
+            && readiness?.ready === true && live.ready && live.contextKey === readiness.contextKey
+            && live.evidenceRevision === readiness.evidenceRevision
+            && model.db === store?.db && model.scope === scope(readiness.period)
             && window.userRole === 'admin' && !window.__examUpgradeInFlight
             && targetBelt && window.BELT_NEXT?.[belt] === targetBelt
             && model.belt === belt && document.getElementById('exam_filter_belt')?.value === belt
             && model.branch === selectedBranch() && model.search === normalize(store?._globalSearchTerm)
-            && model.month === (document.getElementById('filterMonth')?.value || store?.selectedMonth)
-            && view === FinanceService.getExamQuarterView();
+            && model.month === (document.getElementById('filterMonth')?.value || store?.selectedMonth);
     };
     if (!evidenceIsCurrent()) return false;
 
     const selected = new Map();
     for (const id of model.eligible.keys()) {
-        if (paidMatches(id, model, view)) selected.set(id, 'paid');
+        if (paidMatches(id, model, readiness)) selected.set(id, 'paid');
     }
     // The quarter can expire while the roster is being rendered or scanned.
     if (!evidenceIsCurrent()) return false;
     model.selected = selected;
-    syncSelection(view);
+    model.paidRevision = readiness.evidenceRevision;
+    syncSelection(readiness);
     window.showToast(selected.size ? 'Đã chọn ' + selected.size + ' võ sinh đủ điều kiện trong đai đang lọc.'
         : 'Chưa có chứng từ xác minh đúng lượt thăng của võ sinh trong đai đang lọc.');
     return true;
@@ -362,21 +370,21 @@ function getSelection() {
     const model = state;
     if (!model) return {ids:[],canUse:()=>false};
     const entries = new Map(model.selected);
-    const {belt, search, month, branch} = model;
+    const {belt, search, month, branch, paidRevision} = model;
     const branches = new Map([...entries.keys()].map(id => [id, model.eligible.get(id)?.branch]));
-    return {ids:currentSelection(FinanceService.getExamQuarterView(),model),
+    return {ids:currentSelection(FinanceService.getExamAutoSelectReadiness(),model),
         canUse(ids) {
-            const view = FinanceService.getExamQuarterView();
+            const readiness = FinanceService.getExamAutoSelectReadiness();
             const store = window.__store;
             return ids.length > 0 && state === model && state.belt === belt && state.search === search && state.month === month
                 && selectedBranch() === branch && state.branch === branch
                 && document.getElementById('exam_filter_belt')?.value === belt
                 && normalize(store?._globalSearchTerm) === search
                 && (document.getElementById('filterMonth')?.value || store?.selectedMonth) === month
-                && state.scope === scope(view?.period || FinanceService.examQuarterForMonth(state.month))
+                && state.db === store?.db && state.scope === scope(readiness.period || FinanceService.examQuarterForMonth(state.month))
                 && ids.every(id => Object.hasOwn(store?.profiles || {}, id) && profileBranch(store.profiles[id]) === branches.get(id))
                 && ids.every(id => entries.has(id) && state.selected.get(id) === entries.get(id) && state.eligible.has(id)
-                    && (entries.get(id) !== 'paid' || paidMatches(id,model,view)));
+                    && (entries.get(id) !== 'paid' || (paidRevision === readiness.evidenceRevision && paidMatches(id,model,readiness))));
         }};
 }
 

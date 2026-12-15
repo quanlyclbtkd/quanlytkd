@@ -8424,37 +8424,15 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             return blocked('no-next-belt');
         }
         const service = window.FinanceService;
-        if (typeof window.ExamRoster?.selectPaid !== 'function' || typeof service?.getExamQuarterView !== 'function') {
+        if (typeof window.ExamRoster?.selectPaid !== 'function' || typeof service?.getExamAutoSelectReadiness !== 'function') {
             return blocked('roster-not-ready');
         }
         if (window.userRole !== 'admin') {
             return blocked('action-not-allowed');
         }
 
-        const view = service.getExamQuarterView();
-        if (view?.accessDenied || view?.readFailure === 'permission-denied') {
-            return blocked('quarter-access-denied');
-        }
-        if (view?.readFailure === 'offline' || globalThis.navigator?.onLine === false) {
-            return blocked('quarter-offline');
-        }
-        if (view?.readFailure === 'read-timeout' || view?.readFailure === 'previous-read-pending') {
-            return blocked(view.sdkDraining || view.readFailure === 'previous-read-pending' ? 'quarter-timeout-draining' : 'quarter-timeout');
-        }
-
-        if (!view || view.state === 'WAITING' || view.state === 'LOADING') {
-            return blocked(view?.retainedEvidence ? 'quarter-rechecking' : 'quarter-loading');
-        }
-        if (view.retainedEvidence || view.freshnessState === 'STALE') {
-            return blocked('quarter-stale');
-        }
-
-        const paidByProfile = view.ledger?.byProfile;
-        if (view.state !== 'COMPLETE' || view.freshnessState !== 'CURRENT' || view.verifiedComplete !== true
-            || view.readFailure || !paidByProfile || typeof paidByProfile !== 'object' || Array.isArray(paidByProfile)) {
-            return blocked('quarter-incomplete');
-        }
-        return { enabled: true, reason: 'ready', message: '', view };
+        const readiness = service.getExamAutoSelectReadiness();
+        return readiness.ready ? { enabled:true, reason:'ready', message:'', readiness } : blocked(readiness.reason);
     }
 
     function renderExamAutoSelectAction(action) {
@@ -8478,7 +8456,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
     window.selectPaidStudents = () => {
         const action = getExamAutoSelectActionState();
-        if (action.enabled && window.ExamRoster.selectPaid(action.view)) return true;
+        if (action.enabled && window.ExamRoster.selectPaid(action.readiness)) return true;
 
         const current = action.enabled ? getExamAutoSelectActionState() : action;
         const message = current.message || 'Danh sách Thi đai vừa thay đổi. Vui lòng kiểm tra lại trước khi tự chọn.';

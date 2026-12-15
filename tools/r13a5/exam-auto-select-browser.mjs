@@ -7,7 +7,7 @@ import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import * as sdk from 'firebase/firestore';
 import { encodeFinancialDocument } from '../../js/core/examFinancialDocument.js';
 import { browserExecutable, loadPlaywright } from '../test-runtime.mjs';
-import { R13A5_RUNTIME_SHA256, R13A5_CACHE_TOKEN, R13A6_RUNTIME_SHA256, R13A6_CACHE_TOKEN,
+import { R13A5_RUNTIME_SHA256, R13A5_CACHE_TOKEN, R13A6_RUNTIME_SHA256, R13A6_CACHE_TOKEN, R13A7_RUNTIME_SHA256, R13A7_CACHE_TOKEN,
     verifyR13ACurrentCandidateTest } from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 import { R13A4_RUNTIME_SHA256 } from '../r13a-current-test/r13a4-candidate-authority.mjs';
 import { runtimeHash } from '../v11r2/cutover.mjs';
@@ -15,10 +15,11 @@ import { runtimeHash } from '../v11r2/cutover.mjs';
 const [output, parentRoot] = process.argv.slice(2);
 assert(output && parentRoot, 'Provide output JSON and the exact immediate parent SOURCE paths');
 const sourceRuntime=runtimeHash(process.cwd());
-assert([R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256].includes(sourceRuntime));
+assert([R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256].includes(sourceRuntime));
+const isR13A7=sourceRuntime===R13A7_RUNTIME_SHA256;
 const isR13A6=sourceRuntime===R13A6_RUNTIME_SHA256;
-const parentRuntime=isR13A6?R13A5_RUNTIME_SHA256:R13A4_RUNTIME_SHA256;
-const moduleToken=isR13A6?R13A6_CACHE_TOKEN:R13A5_CACHE_TOKEN;
+const parentRuntime=isR13A7?R13A6_RUNTIME_SHA256:isR13A6?R13A5_RUNTIME_SHA256:R13A4_RUNTIME_SHA256;
+const moduleToken=isR13A7?R13A7_CACHE_TOKEN:isR13A6?R13A6_CACHE_TOKEN:R13A5_CACHE_TOKEN;
 assert.equal(runtimeHash(path.resolve(parentRoot)),parentRuntime);
 assert.equal(runtimeHash(path.resolve(parentRoot,'public')),parentRuntime);
 const projectId = 'demo-a9r18-r13a5-exam';
@@ -77,7 +78,7 @@ function fixtureHtml(root, fallback) {
         'import { initializeFirestore, connectFirestoreEmulator } from "'+cdn+'firebase-firestore.js";',
         'import { connectAuthEmulator } from "'+cdn+'firebase-auth.js";',
         'import { SDK_VERSION } from "'+cdn+'firebase-app.js";',
-        'const test = window.__a5Test = { sdk:SDK_VERSION, calls:Object.fromEntries('+JSON.stringify(counted)+'.map(k=>[k,0])) };',
+        'const test = window.__a5Test = { sdk:SDK_VERSION, traces:[], calls:Object.fromEntries('+JSON.stringify(counted)+'.map(k=>[k,0])) };',
         'const dbs=new WeakMap(), auths=new WeakMap();',
         'const localApp=(_,name)=>initializeApp({projectId:'+JSON.stringify(projectId)+',apiKey:"demo-key",authDomain:"localhost"},name);',
         'const localDb=app=>{ if(!dbs.has(app)){const db=initializeFirestore(app,{experimentalForceLongPolling:true});connectFirestoreEmulator(db,"127.0.0.1",'+dbPort+');dbs.set(app,db);}return dbs.get(app); };',
@@ -91,6 +92,7 @@ function fixtureHtml(root, fallback) {
         ' const original=window._fb_init[name];if(typeof original!=="function")continue;',
         ' window._fb_init[name]=(...args)=>{',
         '  test.calls[name]++;',
+        '  test.traces.push({name,path:args[0]?.path || args[0]?._query?.path?.canonicalString?.() || null});',
         '  if(name==="getDocFromServer" && test.holdPoint?.(args[0])) return test.pointRelease.then(()=>original(...args));',
         '  const result=original(...args);',
         '  if(name==="writeBatch" && test.batchGate){const commit=result.commit.bind(result);result.commit=async()=>{test.batchStarted=true;await test.batchGate;return commit();};}',
@@ -233,11 +235,14 @@ const status=page=>page.locator('#examAutoSelectStatus');
 const ids=page=>page.evaluate(()=>window.ExamRoster.getSelection().ids.sort());
 const calls=page=>page.evaluate(()=>({...window.__a5Test.calls}));
 async function noActionIO(page,label,act){
+    const start=await page.evaluate(()=>window.__a5Test.traces.length);
     const before=await calls(page);
     const result=await act();
     const after=await calls(page);
     const delta=Object.fromEntries(counted.map(key=>[key,after[key]-before[key]]));
-    assert(Object.values(delta).every(n=>n===0),label+' '+JSON.stringify(delta));
+    const unexpected=Object.values(delta).some(Boolean);
+    const trace=unexpected ? await page.evaluate(index=>window.__a5Test.traces.slice(index),start) : [];
+    assert(!unexpected,label+' '+JSON.stringify({delta,trace}));
     proof.actionDeltas.push({label,...delta});
     return result;
 }
@@ -299,7 +304,7 @@ try {
     mark('defaultDisabledWithExplanation');
     await setBelt(page);
     await page.waitForFunction(()=>window.FinanceService.getExamQuarterView()?.state==='LOADING');
-    await waitStatus(page,/Đang tải và xác minh/u);
+    await waitStatus(page,isR13A7?/Đang tải và xác minh phiếu/u:/Đang tải và xác minh/u);
     assert(await button(page).isDisabled());
     await page.evaluate(()=>{window.__a5Test.holdPoint=null;window.__a5Test.releasePoint();});
     await ready(page);
@@ -334,9 +339,10 @@ try {
     await page.locator('#examList input[value="manual-unpaid"]').check();
     assert.deepEqual(await ids(page),['manual-unpaid']);
 
-    const blocked = await noActionIO(page,'blocked actions and permission feedback',()=>page.evaluate(()=>{
+    const blocked = await noActionIO(page,'blocked actions and permission feedback',()=>page.evaluate(paymentOnly=>{
         const service=window.FinanceService, owner=window.ExamRoster;
-        const read=service.getExamQuarterView;
+        const getter=paymentOnly?'getExamAutoSelectReadiness':'getExamQuarterView';
+        const read=service[getter];
         const exact=read.call(service);
         const results={};
         const apply=name=>{
@@ -347,29 +353,35 @@ try {
         };
         try {
             delete window.ExamRoster;apply('missingOwner');window.ExamRoster=owner;
-            service.getExamQuarterView=undefined;apply('missingGetter');
-            const variants={
+            service[getter]=undefined;apply('missingGetter');
+            const variants=paymentOnly?{
+                denied:{reason:'quarter-access-denied',ready:false},
+                retained:{reason:'quarter-stale',ready:false},
+                timeout:{reason:'quarter-sdk-draining',ready:false},
+                partial:{reason:'payment-source-incomplete',ready:false},
+            }:{
                 denied:{accessDenied:true}, retained:{retainedEvidence:true}, timeout:{state:'PARTIAL',readFailure:'read-timeout',sdkDraining:true},
                 partial:{state:'PARTIAL',verifiedComplete:false,freshnessState:'INCOMPLETE'},
             };
             for(const [name,state] of Object.entries(variants)){
-                service.getExamQuarterView=()=>({...exact,...state});
+                service[getter]=()=>({...exact,...state});
                 apply(name);
             }
-            service.getExamQuarterView=read;
+            service[getter]=read;
             Object.defineProperty(navigator,'onLine',{configurable:true,value:false});apply('offline');
             delete navigator.onLine;
-        } finally {service.getExamQuarterView=read;window.ExamRoster=owner;delete navigator.onLine;window.updateNextBeltPreview();}
+        } finally {service[getter]=read;window.ExamRoster=owner;delete navigator.onLine;window.updateNextBeltPreview();}
         return results;
-    }));
-    const messages={missingOwner:/khởi tạo/u,missingGetter:/khởi tạo/u,denied:/chưa có quyền/u,retained:/đã cũ/u,
-        timeout:/vẫn đang xử lý/u,partial:/Chưa xác minh đủ/u,offline:/ngoại tuyến/u};
+    },isR13A7));
+    const staleMessage=isR13A7?/hết hạn/u:/đã cũ/u;
+    const messages={missingOwner:/khởi tạo/u,missingGetter:/khởi tạo/u,denied:/chưa có quyền/u,retained:staleMessage,
+        timeout:isR13A7?/chờ máy chủ/u:/vẫn đang xử lý/u,partial:/Chưa xác minh đủ/u,offline:/ngoại tuyến/u};
     for(const [name,rr] of Object.entries(blocked)){
         assert(!rr.result && rr.disabled && rr.checked,name);assert.match(rr.message,messages[name],name);
     }
     mark('blockedActionsPreserveManualSelection',blocked);
-    if (isR13A6) {
-        await noActionIO(page,'offline and online presentation',async ()=>{
+    if (isR13A6 || isR13A7) {
+        const connectivity=async()=>{
             await page.evaluate(()=>{
                 Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
                 window.dispatchEvent(new Event('offline'));
@@ -381,23 +393,42 @@ try {
                 window.dispatchEvent(new Event('online'));
             });
             await ready(page);
-        });
+        };
+        if (isR13A7) {
+            const before=await page.evaluate(()=>({calls:{...window.__a5Test.calls},trace:window.__a5Test.traces.length}));
+            await connectivity();
+            const after=await calls(page);
+            const traces=await page.evaluate(start=>window.__a5Test.traces.slice(start),before.trace);
+            const delta=Object.fromEntries(counted.map(key=>[key,after[key]-before.calls[key]]));
+            // The real online event also reaches Attendance's inherited shift
+            // owner. Keep that point read in the connectivity metric, never in a click.
+            assert(delta.getDoc<=1 && traces.every(event=>event.name==='getDoc' && event.path==='clubs/'+club+'/settings/shifts'),
+                JSON.stringify({delta,traces}));
+            assert(Object.entries(delta).every(([key,n])=>key==='getDoc'||n===0),JSON.stringify(delta));
+            mark('connectivityChangesUpdateButtonWithoutExamSdk',{delta,traces});
+        } else {
+            await noActionIO(page,'offline and online presentation',connectivity);
+            mark('connectivityChangesUpdateButtonWithoutSdk');
+        }
         assert.deepEqual(await ids(page),['manual-unpaid']);
-        mark('connectivityChangesUpdateButtonWithoutSdk');
     }
 
     async function armExpiry(stage) {
-        await page.evaluate(phase=>{
-            const service=window.FinanceService, now=Date.now, get=service.getExamQuarterView;
+        await page.evaluate(({phase,paymentOnly})=>{
+            const service=window.FinanceService, now=Date.now;
+            const get=paymentOnly?service.getExamAutoSelectReadiness:service.getExamQuarterView;
             const render=window.renderExamList, next=window.isNewlyUpgradedExamStudent;
-            const checkedAt=get.call(service).lastSuccessfulReadAt;
+            const sample=()=>{const state=get.call(service);return paymentOnly
+                ? state.ready ? 'CURRENT' : state.reason==='quarter-stale' ? 'STALE' : state.reason
+                : state.freshnessState;};
+            const checkedAt=paymentOnly?get.call(service).verifiedAt:get.call(service).lastSuccessfulReadAt;
             const result=window.__a5Test.expiry={};
             let scans=0, advancing=false;
             const expired=()=>{Date.now=()=>checkedAt+60001;advancing=true;};
             const btn=document.getElementById('selectPaidExamStudents');
             btn.addEventListener('click',()=>{
                 Date.now=()=>checkedAt+59999;
-                result.before=get.call(service).freshnessState;
+                result.before=sample();
             },{capture:true,once:true});
             window.renderExamList=(...args)=>{
                 if(phase==='render') expired();
@@ -410,7 +441,7 @@ try {
                 return reply;
             };
             window.addEventListener('click',()=>{
-                result.after=get.call(service).freshnessState;
+                result.after=sample();
                 result.advanced=advancing;
                 result.scans=scans;
                 result.checked=document.querySelector('#examList input[value="manual-unpaid"]').checked;
@@ -419,7 +450,7 @@ try {
                 window.renderExamList=render;
                 window.isNewlyUpgradedExamStudent=next;
             },{once:true});
-        },stage);
+        },{phase:stage,paymentOnly:isR13A7});
     }
     for(const stage of ['render','scan']){
         await ready(page);
@@ -428,7 +459,7 @@ try {
         const race=await page.evaluate(()=>window.__a5Test.expiry);
         assert(race.advanced && race.checked && race.disabled && race.before==='CURRENT' && race.after==='STALE',JSON.stringify(race));
         if(stage==='scan')assert(race.scans>0);
-        assert.match(await status(page).textContent(),/đã cũ/u);
+        assert.match(await status(page).textContent(),staleMessage);
         assert.deepEqual(await ids(page),['manual-unpaid']);
         await page.evaluate(()=>window.updateNextBeltPreview());
         mark('expiryDuring'+stage,race);
@@ -478,36 +509,47 @@ try {
     await ready(fallback.page);
     const relevant = new Set(['app.js','js/main.js','js/ui/tabs.js','js/ui/examRoster.js',
         'js/listeners/exam.listeners.js','js/listeners/profiles.listeners.js']);
-    if (isR13A6) relevant.add('js/services/finance.service.js');
+    if (isR13A6 || isR13A7) relevant.add('js/services/finance.service.js');
     for (const state of [main,fallback]) {
         const paths=state.requests.map(raw=>{
             const url=new URL(raw,'http://test');
             return [url.pathname.replace(/^\/(?:main|fallback)\//u,''),url.searchParams.get('v')];
         }).filter(([file])=>relevant.has(file));
         assert.equal(new Set(paths.map(([file])=>file)).size,relevant.size);
-        assert(paths.every(([file,token])=>token===(file==='app.js'?R13A5_CACHE_TOKEN:moduleToken)),JSON.stringify(paths));
+        assert(paths.every(([file,token])=>token===(file==='app.js'&&!isR13A7?R13A5_CACHE_TOKEN:moduleToken)),JSON.stringify(paths));
     }
     mark('mainAndFallbackCacheTokens');
     await fallback.context.close();
 
     await ready(page);
     let candidateError=null;
-    if (isR13A6) {
-        const name='Synthetic listener probe candidate';
+    async function verifyProfileProjection(page, name) {
+        const before=await page.evaluate(()=>({...window.__a5Test.calls}));
         await env.withSecurityRulesDisabled(ctx=>sdk.updateDoc(
             sdk.doc(ctx.firestore(),'clubs',club,'profiles','paid-z-cs2'),{displayName:name}));
         await page.waitForFunction(expected=>window.__store?.profiles?.['paid-z-cs2']?.displayName===expected
             && window.__store?._lastExamRenderReason==='full-profiles-authoritative-snapshot',name);
-    } else candidateError=await reproduceCheckpointListenerError(page,'candidate');
+        const after=await page.evaluate(()=>({...window.__a5Test.calls}));
+        if (isR13A7) for (const key of ['getDocFromServer','getDocsFromServer','getCountFromServer','onSnapshot','loadExamQuarterEvidence'])
+            assert.equal(after[key],before[key],key);
+        return Object.fromEntries(Object.keys(before).map(key=>[key,after[key]-before[key]]));
+    }
+    let profileDelta;
+    if (isR13A6 || isR13A7) profileDelta=await verifyProfileProjection(page,'Synthetic listener probe candidate');
+    else candidateError=await reproduceCheckpointListenerError(page,'candidate');
     const parent=await enter(origin,'parent',390);
     await openExam(parent.page);
     await setBelt(parent.page);
     await ready(parent.page);
-    const parentError=await reproduceCheckpointListenerError(parent.page,'parent');
-    if (isR13A6) assert(!proof.checkpointListenerErrors.some(entry=>entry.variant!=='parent'));
+    let parentError=null;
+    if (isR13A7) await verifyProfileProjection(parent.page,'Synthetic listener probe parent');
+    else parentError=await reproduceCheckpointListenerError(parent.page,'parent');
+    if (isR13A7) assert.deepEqual(proof.checkpointListenerErrors,[]);
+    else if (isR13A6) assert(!proof.checkpointListenerErrors.some(entry=>entry.variant!=='parent'));
     else assert.equal(candidateError,parentError);
-    mark(isR13A6?'profileListenerUpdatesWithoutParentError':'profileListenerConsoleErrorReproducedOnPinnedParent',{
-        parentRuntimeSHA256:parentRuntime, candidateError, parentError,
+    mark(isR13A7?'profileListenerUpdatesWithoutCheckpointRead':isR13A6?'profileListenerUpdatesWithoutParentError'
+        :'profileListenerConsoleErrorReproducedOnPinnedParent',{
+        parentRuntimeSHA256:parentRuntime, candidateError, parentError, profileDelta,
         trigger:'Server-confirmed profile update while Exam is active and the quarter has a ledger',
         excludedFromAutoSelectActionMeasurement:true,
     });

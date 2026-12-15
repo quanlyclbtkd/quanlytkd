@@ -21,7 +21,7 @@ const period = '2026-Q4', month = '2026-12';
 const statusMarkup = html.match(/<p id="examAutoSelectStatus"[^>]*>/u)?.[0] || '';
 const statusText = new Map([...statusMarkup.matchAll(/(data-[a-z-]+)="([^"]+)"/gu)].map(([, key, value]) => [key, value]));
 const current = overrides => ({
-    period, verifiedComplete: true, state: 'COMPLETE', freshnessState: 'CURRENT', ledger: { byProfile: {} },
+    period, ready:true, reason:'ready', contextKey:'demo-scope', evidenceRevision:1, byProfile:{},
     ...overrides,
 });
 
@@ -37,11 +37,11 @@ function fixture() {
     const db = {};
     const selection = new Map([['manual', 'manual']]);
     const model = { selected: selection, eligible: new Map(), belt, month, branch:'all', scope:period, db, search:'', filterKey:[] };
-    let view = current();
+    let readiness = current();
     let ownerCalls = 0;
     const toasts = [], syncs = [];
     const forbidden = () => { throw Error('Auto-select started I/O'); };
-    const finance = { getExamQuarterView: () => view, loadExamQuarterEvidence: forbidden };
+    const finance = { getExamAutoSelectReadiness: () => readiness, getExamQuarterView:forbidden, loadExamQuarterEvidence: forbidden };
     const window = {
         userRole:'admin', __store:{ db, selectedMonth:month }, BELT_NEXT:{ [belt]:next },
         FinanceService:finance, showToast:message => toasts.push(message), renderExamList:() => {},
@@ -58,7 +58,7 @@ function fixture() {
     const select = sandbox.selectPaid;
     window.ExamRoster = { selectPaid:v=>{ownerCalls++;return select(v);} };
     return {window, finance, navigator, model, selection, paid, status, upgrade, preview, filters, toasts, syncs,
-        setView:nextView=>{view=nextView;}, calls:()=>ownerCalls,
+        setReadiness:value=>{readiness=value;}, calls:()=>ownerCalls,
         pick:()=>window.selectPaidStudents(), render:()=>window.updateNextBeltPreview(),
         ids:()=>[...model.selected.keys()],
     };
@@ -70,19 +70,22 @@ const cases = [
     ['highest belt', f=>{f.filters.exam_filter_belt.value='Đai Đen';}, /không có cấp tiếp theo/u],
     ['owner absent', f=>{delete f.window.ExamRoster;}, /khởi tạo/u],
     ['owner incompatible', f=>{f.window.ExamRoster={selectPaid:true};}, /khởi tạo/u],
-    ['getter absent', f=>{delete f.finance.getExamQuarterView;}, /khởi tạo/u],
+    ['getter absent', f=>{delete f.finance.getExamAutoSelectReadiness;}, /khởi tạo/u],
     ['viewer', f=>{f.window.userRole='viewer';}, /quản trị viên/u],
-    ['access denied even with ledger', f=>f.setView(current({accessDenied:true})), /chưa có quyền/u],
-    ['waiting for view', f=>f.setView(null), /Đang tải/u],
-    ['initial loading', f=>f.setView({state:'LOADING',freshnessState:'LOADING'}), /Đang tải/u],
-    ['loading previous evidence', f=>f.setView({state:'LOADING',retainedEvidence:true}), /Đang xác minh lại/u],
-    ['retained evidence', f=>f.setView(current({retainedEvidence:true})), /đã cũ/u],
-    ['expired evidence', f=>f.setView(current({freshnessState:'STALE'})), /đã cũ/u],
-    ['partial evidence', f=>f.setView(current({state:'PARTIAL',verifiedComplete:false})), /Chưa xác minh đủ/u],
-    ['offline evidence', f=>{f.navigator.onLine=false;}, /ngoại tuyến/u],
-    ['timeout with drain', f=>f.setView(current({state:'PARTIAL',readFailure:'read-timeout',sdkDraining:true})), /vẫn đang xử lý/u],
-    ['timeout without drain', f=>f.setView(current({state:'PARTIAL',readFailure:'read-timeout'})), /quá thời gian/u],
-    ['missing ledger index', f=>f.setView(current({ledger:{byProfile:[]}})), /Chưa xác minh đủ/u],
+    ...[
+        ['access denied', 'quarter-access-denied', /chưa có quyền/u],
+        ['loading', 'quarter-loading', /Đang tải/u],
+        ['retained or expired evidence', 'quarter-stale', /thay đổi hoặc hết hạn/u],
+        ['incomplete payment source', 'payment-source-incomplete', /Chưa xác minh đủ/u],
+        ['missing physical IDs', 'payment-source-count-mismatch', /chưa khớp/u],
+        ['offline', 'quarter-offline', /ngoại tuyến/u],
+        ['timeout with drain', 'quarter-sdk-draining', /chờ máy chủ/u],
+        ['timeout without drain', 'quarter-timeout', /quá thời gian/u],
+        ['payment duplicate', 'payment-duplicate', /phiếu lệ phí thi trùng/u],
+        ['profiles loading', 'profiles-loading', /danh sách võ sinh/u],
+        ['profiles pending', 'profiles-pending-write', /đồng bộ thay đổi/u],
+        ['profiles context change', 'profiles-context-mismatch', /phiên hiện tại/u],
+    ].map(([name,reason,message])=>[name,f=>f.setReadiness(current({ready:false,reason})),message]),
 ];
 for (const [name, prepare, message] of cases) {
     const f = fixture();
@@ -100,16 +103,16 @@ for (const [name, prepare, message] of cases) {
 }
 {
     const f=fixture();
-    f.setView({state:'LOADING',freshnessState:'LOADING'});
+    f.setReadiness({ready:false,reason:'quarter-loading'});
     f.render();
     assert.equal(f.paid.disabled,true);
-    f.setView(current());
+    f.setReadiness(current());
     f.render();
     assert.equal(f.paid.disabled,false);
     assert.equal(f.upgrade.disabled,false);
     assert.equal(f.preview.textContent,'→ Thăng lên: ' + next);
     assert.equal(f.status.textContent,'');
-    console.log('PASS loading to complete without changing belt');
+    console.log('PASS loading to payment-ready without requiring a report or changing belt');
 }
 {
     const f=fixture();
@@ -123,7 +126,7 @@ for (const [name, prepare, message] of cases) {
         byProfile[id]=paid;
         f.model.eligible.set(id,{profile:{}});
     }
-    f.setView(current({ledger:{byProfile:{...byProfile,outsideFilter:paid}}}));
+    f.setReadiness(current({byProfile:{...byProfile,outsideFilter:paid}}));
     assert.equal(f.pick(),true);
     assert.equal(f.calls(),1);
     assert.deepEqual(f.ids(),['right',...Array.from({length:43},(_,i)=>'page-'+i)]);
@@ -141,15 +144,15 @@ for (const [name, prepare, message] of cases) {
 for (const timing of ['during render','during candidate scan']) {
     const f=fixture();
     f.model.eligible.set('paid',{profile:{}});
-    f.setView(current({ledger:{byProfile:{paid:{beltAtPayment:belt,targetBelt:next}}}}));
+    f.setReadiness(current({byProfile:{paid:{beltAtPayment:belt,targetBelt:next}}}));
     f.render();
-    const expire=()=>f.setView(current({state:'PARTIAL',verifiedComplete:false,freshnessState:'STALE'}));
+    const expire=()=>f.setReadiness(current({ready:false,reason:'quarter-stale'}));
     if (timing==='during render') f.window.renderExamList=expire;
     else f.window.isNewlyUpgradedExamStudent=()=>{expire();return false;};
     assert.equal(f.pick(),false,timing);
     assert.equal(f.calls(),1,timing);
     assert.equal(f.paid.disabled,true,timing);
-    assert.match(f.status.textContent,/đã cũ/u,timing);
+    assert.match(f.status.textContent,/hết hạn/u,timing);
     assert.equal(f.model.selected,f.selection,timing);
     assert.deepEqual(f.ids(),['manual'],timing);
     assert.equal(f.syncs.length,0,timing);
@@ -162,12 +165,16 @@ assert.match(html,/<p id="examAutoSelectStatus"[^>]*aria-live="polite"[^>]*>Ch�
 assert.match(html,/#selectPaidExamStudents:disabled\s*\{[^}]*cursor:not-allowed/u);
 assert.match(rosterFilters,/row\.belt === belt/);
 assert.match(rosterFilters,/row\.branch === branch/);
-assert.match(matchCode,/view\.ledger\.byProfile/);
+assert.match(matchCode,/readiness\.byProfile/);
+assert.match(bridgeCode,/service\.getExamAutoSelectReadiness\(\)/);
+assert.match(ownerCode,/FinanceService\.getExamAutoSelectReadiness\(\)/);
+assert.match(ownerCode,/live\.evidenceRevision === readiness\.evidenceRevision/);
+assert.doesNotMatch(bridgeCode+ownerCode+matchCode,/verifiedComplete|getExamQuarterView/);
 assert.match(matchCode,/receipt\.beltAtPayment/);
 assert.match(matchCode,/receipt\.targetBelt/);
 assert.match(matchCode,/isNewlyUpgradedExamStudent/);
 assert(!/\b(?:getDoc(?:s|FromServer|sFromServer)?|onSnapshot|writeBatch|runTransaction|loadExamQuarterEvidence|requestExamQuarterRefresh)\s*\(/u
     .test(bridgeCode+ownerCode));
 console.log('PASS markup, owner scope, and action I/O boundary');
-console.log('R13-A5 AUTO SELECT PASS ' + (cases.length + 6));
+console.log('R13-A7 AUTO SELECT ACTION PASS ' + (cases.length + 6));
 

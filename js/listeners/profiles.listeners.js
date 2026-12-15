@@ -46,7 +46,7 @@ import {
     classifyProfileStatus,
 } from '../data/profileStatusConfig.js';
 import { getListenerMetrics } from '../utils/listeners.js';
-import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
+import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215";
 
 // ── Backward compat aliases (Phase 3.7B callers dùng tên cũ) ──────────────
 export { getActiveQueryValues as getActiveStatusValues };
@@ -535,6 +535,8 @@ function _routeExamFromProfileAuthority(reason, clubId) {
         sessionEpoch: _state.authoritySessionEpoch,
         ownerUid: String(_state.activeOwnerUid || ''),
         version: _state.authoritySnapshotVersion,
+        freshness: _state.authorityFreshness,
+        pendingWrites: _state.authorityHasPendingWrites,
     });
 }
 
@@ -999,10 +1001,15 @@ export function mountActiveProfilesListener(context) {
                     const metadata = snap?.metadata;
                     const serverVerified = metadata?.fromCache === false && metadata?.hasPendingWrites === false;
                     const wasVerified = _state.authorityServerConfirmed === true;
+                    const previousFreshness = _state.authorityFreshness;
+                    const hadPendingWrites = _state.authorityHasPendingWrites;
                     _state.authorityHasPendingWrites = metadata?.hasPendingWrites === true;
                     if (!serverVerified) {
                         _state.authorityFreshness = wasVerified ? 'stale' : 'pending';
                         _updateWindowMetrics();
+                        if (wasVerified && (previousFreshness !== _state.authorityFreshness || hadPendingWrites !== _state.authorityHasPendingWrites)) {
+                            _routeExamFromProfileAuthority('profiles-snapshot-unverified', clubId);
+                        }
                         if (!_state.authorityHasPendingWrites) _scheduleProfilesReconnect();
                         try { window.DebtProfileReadBoundary?.markActiveSyncStage?.('profilePendingSnapshotAt', { clubId }); } catch (_) {}
                         if (typeof window.invalidateByDomain === 'function') window.invalidateByDomain('debt', 'profiles-snapshot-unverified');

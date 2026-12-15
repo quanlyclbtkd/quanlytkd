@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { runtimeHash } from '../v11r2/cutover.mjs';
-import { R13A5_RUNTIME_SHA256, R13A6_RUNTIME_SHA256, verifyR13ACurrentCandidateTest } from '../r13a-current-test/r13a2c-candidate-authority.mjs';
+import { R13A5_RUNTIME_SHA256, R13A6_RUNTIME_SHA256, R13A7_RUNTIME_SHA256, verifyR13ACurrentCandidateTest } from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 
 const [variant, output, predecessor] = process.argv.slice(2);
 assert(['baseline', 'candidate'].includes(variant) && output);
@@ -13,8 +13,9 @@ assert.match(process.env.FIRESTORE_EMULATOR_HOST || '', /^127\.0\.0\.1:\d{1,5}$/
 assert.match(process.env.FIREBASE_AUTH_EMULATOR_HOST || '', /^127\.0\.0\.1:\d{1,5}$/u);
 const localFirestorePort = Number(process.env.FIRESTORE_EMULATOR_HOST.split(':')[1]);
 const sourceRuntimeSHA = runtimeHash(process.cwd());
-const hasCurrentCancellation = [R13A5_RUNTIME_SHA256, R13A6_RUNTIME_SHA256].includes(sourceRuntimeSHA);
-const hasQuarterCompleteness = sourceRuntimeSHA === R13A6_RUNTIME_SHA256;
+const hasPaymentReadiness = sourceRuntimeSHA === R13A7_RUNTIME_SHA256;
+const hasQuarterCompleteness = hasPaymentReadiness || sourceRuntimeSHA === R13A6_RUNTIME_SHA256;
+const hasCurrentCancellation = hasQuarterCompleteness || sourceRuntimeSHA === R13A5_RUNTIME_SHA256;
 if (hasCurrentCancellation) verifyR13ACurrentCandidateTest(process.cwd(), import.meta.url);
 
 const source = 'tools/exam-financial-schema-r14/browser-r2.mjs';
@@ -75,6 +76,10 @@ replace("    await page.locator('#mainApp').waitFor({ state:'visible' });", `   
 const mobileMode = process.env.R151_BROWSER;
 if (mobileMode) {
     assert(['late','scale','transport','coverage','capacity'].includes(mobileMode));
+    if (process.env.R13A7_PROOF === 'profiles-late') {
+        replace('    await page.waitForFunction(()=>window.__store?.profiles?.quick && window.__verifiedAuthContextState?.ready);',
+            '    await page.waitForFunction(()=>window.__verifiedAuthContextState?.ready);');
+    }
     if (process.env.R151_REAL_CLOCK==='1') {
         replace("    if (!operator) await page.clock.setFixedTime(new Date('2026-12-02T05:00:00Z'));", '');
     }
@@ -112,7 +117,7 @@ if (mobileMode) {
     });
     const page = await context.newPage();
     await page.bringToFront();`);
-    replace('    await page.waitForFunction(()=>window.__store?.profiles?.quick && window.__verifiedAuthContextState?.ready);', `
+    if (process.env.R13A7_PROOF !== 'profiles-late') replace('    await page.waitForFunction(()=>window.__store?.profiles?.quick && window.__verifiedAuthContextState?.ready);', `
     await page.waitForFunction(()=>window.__store?.profiles?.quick && window.__verifiedAuthContextState?.ready).catch(async error=>{
         const state=await page.evaluate(()=>({ready:window.__verifiedAuthContextState?.ready,
             size:Object.keys(window.__store?.profiles||{}).length,profileAuthority:window.getProfilesListenerMetrics?.().authorityFreshness,
@@ -128,6 +133,15 @@ if (mobileMode) {
                 return sdk.onSnapshot(ref,options,snapshot=>{
                     window.__r151ProfileCallbacks?.push({at:performance.now(),size:snapshot.size,
                         fromCache:snapshot.metadata.fromCache,pending:snapshot.metadata.hasPendingWrites});
+${process.env.R13A7_PROOF === 'profiles-late' ? `
+                    if (!window.__a7ProfilesReleased) {
+                        window.__a7ReleaseProfiles=()=>{
+                            window.__a7ProfilesReleased=true;
+                            next(snapshot);
+                        };
+                        return;
+                    }
+` : ''}
                     next(snapshot);
                 },error);
             }
@@ -203,6 +217,12 @@ if (process.env.R13A6_PROOF) {
     replace('viewport:{width,height:900}', 'viewport:{width,height:844}');
     harness += '\n' + fs.readFileSync(new URL('../r13a6/browser-cases.mjs',import.meta.url),'utf8');
 }
+if (process.env.R13A7_PROOF || process.env.R13A7_SCALE) {
+    assert.equal(sourceRuntimeSHA,process.env.R13A7_EXPECT_RED==='1' ? R13A6_RUNTIME_SHA256 : R13A7_RUNTIME_SHA256);
+    assert.equal(mobileMode,process.env.R13A7_SCALE ? 'scale' : 'coverage');
+    replace('viewport:{width,height:900}', 'viewport:{width,height:844}');
+    harness += '\n' + fs.readFileSync(new URL('../r13a7/browser-cases.mjs',import.meta.url),'utf8');
+}
 harness += '\n' + fs.readFileSync(path.join(import.meta.dirname, cases), 'utf8');
 const runner = path.join(path.dirname(source), '.r15-browser-' + randomUUID() + '.mjs');
 try {
@@ -212,7 +232,7 @@ try {
         R15_VARIANT:variant, R15_PREDECESSOR:predecessor || '',
         R15_PREDECESSOR_SHA:predecessor ? runtimeHash(predecessor) : '',
         R15_RUNTIME_SHA:sourceRuntimeSHA, R15_R13A5_CURRENT_LINEAGE:hasCurrentCancellation?'1':'0',
-        R15_R13A6_QUARTER_PROOF:hasQuarterCompleteness?'1':'0',
+        R15_R13A6_QUARTER_PROOF:hasQuarterCompleteness?'1':'0',R15_R13A7_PAYMENT_PROOF:hasPaymentReadiness?'1':'0',
         R15_TEST_DIR:import.meta.dirname } });
     if (result.error) throw result.error;
     process.exitCode = result.status ?? 1;

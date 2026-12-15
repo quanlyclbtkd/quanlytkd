@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a6-exam-quarter-completeness-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a7-exam-payment-reconciliation-20261215";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -89,7 +89,7 @@ function _profileAuthorityToken(explicit = null) {
         const ownerUid = String(explicit.ownerUid || '');
         const version = Number(explicit.version);
         if (clubId && ownerUid && Number.isFinite(version)) {
-            return `${clubId}|${sessionEpoch}|${ownerUid}|${version}`;
+            return `${clubId}|${sessionEpoch}|${ownerUid}|${version}|${explicit.freshness ?? 'fresh'}|${explicit.pendingWrites === true}`;
         }
     }
     try {
@@ -100,7 +100,7 @@ function _profileAuthorityToken(explicit = null) {
         const ownerUid = String(m.activeOwnerUid || '');
         const version = Number(m.authoritySnapshotVersion);
         if (!clubId || !ownerUid || !Number.isFinite(version)) return '';
-        return `${clubId}|${m.authoritySessionEpoch ?? ''}|${ownerUid}|${version}`;
+        return `${clubId}|${m.authoritySessionEpoch ?? ''}|${ownerUid}|${version}|${m.authorityFreshness ?? 'fresh'}|${m.authorityHasPendingWrites === true}`;
     } catch (_) {
         return '';
     }
@@ -167,7 +167,7 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
  * Giữ lịch dựng tab hiện có. Cập nhật Hồ sơ không đọc mốc Hủy.
  *
  * @param {string} reason
- * @param {{clubId?:string,sessionEpoch?:number|string,ownerUid?:string,version?:number}} [profileAuthority]
+ * @param {{clubId?:string,sessionEpoch?:number|string,ownerUid?:string,version?:number,freshness?:string,pendingWrites?:boolean}} [profileAuthority]
  * @returns {{accepted:boolean,coalesced?:boolean,deduped?:boolean,reason?:string}}
  */
 export function requestExamPresentationRefresh(reason = 'profiles-server-fresh', profileAuthority = null) {
@@ -177,8 +177,8 @@ export function requestExamPresentationRefresh(reason = 'profiles-server-fresh',
     }
     if (_isExamActive()) {
         const view = FinanceService.getExamQuarterView();
-        if (!view || view.state === 'WAITING') requestExamQuarterRefresh('exam-profile-ready');
-        else FinanceService.refreshExamQuarterProfileProjection();
+        if (view && view.state !== 'WAITING') FinanceService.refreshExamQuarterProfileProjection();
+        else if (!profileAuthority?.freshness || profileAuthority.freshness === 'fresh') requestExamQuarterRefresh('exam-profile-ready');
     }
     return _triggerExamRender(reason, {
         dedupeProfileAuthority: true,
