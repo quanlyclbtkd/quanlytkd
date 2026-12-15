@@ -40,7 +40,7 @@
 
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { escapeHtml } from '../utils/helpers.js';
-import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 // ════════════════════════════════════════════════════════════════
 // BRIDGE HELPERS — đọc state từ window.__store tại call-time

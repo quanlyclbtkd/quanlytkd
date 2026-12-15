@@ -55,8 +55,8 @@ import {
  * @param {string} clubId
  * @returns {string}
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
-import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { ExamRoster } from "../ui/examRoster.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 function _examKey(clubId) {
     return `exam:tab:${clubId}`;
@@ -74,6 +74,15 @@ let _pendingExamRenderReason = '';
 let _pendingProfileAuthorityToken = '';
 let _lastRenderedProfileAuthorityToken = '';
 let _deferredExamRetry = null;
+const EXAM_AUTO_RECOVERABLE_FAILURES = new Set([
+    'observed-receipt-change', 'coverage-changed', 'source-count-changed',
+    'source-count-mismatch', 'rewind-page-changed', 'read-timeout', 'previous-read-pending',
+]);
+const EXAM_AUTO_NONRECOVERABLE_FAILURES = new Set([
+    'permission-denied', 'failed-precondition', 'page-limit', 'feature-disabled',
+    'history-preparing', 'invalid-context',
+]);
+let _examAutoRecovery = { identity:'', attempts:0, lastAutomaticRefresh:null, lastReason:'', manualRefreshCount:0 };
 const _examCancelConfirmations = new Set();
 const _examCancelKey = (view, receiptId) => JSON.stringify([view.contextKey, receiptId]);
 
@@ -162,6 +171,81 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
     return { accepted: true };
 }
 
+
+function _resetExamAutoRecovery(reason = '') {
+    _examAutoRecovery.identity = '';
+    _examAutoRecovery.attempts = 0;
+    _examAutoRecovery.lastReason = reason || _examAutoRecovery.lastReason;
+}
+
+function _examRecoveryIdentity(view, presentation) {
+    const diagnostics = FinanceService.getExamAutoSelectDiagnostics?.() || {};
+    return JSON.stringify([
+        view?.contextKey || '', view?.period || diagnostics.period || '',
+        presentation?.paymentObservation ?? diagnostics.paymentObservation ?? null,
+        view?.readFailure || (view?.freshnessState !== 'CURRENT' ? 'quarter-incomplete' : 'payment-presentation-missing'),
+    ]);
+}
+
+/** Pure RAM decision: does the active Exam quarter need its single server reader again? */
+export function examQuarterNeedsServerRefresh(view, presentation) {
+    if (!view || view.state === 'WAITING') return true;
+    if (view.sdkDraining === true) return false;
+    if (!presentation) return true;
+    if (view.state === 'PARTIAL') return true;
+    if (['INCOMPLETE','STALE'].includes(view.freshnessState)) return true;
+    if (view.readFailure) return true;
+    if (view.retainedEvidence === true || view.needsRefresh === true) return true;
+    return false;
+}
+
+function _requestAutomaticExamRecovery(reason = 'exam-auto-recovery') {
+    if (!_isExamActive()) return { accepted:false, reason:'exam-not-active' };
+    const view = FinanceService.getExamQuarterView();
+    const presentation = FinanceService.getExamProfilePaymentPresentation?.() || null;
+    if (!examQuarterNeedsServerRefresh(view, presentation)) return { accepted:false, reason:'evidence-current' };
+    if (view?.sdkDraining) return { accepted:false, reason:'sdk-draining' };
+    const failure = String(view?.readFailure || '');
+    if (failure && EXAM_AUTO_NONRECOVERABLE_FAILURES.has(failure)) {
+        return { accepted:false, reason:'non-recoverable-' + failure };
+    }
+    if (failure && !EXAM_AUTO_RECOVERABLE_FAILURES.has(failure) && view?.state !== 'PARTIAL') {
+        return { accepted:false, reason:'failure-not-auto-recoverable' };
+    }
+    const identity = _examRecoveryIdentity(view, presentation);
+    if (_examAutoRecovery.identity !== identity) {
+        _examAutoRecovery.identity = identity;
+        _examAutoRecovery.attempts = 0;
+    }
+    if (_examAutoRecovery.attempts >= 1) return { accepted:false, reason:'auto-retry-bound-reached' };
+    _examAutoRecovery.attempts++;
+    _examAutoRecovery.lastReason = reason;
+    _examAutoRecovery.lastAutomaticRefresh = Date.now();
+    requestExamQuarterRefresh(reason, { refresh:true, afterPending:true, autoRecovery:true });
+    return { accepted:true, reason };
+}
+
+export function ensureExamQuarterEvidence(reason = 'exam-ensure-quarter', { resetRetry = false } = {}) {
+    if (!_isExamActive()) return { accepted:false, reason:'exam-not-active' };
+    if (resetRetry) _resetExamAutoRecovery(reason);
+    const view = FinanceService.getExamQuarterView();
+    const presentation = FinanceService.getExamProfilePaymentPresentation?.() || null;
+    if (!examQuarterNeedsServerRefresh(view, presentation)) {
+        FinanceService.refreshExamQuarterProfileProjection?.();
+        return { accepted:false, reason:'evidence-current' };
+    }
+    return _requestAutomaticExamRecovery(reason);
+}
+
+export function getExamAutoRecoveryDiagnostics() {
+    return Object.freeze({
+        autoRecoveryAttempt:_examAutoRecovery.attempts,
+        autoRecoveryReason:_examAutoRecovery.lastReason || '',
+        lastAutomaticRefresh:_examAutoRecovery.lastAutomaticRefresh,
+        manualRefreshCount:_examAutoRecovery.manualRefreshCount,
+    });
+}
+
 /**
  * Dựng lại danh sách Thi đai từ dữ liệu quý đang có khi Hồ sơ được xác minh.
  * Giữ lịch dựng tab hiện có. Cập nhật Hồ sơ không đọc mốc Hủy.
@@ -173,12 +257,14 @@ function _triggerExamRender(reason, { dedupeProfileAuthority = false, profileAut
 export function requestExamPresentationRefresh(reason = 'profiles-server-fresh', profileAuthority = null) {
     const token = _profileAuthorityToken(profileAuthority);
     if (_isExamActive() && token && token === _lastRenderedProfileAuthorityToken && !_examRenderScheduled) {
-        return { accepted: true, deduped: true };
+        const view = FinanceService.getExamQuarterView();
+        const presentation = FinanceService.getExamProfilePaymentPresentation?.() || null;
+        if (!examQuarterNeedsServerRefresh(view, presentation)) return { accepted: true, deduped: true };
     }
     if (_isExamActive()) {
-        const view = FinanceService.getExamQuarterView();
-        if (view && view.state !== 'WAITING') FinanceService.refreshExamQuarterProfileProjection();
-        else if (!profileAuthority?.freshness || profileAuthority.freshness === 'fresh') requestExamQuarterRefresh('exam-profile-ready');
+        const profileFresh = !profileAuthority?.freshness || profileAuthority.freshness === 'fresh';
+        if (profileFresh) ensureExamQuarterEvidence('exam-profile-ready-auto-refresh');
+        else FinanceService.refreshExamQuarterProfileProjection?.();
     }
     return _triggerExamRender(reason, {
         dedupeProfileAuthority: true,
@@ -202,17 +288,13 @@ export function mountExamListeners(context = {}) {
     const key = _examKey(clubId);
 
     if (hasListener(key)) {
-        // Reuse a current quarter, including an in-flight load or a draining SDK request.
-        const view = FinanceService.getExamQuarterView();
-        if (!view?.sdkDraining && !['CURRENT','LOADING'].includes(view?.freshnessState)) {
-            requestExamQuarterRefresh('exam-tab-remount');
-        }
+        ensureExamQuarterEvidence('exam-tab-remount', { resetRetry:true });
         markListenerSnapshot(key);
         _triggerExamRender('exam-tab-remount');
         return;
     }
 
-    requestExamQuarterRefresh('exam-tab-entry');
+    ensureExamQuarterEvidence('exam-tab-entry', { resetRetry:true });
     // [3.6B] safeRegisterSnapshot: kiểm tra key TRƯỚC khi tạo pseudo-entry
     // exam dùng global data → pseudo-listener (noop unsub)
     safeRegisterSnapshot(
@@ -236,6 +318,7 @@ export function mountExamListeners(context = {}) {
  */
 export function cleanupExamListeners(reason = 'tab-leave') {
     _deferredExamRetry = null;
+    _resetExamAutoRecovery(reason);
     const clubId = (window.__store && window.__store.clubId) || 'unknown';
     removeListener(_examKey(clubId), reason);
 }
@@ -243,6 +326,7 @@ export function cleanupExamListeners(reason = 'tab-leave') {
 /** All quarter load triggers share the existing tab presentation owner. */
 export function requestExamQuarterRefresh(reason = 'exam-quarter-refresh', options = {}) {
     if (!_isExamActive()) return;
+    if (reason === 'exam-manual-refresh') _examAutoRecovery.manualRefreshCount++;
     if (options.afterDrain && globalThis.document?.visibilityState === 'hidden') {
         _deferredExamRetry = FinanceService.getExamQuarterView();
         return;
@@ -253,9 +337,18 @@ export function requestExamQuarterRefresh(reason = 'exam-quarter-refresh', optio
     void pending.then(evidence => {
         if (evidence?.contextKey && evidence.contextKey === FinanceService.getExamQuarterView()?.contextKey) {
             _triggerExamRender('exam-quarter-evidence');
+            const view = FinanceService.getExamQuarterView();
+            const presentation = FinanceService.getExamProfilePaymentPresentation?.() || null;
+            if (!options.autoRecovery && examQuarterNeedsServerRefresh(view, presentation)) {
+                _requestAutomaticExamRecovery('exam-read-auto-recovery');
+            } else if (options.autoRecovery && examQuarterNeedsServerRefresh(view, presentation)) {
+                // Same recovery identity has consumed its single immediate follow-up.
+                _requestAutomaticExamRecovery('exam-read-auto-recovery');
+            }
             // Cancellation validates/initializes its checkpoint inside the receipt transaction.
         }
     });
+    return pending;
 }
 
 function renderExamCancellationHistory(view, profiles, cell, branchName, money, setText) {
@@ -417,17 +510,26 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     };
     window.ExamRoster = ExamRoster;
     window.requestExamQuarterRefresh = requestExamQuarterRefresh;
+    window.ensureExamQuarterEvidence = ensureExamQuarterEvidence;
+    window.getExamAutoRecoveryDiagnostics = getExamAutoRecoveryDiagnostics;
     window.examQuarterForMonth = month => FinanceService.examQuarterForMonth(month);
-    window.addEventListener('app:context-ready', () => requestExamQuarterRefresh('exam-context-ready'));
-    const renderConnectivity = () => _triggerExamRender('exam-connectivity');
-    window.addEventListener('offline', renderConnectivity);
-    window.addEventListener('online', renderConnectivity);
+    window.addEventListener('app:context-ready', () => ensureExamQuarterEvidence('exam-context-ready', { resetRetry:true }));
+    window.addEventListener('offline', () => _triggerExamRender('exam-offline'));
+    window.addEventListener('online', () => {
+        _triggerExamRender('exam-online');
+        ensureExamQuarterEvidence('exam-online-recovery', { resetRetry:true });
+    });
     globalThis.document?.addEventListener?.('visibilitychange', () => {
-        if (!_deferredExamRetry || document.visibilityState !== 'visible') return;
-        const interrupted = _deferredExamRetry;
-        _deferredExamRetry = null;
-        if (FinanceService.getExamQuarterView() === interrupted) {
-            requestExamQuarterRefresh('exam-visible-after-sdk-drain', { refresh:true, afterDrain:true });
+        if (document.visibilityState !== 'visible') return;
+        if (_deferredExamRetry) {
+            const interrupted = _deferredExamRetry;
+            _deferredExamRetry = null;
+            if (FinanceService.getExamQuarterView() === interrupted) {
+                _resetExamAutoRecovery('exam-visible-after-sdk-drain');
+                requestExamQuarterRefresh('exam-visible-after-sdk-drain', { refresh:true, afterDrain:true });
+                return;
+            }
         }
+        ensureExamQuarterEvidence('exam-visible-recovery', { resetRetry:true });
     });
 }

@@ -1,4 +1,4 @@
-import { decodeFinancialDocument, isZeroValueInventoryGift, legacyFinancialIssue } from "./examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { decodeFinancialDocument, isZeroValueInventoryGift, legacyFinancialIssue } from "./examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { buildInventoryBody, transactionInventoryFields } from './examHistoryInventory.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { hasLegacyExamEvidence } from './examLegacyScope.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { examParticipantKey } from './examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';

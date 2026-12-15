@@ -6,8 +6,8 @@
 // - This module computes lightweight cached summary fields and writes them to clubs/{clubId}.
 // - SuperAdmin then reads O(1) club root cache fields without runAggregationQuery storms.
 
-import { getFinancialBookingMonth } from "./examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
+import { getFinancialBookingMonth } from "./examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 const FINANCE_CACHE_PROOF = 'server-count-and-rows-v1';
 function hasVerifiedFinanceCacheCoverage(coverage, month) {
@@ -560,9 +560,12 @@ function _financeAutoVerifyEligible(context, coverage) {
 function _requestDashboardDisplayVerification(trigger = 'server-complete', coverage = window.__store?.transactionCoverage) {
   const month = String(coverage?.month || _financeSelectedMonth() || '');
   const context = _financeContext(month);
+  const sourceServerComplete = coverage?.sourceServerComplete === true
+    || (coverage?.sourceServerComplete == null && coverage?.pageServerComplete === true);
   if (!context || !_financeContextCurrent(context) || globalThis.navigator?.onLine === false
       || !coverage || coverage !== window.__store?.transactionCoverage || coverage.clubId !== context.clubId
-      || coverage.month !== context.month || coverage.hitLimit === true || coverage.pageServerComplete !== true) {
+      || coverage.month !== context.month || coverage.hitLimit === true || sourceServerComplete !== true
+      || !_financeSourcesServerSettled(coverage)) {
     return Promise.resolve({complete:false,code:'dashboard/display-proof-not-ready'});
   }
   return Promise.resolve(window.FinanceService?.verifyDashboardMonthProjection?.({ month, reason:'dashboard-' + trigger }))
@@ -603,6 +606,12 @@ function notifyFinanceCoverage(coverage, snapshot) {
   const context = _financeContext(coverage.month);
   const projection = context && _financeProjection(context);
   if (!projection || !_financeContextCurrent(context)) return;
+  // R13-A10: source-server completeness is a transport proof, not financial
+  // semantic authority. Give Dashboard its read-only recovery attempt before
+  // financial-integrity review returns and keeps strict finance blocked.
+  if (coverage.hitLimit !== true && coverage.sourceServerComplete === true && _financeSourcesServerSettled(coverage)) {
+    void _requestDashboardDisplayVerification('server-complete', coverage);
+  }
   if (coverage.reason === 'financial-integrity-review' && coverage.financialIntegrityIssues?.length
       && _financeSourcesServerSettled(coverage)) {
     _notifyFinancialReview(context, projection, coverage);
@@ -610,9 +619,6 @@ function notifyFinanceCoverage(coverage, snapshot) {
   }
   _observeConfirmedReceipts(context, projection, coverage, snapshot);
   if (coverage.hitLimit || coverage.pageServerComplete !== true) return;
-  // R13-A9R2: build the read-only Dashboard display proof from the exact trusted
-  // listener rows. This never writes settings/stats and adds no Firestore read.
-  void _requestDashboardDisplayVerification('server-complete', coverage);
   // R13-A8: once canonical transaction coverage is server-complete, the existing
   // stats owner may restore a missing current-month proof exactly once for this
   // evidence revision. No render path performs this verification.

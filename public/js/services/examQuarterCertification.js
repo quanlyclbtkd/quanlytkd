@@ -2,7 +2,7 @@ import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from '../core/examPeriod
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { captureLegacyProfile } from '../core/examLegacyScope.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { encodeFirestore } from '../core/examHistoryInventory.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { classifyFinancialHistory, VERIFIED_NON_EXAM, VERIFIED_EXAM } from "../core/examHistoryClassification.js?v=a9r18-r15-exam-cancellation-20261205";
+import { classifyFinancialHistory, VERIFIED_NON_EXAM, VERIFIED_EXAM } from "../core/examHistoryClassification.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { TRUSTED_EXAM_CERTIFICATION_SCHEMA } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { captureExamHistorySegments, historyDigest as digest, requireVerifiedHistorySnapshot as verified, sameHistorySegment } from './examHistorySegments.js?v=a9r18-exam-history-r14-r4-20261203';
 const PAGE_SIZE = 250;

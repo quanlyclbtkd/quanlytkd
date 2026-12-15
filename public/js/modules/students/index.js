@@ -30,4 +30,4 @@
  */
 
 // Re-export tất cả từ file gốc để backward-compatible
-export { initStudents, initStudentPagination } from "../students.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+export { initStudents, initStudentPagination } from "../students.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";

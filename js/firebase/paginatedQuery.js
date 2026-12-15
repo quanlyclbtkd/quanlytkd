@@ -42,7 +42,7 @@
 // ── Query Scale Metrics (singleton) ─────────────────────────────────────────
 
 import { quarterFromMonth, validDateMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
-import { accountingComponents, getFinancialBookingMonth, getFinancialReceiptMonths } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { accountingComponents, getDashboardDisplayAccountingProjection, getFinancialBookingMonth, getFinancialReceiptMonths } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 if (typeof window !== 'undefined') {
     window.__queryScaleMetrics = window.__queryScaleMetrics || {
@@ -375,11 +375,21 @@ export function getVerifiedFinancialMonthStamp(config, clubId, month) {
 
 export { getFinancialReceiptMonths };
 
-function projectMonthEvidence(rows, months, indexed) {
+export function projectMonthEvidence(rows, months, indexed, { dashboardDisplayRecovery = false } = {}) {
     const scoped = new Set(months);
-    const badMonths = new Set(), transactions = [], cashTransactions = [];
-    for (const tx of rows) {
-        const parts = accountingComponents(tx);
+    const badMonths = new Set(), transactions = [], cashTransactions = [], unsafeRows = [];
+    for (const sourceTx of rows) {
+        const display = dashboardDisplayRecovery ? getDashboardDisplayAccountingProjection(sourceTx) : null;
+        if (dashboardDisplayRecovery && !display?.displaySafe) {
+            const affected = (display?.affectedMonths || []).filter(month => scoped.has(month));
+            const blocked = affected.length ? affected : months;
+            for (const month of blocked) badMonths.add(month);
+            unsafeRows.push({ id:sourceTx?.id || '', issueCode:display?.issueCode || '', affectedMonths:[...blocked],
+                reason:affected.length ? display?.reason || 'display-unsafe' : 'unscoped-financial-row' });
+            continue;
+        }
+        const tx = display?.row || sourceTx;
+        const parts = display?.components || accountingComponents(tx);
         const cashMonth = getFinancialBookingMonth(tx);
         const recorded = validDateMonth(tx.date);
         const hints = [tx.paymentMonth, tx.month, recorded,
@@ -388,18 +398,21 @@ function projectMonthEvidence(rows, months, indexed) {
         const obligations = getFinancialReceiptMonths(tx, parts);
         const impacted = months.filter(month => month === cashMonth || obligations?.includes(month) || hints.includes(month));
         if (!obligations) {
-            for (const month of !cashMonth ? months : impacted) badMonths.add(month);
+            const blocked = dashboardDisplayRecovery && impacted.length ? impacted : (!cashMonth ? months : impacted);
+            for (const month of blocked) badMonths.add(month);
+            unsafeRows.push({ id:sourceTx?.id || '', issueCode:display?.issueCode || '', affectedMonths:[...blocked],
+                reason:blocked.length ? 'accounting-month-unresolved' : 'unscoped-financial-row' });
             continue;
         }
         if (indexed) {
             for (const month of months) {
-                if (obligations.includes(month) && !tx.accountingMonths?.includes(month)) badMonths.add(month);
+                if (obligations.includes(month) && !sourceTx.accountingMonths?.includes(month)) badMonths.add(month);
             }
         }
         if (months.some(month => obligations.includes(month))) transactions.push(tx);
         if (scoped.has(cashMonth)) cashTransactions.push(tx);
     }
-    return { transactions, cashTransactions, badMonths };
+    return { transactions, cashTransactions, badMonths, unsafeRows };
 }
 
 /** Complete source proof with bounded legacy verification and independent canonical months. */
@@ -538,12 +551,12 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
     assertCurrent();
     const source = sources.at(-1)?.source || 'coverage-unverified';
     const byId = new Map(rows.map(row => [row.id,row]));
-    const projected = projectMonthEvidence([...byId.values()], proven, ['certified-accounting-months','dashboard-accounting-months'].includes(source));
+    const projected = projectMonthEvidence([...byId.values()], proven, ['certified-accounting-months','dashboard-accounting-months'].includes(source), { dashboardDisplayRecovery });
     for (const month of projected.badMonths) blocked[month] = 'finance/report-reconciliation-required';
     const verifiedMonths = proven.filter(month => !blocked[month]);
-    const final = projected.badMonths.size ? projectMonthEvidence(rows, verifiedMonths, false) : projected;
+    const final = projected.badMonths.size ? projectMonthEvidence(rows, verifiedMonths, false, { dashboardDisplayRecovery }) : projected;
     return { transactions:final.transactions, cashTransactions:final.cashTransactions, sourceRows:rows,
-        monthStamps:Object.fromEntries(stamps), verifiedMonths, blocked,
+        monthStamps:Object.fromEntries(stamps), verifiedMonths, blocked, unsafeRows:projected.unsafeRows || [],
         source, sources, ...(coverageDiagnostic ? { coverageDiagnostic } : {}),
         rawDocsRead:sources.reduce((sum, item)=>sum+item.documentCount,0), distinctDocs:byId.size,
         pageCount:sources.reduce((sum,item)=>sum+item.pageCount,0), pointReadCount, countQueryCount,

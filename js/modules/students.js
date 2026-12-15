@@ -30,8 +30,8 @@
 import { getLocalToday, formatDate, formatMonth, formatMonthCompact, addMonthsToYYYYMM } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { escapeHtml } from '../utils/helpers.js';
 import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 
 const _registrationForms = new Map();
@@ -1329,7 +1329,7 @@ export function initStudentPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("./students.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215").then(() => {}); // no-op — chỉ để IDE không warn
+        import("./students.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215").then(() => {}); // no-op — chỉ để IDE không warn
         import("../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208").then(({ StudentService }) => {
 
             const store = window.__store;

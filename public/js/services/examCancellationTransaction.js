@@ -2,8 +2,8 @@ import { EXAM_CANCELLATION_FIELD, EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPO
     matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { EXAM_FINANCIAL_DOCUMENT_SCHEMA, isExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { examParticipantKey } from "../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
-import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { decodeFinancialDocument } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 const field = EXAM_CANCELLATION_FIELD;
 const unconfirmedCodes = new Set(['aborted', 'unavailable', 'deadline-exceeded', 'unknown', 'internal']);

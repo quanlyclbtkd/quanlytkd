@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});
@@ -242,15 +242,15 @@ function renderSummary(view, profiles, previousEvidence, admin) {
         : 'Chưa xác minh đủ chứng từ quý. Đang chờ lượt đọc máy chủ kết thúc.';
     else if (view?.refreshingAfterCommit && view.state === 'LOADING') message = 'Đang xác minh lại danh sách đã nộp…';
     else if (['source-count-mismatch', 'rewind-page-changed'].includes(view?.readFailure)) {
-        message = 'Chưa xác minh đủ chứng từ quý. Số phiếu tải được chưa khớp với máy chủ.';
+        message = 'Chưa xác minh đủ chứng từ quý. Số phiếu tải được chưa khớp với máy chủ. Hệ thống đang tự cập nhật lại…';
         if (previousEvidence) message += ' Đang hiện danh sách lần xác minh trước.';
     } else if (['source-count-changed', 'observed-receipt-change', 'coverage-changed'].includes(view?.readFailure)) {
-        message = 'Dữ liệu quý vừa thay đổi. Tải lại dữ liệu quý để xác minh.';
+        message = 'Dữ liệu quý vừa thay đổi. Hệ thống đang tự cập nhật lại…';
     } else if (view?.retainedEvidence) message = 'Chưa tải đủ chứng từ quý. Đang hiện danh sách lần xác minh trước.';
-    else if (view?.readFailure === 'offline') message = 'Thiết bị đang ngoại tuyến. Kết nối lại và tải lại dữ liệu quý.';
+    else if (view?.readFailure === 'offline') message = 'Thiết bị đang ngoại tuyến. Hệ thống sẽ tự cập nhật khi kết nối trở lại.';
     else if (view?.readFailure === 'page-limit') message = 'Chưa xác minh đủ: lượt đọc đã chạm giới hạn chứng từ của quý.';
     else if (view?.state === 'PARTIAL') message = view.queryComplete ? 'Quý còn chứng từ cần đối soát.'
-        : 'Chưa tải đủ chứng từ quý. Hãy tải lại dữ liệu quý để xác minh.';
+        : 'Chưa tải đủ chứng từ quý. Hệ thống đang tự cập nhật lại…';
     setText('examQuarterEvidenceStatus',message);
     setText('examQuarterWriteStatus',!admin || view?.canCollect || view?.readFailure ? '' : FinanceService.examWriteHoldMessage());
     const exportButton = document.getElementById('examPaidExport');

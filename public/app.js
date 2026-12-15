@@ -136,6 +136,8 @@ window.invCustomCategories = [];
             readMode: readMode,
             ready: ready,
             complete: ready && !hitLimit,
+            sourceServerComplete: false,
+            pageServerComplete: false,
             hitLimit: hitLimit,
             mergedCount: Math.max(0, Number(src.mergedCount) || 0),
             sourceCounts: sourceCounts,
@@ -4316,6 +4318,12 @@ window.invCustomCategories = [];
                 mergedCount: allTransactions.length,
                 reason: reason || 'transactions-snapshot',
             });
+            const serverSourcesTrusted = _desiredTxReadMode === 'canonical' ? _txSourceServerVerified.canonical?.trusted === true
+                : ['byDate', 'byTxMonth', 'byPackageMonth'].every(key => _txSourceServerVerified[key]?.trusted === true);
+            // R13-A10: source transport completeness is independent from financial semantics.
+            // Dashboard display recovery may use this read-only proof, while strict finance
+            // authority continues to use coverage.complete/pageServerComplete below.
+            coverage.sourceServerComplete = coverage.complete === true && serverSourcesTrusted;
             const integrityIssues = allTransactions.filter(tx => tx?.financialIntegrityR14)
                 .map(tx => ({ id: tx.id, ...tx.financialIntegrityR14 }));
             if (integrityIssues.length) {
@@ -4324,8 +4332,7 @@ window.invCustomCategories = [];
                 coverage.financialIntegrityIssues = integrityIssues;
             }
             coverage.pageEvidence = { epoch: _txSourceSnapshotSeen, mode: _desiredTxReadMode, meta: { ..._txSourceServerVerified }, rows: { byDate: _byDate, byTxMonth: _byTxMonth, byPackageMonth: _byPackageMonth, canonical: _byDate }, limit: _txListLim };
-            coverage.pageServerComplete = coverage.complete && (_desiredTxReadMode === 'canonical' ? _txSourceServerVerified.canonical?.trusted
-                : ['byDate', 'byTxMonth', 'byPackageMonth'].every(key => _txSourceServerVerified[key]?.trusted));
+            coverage.pageServerComplete = coverage.complete === true && coverage.sourceServerComplete === true;
             window.__store.transactionCoverage = coverage;
             window.syncClubStatsCache?.notifyFinanceCoverage?.(coverage, observation);
             return coverage;
@@ -4398,6 +4405,10 @@ window.invCustomCategories = [];
                         },
                     });
                 }
+                // R13-A10: the initial transaction baseline itself is a meaningful
+                // event for the active Exam tab. Reuse its single quarter owner; no
+                // transaction listener or per-profile reader is added.
+                window.ensureExamQuarterEvidence?.('exam-initial-hydration-ready', { resetRetry:true });
             } else if (
                 _txHydrationReconciled &&
                 snapshotMeta.initial === false &&
@@ -8408,7 +8419,9 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
     };
 
     window.debugExamAutoSelectReadiness = function() {
-        const result = window.FinanceService?.getExamAutoSelectDiagnostics?.() || null;
+        const finance = window.FinanceService?.getExamAutoSelectDiagnostics?.() || null;
+        const recovery = window.getExamAutoRecoveryDiagnostics?.() || {};
+        const result = finance ? Object.freeze({ ...finance, ...recovery }) : null;
         if (result) console.table(result);
         else console.warn('[debugExamAutoSelectReadiness] FinanceService diagnostics unavailable');
         return result;

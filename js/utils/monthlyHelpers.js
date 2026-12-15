@@ -8,7 +8,7 @@
  * Expose toàn bộ lên window.* để app.js legacy và module runtime cùng dùng.
  * ─────────────────────────────────────────────────────────────────
  */
-import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 // ── 1. getRecentMonths ───────────────────────────────────────────────────────
 

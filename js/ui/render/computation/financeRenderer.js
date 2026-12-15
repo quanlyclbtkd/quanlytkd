@@ -28,7 +28,7 @@
 
 import { formatDate, formatMonth } from "../../../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { rankStudentNameSearchResults } from '../../../core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
-import { accountingComponents, getFinancialComponentAmountForMonth, getFinancialBookingMonth } from "../../../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { accountingComponents, getFinancialComponentAmountForMonth, getFinancialBookingMonth } from "../../../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { hasExamPayment } from "../../../core/examQuarterLedger.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 
 // ── Phase 4K-4D: Fallback classify (nếu window.classifyInventoryFinanceTx chưa load) ──

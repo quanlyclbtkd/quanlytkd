@@ -25,11 +25,11 @@
  * ────────────────────────────────────────────────────────────────────────
  */
 
-import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { escapeHtml } from '../utils/helpers.js';
-import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
+import { accountingComponents, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 // ── Bridge helpers ────────────────────────────────────────────────
 function _config() { return (window.__store || {}).clubConfig || window.clubConfig || {}; }
@@ -236,6 +236,7 @@ export function renderBranchStats(bStats) {
     const projection = window.FinanceService?.getDashboardMonthProjection?.({ month:dashboardMonth })
         || window.FinanceService?.getCurrentMonthProjection?.({ month:dashboardMonth });
     const projectionComplete = projection?.complete === true;
+    if (bsGrid?.dataset) bsGrid.dataset.dashboardProjectionRevision = projectionComplete ? String(projection.revision || 'strict') : '';
     const provenBranchFinance = projectionComplete
         ? _dashboardBranchFinanceFromRows(projection.rows, dashboardMonth, bCount) : null;
     const verifiedBranches = projectionComplete && !!provenBranchFinance;
@@ -355,13 +356,18 @@ export function updateSummaryNumbers(data) {
     _set('sum_uniform_out',          financial(expUniform));
     _set('sum_uniform_profit',       financial(uniformProfit));
     const verified = getDashboardFinanceDisplay(selMonth);
-    const dashboardMoney = value => financeNeedsReview ? 'Cần đối soát' : value == null ? '—' : financial(value);
+    const dashboardMoney = value => value == null ? (financeNeedsReview ? 'Cần đối soát' : '—') : _fmt(value) + ' ₫';
     _set('totalIncomeDashboard', dashboardMoney(verified?.income));
     _set('totalExpenseDashboard', dashboardMoney(verified?.expense));
     _set('totalProfitDashboard', dashboardMoney(verified ? verified.income - verified.expense : null));
     _set('totalUniformProfitDashboard', dashboardMoney(verified?.inventoryProfit));
-    _set('dashboardFinanceCoverage', financeNeedsReview ? 'Phiếu tài chính cần đối soát.'
-        : verified?.previous ? _dashboardPreviousFinanceLabel(verified.verifiedAt) : verified ? '' : 'Chưa xác minh đủ doanh thu tháng.');
+    const displayProjection = window.FinanceService?.getDashboardMonthProjection?.({month:selMonth});
+    const unsafeCount = Number(displayProjection?.unsafeFinancialRows || 0);
+    _set('dashboardFinanceCoverage', verified?.previous ? _dashboardPreviousFinanceLabel(verified.verifiedAt)
+        : verified ? '' : unsafeCount > 0 ? `Chưa xác minh doanh thu · có ${unsafeCount} giao dịch cần xử lý.`
+        : financeNeedsReview ? 'Phiếu tài chính cần đối soát.' : 'Chưa xác minh đủ doanh thu tháng.');
+    const coverageEl = document.getElementById('dashboardFinanceCoverage');
+    if (coverageEl?.dataset) coverageEl.dataset.dashboardProjectionRevision = verified?.revision == null ? '' : String(verified.revision);
     const verifyButton = document.getElementById('verifyDashboardFinanceButton');
     if (verifyButton) verifyButton.hidden = !['admin','owner'].includes(window.__verifiedAuthContextState?.role);
     _set('activeStudentCount',       String(activeCount));
@@ -1477,13 +1483,12 @@ function _applyCurrentMonthStatsFromPayload(payload) {
 }
 
 export function getDashboardFinanceDisplay(month = _currentDashboardSelectedMonth()) {
-    const raw = window.__store?.transactionCoverage;
-    if (raw?.month === month && raw.reason === 'financial-integrity-review') return null;
     const proof = window.FinanceService?.getDashboardMonthProjection?.({ month })
         || window.FinanceService?.getCurrentMonthProjection?.({ month });
     if (proof?.complete) {
         const item = proof.totals || computeMonthlyFinanceHistory(proof.rows, [month])[month];
-        return { income:item.income, expense:item.expense, inventoryProfit:item.inventoryIncome-item.inventoryExpense };
+        return { income:item.income, expense:item.expense, inventoryProfit:item.inventoryIncome-item.inventoryExpense,
+            revision:proof.revision || null, source:proof.source || 'strict-current-month-projection' };
     }
     const snapshot = getDashboardCanonicalStatsSnapshot(month);
     const stat = snapshot.monthStats[month];
@@ -2305,7 +2310,9 @@ export function initDashboard() {
                 dashboardProof: projection?.complete === true,
                 statsFinanceRejected: stat.financeRejected === true,
                 financialCoverageMarker: month === selectedMonth ? !!window.FinanceService?.getVerifiedFinancialMonthStamp?.(month) : !!stat?.publishedFinance?.stamp,
-                transactionSourceComplete: month === selectedMonth ? window.__store?.transactionCoverage?.pageServerComplete === true : stat?.coverage?.income === true,
+                sourceServerComplete: month === selectedMonth ? window.__store?.transactionCoverage?.sourceServerComplete === true : stat?.coverage?.income === true,
+                financeSemanticComplete: month === selectedMonth ? window.__store?.transactionCoverage?.complete === true : stat?.coverage?.income === true,
+                transactionSourceComplete: month === selectedMonth ? window.__store?.transactionCoverage?.sourceServerComplete === true : stat?.coverage?.income === true,
                 unsafeFinancialRows: projection?.unsafeFinancialRows || 0,
                 recoveryReason: projection?.reason || projection?.code || stat?.source || '',
                 income: projection?.complete ? projection.totals?.income : (stat?.coverage?.income ? stat.incomeTotal : null),
@@ -2314,6 +2321,26 @@ export function initDashboard() {
         });
         console.table(rows);
         return rows;
+    };
+
+    window.debugDashboardFinancialIntegrity = function() {
+        const coverage = window.__store?.transactionCoverage;
+        const rows = Array.isArray(coverage?.pageEvidence?.rows?.canonical) ? coverage.pageEvidence.rows.canonical : [];
+        const result = rows.filter(row => row?.financialIntegrityR14).map(row => {
+            const projection = getDashboardDisplayAccountingProjection(row);
+            return {
+                transactionId:String(row.id || ''),
+                issueCode:String(row.financialIntegrityR14?.code || ''),
+                affectedMonths:[...(projection.affectedMonths || [])],
+                displaySafe:projection.displaySafe === true,
+                displayRecoveryReason:projection.reason || '',
+                amountResolved:projection.amountResolved === true,
+                branchResolved:projection.branchResolved === true,
+                allocationResolved:projection.allocationResolved === true,
+            };
+        });
+        console.table(result);
+        return result;
     };
 
     // Module-level namespace (cho diagnostics và cross-module access)

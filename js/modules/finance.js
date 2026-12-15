@@ -7,9 +7,9 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
 
 function _classifyInvTxForFinance(tx, cats) {
@@ -848,7 +848,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }
@@ -1031,7 +1031,7 @@ export function initTransactionPagination() {
                     // renderTxIsland owns the same page presentation on later redraws.
                     try {
                         if (contextKey === _currentPaginationContextKey()) {
-                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r13a8-runtime-integration-20261215");
+                            const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215");
                             if (pgState.isCurrentContext() && requestSeq === pgState._requestSeq && contextKey === _currentPaginationContextKey()) {
                                 renderTxIsland();
                             }
@@ -1146,7 +1146,7 @@ export function initTransactionPagination() {
                     }
 
                     try {
-                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r13a8-runtime-integration-20261215");
+                        const { renderTxIsland } = await import("../ui/render/renderFinance.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215");
                         if (pgState._displayContextKey === _currentPaginationContextKey()) renderTxIsland();
                     } catch (err) { console.warn('[pagination/transactions] Direct row render lỗi:', err); }
                     _injectControls();

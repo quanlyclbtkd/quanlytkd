@@ -36,7 +36,7 @@ import {
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
     getDashboardFinanceDisplay,
-} from "../modules/dashboard.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+} from "../modules/dashboard.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';
@@ -57,7 +57,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r13a8-runtime-integration-20261215";
+} from "./render/computation/financeRenderer.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import {
     computeAndCacheStudents,
     getStudentsSummary,

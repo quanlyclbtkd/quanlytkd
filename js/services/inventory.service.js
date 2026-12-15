@@ -10,7 +10,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 function _sdk()     { return window._fb_init || {}; }
 function _db()      { const db = (window.__store || {}).db; if (!db) throw new Error('[InventoryService] db chưa sẵn sàng'); return db; }

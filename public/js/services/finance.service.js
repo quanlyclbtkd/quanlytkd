@@ -17,22 +17,22 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { InventoryService } from "./inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { InventoryService } from "./inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { accountingComponents, decodeFinancialDocument, encodeFinancialDocument, getFinancialComponentAmountForMonth, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
+import { accountingComponents, decodeFinancialDocument, encodeFinancialDocument, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
-    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, EXAM_LEGACY_CANCELLATION_REVISION, claimExamCancellation,
     matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -285,8 +285,10 @@ function _sameReceiptSet(listenerRows, serverRows) {
 function _dashboardDisplayCoverage(ctx) {
     const st = window.__store || {}, coverage = st.transactionCoverage || {}, evidence = coverage.pageEvidence;
     if (!_evidenceContextCurrent(ctx) || ctx.readMode !== 'canonical') return { ok:false, reason:'context-stale' };
+    const sourceServerComplete = coverage.sourceServerComplete === true
+        || (coverage.sourceServerComplete == null && coverage.pageServerComplete === true);
     if (coverage.clubId !== ctx.clubId || coverage.month !== ctx.month || coverage.ready !== true
-        || coverage.complete !== true || coverage.pageServerComplete !== true || coverage.hitLimit === true
+        || sourceServerComplete !== true || coverage.hitLimit === true
         || coverage.readMode !== 'canonical' || st._activeTxReadMode !== 'canonical'
         || evidence?.epoch !== st._activeTxProjectionEpoch || evidence?.meta?.canonical?.trusted !== true
         || !Array.isArray(evidence?.rows?.canonical)) return { ok:false, reason:'transaction-source-incomplete' };
@@ -296,45 +298,50 @@ function _dashboardDisplayCoverage(ctx) {
     return { ok:true, coverage, evidence, rows };
 }
 
-function _dashboardUnsafeRows(rows, month) {
-    const unsafe = [];
-    const seen = new Set();
-    for (const row of rows || []) {
-        if (!row?.id || seen.has(row.id) || row.financialIntegrityR14) { unsafe.push(row?.id || 'unknown'); continue; }
-        seen.add(row.id);
-        const parts = accountingComponents(row);
-        if (!parts.length) { unsafe.push(row.id); continue; }
-        let relevant = false, valid = true;
-        for (const part of parts) {
-            const amount = getFinancialComponentAmountForMonth(part, month);
-            if (!Number.isFinite(amount) || amount < 0) { valid = false; break; }
-            if (amount > 0) {
-                relevant = true;
-                if (!String(part?.branch || row.branch || '').trim()) { valid = false; break; }
-            }
+function _dashboardDisplayRows(rows, month) {
+    const safeRows = [], unsafe = [], seen = new Set();
+    for (const sourceRow of rows || []) {
+        if (!sourceRow?.id || seen.has(sourceRow.id)) {
+            unsafe.push({ id:sourceRow?.id || 'unknown', issueCode:'DUPLICATE_OR_MISSING_ID', affectedMonths:[month], reason:'source-identity-invalid' });
+            continue;
         }
-        if (!valid || (!relevant && Array.isArray(row.accountingMonths) && row.accountingMonths.includes(month))) unsafe.push(row.id);
+        seen.add(sourceRow.id);
+        const projection = getDashboardDisplayAccountingProjection(sourceRow);
+        const affected = Array.isArray(projection?.affectedMonths) ? projection.affectedMonths : [];
+        if (!projection?.displaySafe || !projection.row) {
+            unsafe.push({ id:sourceRow.id, issueCode:projection?.issueCode || '', affectedMonths:affected, reason:projection?.reason || 'display-unsafe' });
+            continue;
+        }
+        const parts = projection.components || accountingComponents(projection.row);
+        const relevant = parts.some(part => getFinancialComponentAmountForMonth(part, month) > 0);
+        if (!relevant && (affected.includes(month) || sourceRow.accountingMonths?.includes?.(month))) {
+            unsafe.push({ id:sourceRow.id, issueCode:projection.issueCode || '', affectedMonths:affected, reason:'month-allocation-unresolved' });
+            continue;
+        }
+        safeRows.push(projection.row);
     }
-    return unsafe;
+    return { safeRows, unsafe };
 }
 
 function _buildDashboardMonthProjection(ctx, reason) {
     const source = _dashboardDisplayCoverage(ctx);
     if (!source.ok) return { complete:false, code:'dashboard/' + source.reason, month:ctx.month, reason };
-    const unsafe = _dashboardUnsafeRows(source.rows, ctx.month);
-    if (unsafe.length) return { complete:false, code:'dashboard/unsafe-financial-rows', month:ctx.month, reason,
-        unsafeFinancialRows:unsafe.length, listenerEvidence:source.evidence };
-    const totals = computeMonthlyFinanceHistory(source.rows, [ctx.month])[ctx.month];
+    const projected = _dashboardDisplayRows(source.rows, ctx.month);
+    const unsafeForMonth = projected.unsafe.filter(item => !item.affectedMonths?.length || item.affectedMonths.includes(ctx.month));
+    if (unsafeForMonth.length) return { complete:false, code:'dashboard/unsafe-financial-rows', month:ctx.month, reason,
+        unsafeFinancialRows:unsafeForMonth.length, unsafeFinancialIssues:Object.freeze(unsafeForMonth.map(item => Object.freeze({ ...item }))),
+        listenerEvidence:source.evidence };
+    const totals = computeMonthlyFinanceHistory(projected.safeRows, [ctx.month])[ctx.month];
     if (!totals || !Number.isFinite(totals.income) || !Number.isFinite(totals.expense)) {
         return { complete:false, code:'dashboard/accounting-unresolved', month:ctx.month, reason, listenerEvidence:source.evidence };
     }
-    const signatures = _receiptSignatures(source.rows);
+    const signatures = _receiptSignatures(projected.safeRows);
     if (!signatures) return { complete:false, code:'dashboard/source-signature-invalid', month:ctx.month, reason };
-    const rows = Object.freeze(source.rows.map(row => Object.freeze({ ...row })));
+    const rows = Object.freeze(projected.safeRows.map(row => Object.freeze({ ...row })));
     return Object.freeze({ complete:true, code:'dashboard/verified-display-proof', source:'server-complete-listener',
         context:ctx, month:ctx.month, listenerEvidence:source.evidence, mutation:_monthProjectionMutation,
-        revision:++_dashboardMonthProjectionRevision, checkedAt:Date.now(), reason, unsafeFinancialRows:0, rows,
-        totals:Object.freeze({ ...totals }) });
+        revision:++_dashboardMonthProjectionRevision, checkedAt:Date.now(), reason, unsafeFinancialRows:0,
+        displaySafeIssueCount:source.rows.filter(row => row?.financialIntegrityR14).length, rows, totals:Object.freeze({ ...totals }) });
 }
 
 function _monthReadGuard(contexts, stamps) {

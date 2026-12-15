@@ -1,7 +1,7 @@
 // js/modules/superadmin.js
 import { escapeHtml } from '../utils/helpers.js';
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
-import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 // Phase 4K-6I-F — SuperAdmin auto club stats cache sync reader
   // Phase 4.0B: SuperAdmin Module — Production-Safe Extraction
   // Extracted from app.js. All window.* APIs remain backward compatible.
@@ -233,7 +233,7 @@ import { InventoryService } from "../services/inventory.service.js?v=a9r18-r15-1
               const _club = _saLoadedClub(clubId);
               const ctx = _ctx('exam-reconciliation');
               if (!_club.cid || !ctx.db || !ctx.auth || window.__verifiedAuthContextState?.role !== 'super_admin') return;
-              const { openExamReconciliation } = await import("./examReconciliation.js?v=a9r18-r15-1-payment-incident-20261207");
+              const { openExamReconciliation } = await import("./examReconciliation.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215");
               openExamReconciliation({ db: ctx.db, auth: ctx.auth, sdk: window._fb_init,
                   clubId: _club.cid, clubName: _club.data.clubName });
           },

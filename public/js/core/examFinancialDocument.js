@@ -310,6 +310,134 @@ export function accountingComponents(tx) {
     return [{ kind:'other', type:type, amount:Number(tx.amount||0), month:cashMonth, date:tx.date, branch:tx.branch, studentName:tx.description }];
 }
 
+
+const DASHBOARD_DISPLAY_IDENTITY_ISSUES = new Set([
+    'EXAM_AUTHORITY_MISMATCH',
+    'CANONICAL_EXAM_PROFILE_UNAVAILABLE',
+    'EXAM_EVENT_RECONCILIATION_REQUIRED',
+    'PARTICIPANT_RECONCILIATION_REQUIRED',
+]);
+
+function dashboardDisplayMonthHints(row, integrity = row?.financialIntegrityR14) {
+    const values = [
+        ...(Array.isArray(row?.accountingMonths) ? row.accountingMonths : []),
+        ...(Array.isArray(row?.packageMonths) ? row.packageMonths : []),
+        integrity?.recordedPaymentMonth, integrity?.recordedTxMonth, integrity?.recordedMonth,
+        row?.paymentMonth, row?.txMonth, row?.month,
+        validDateMonth(integrity?.recordedDate), validDateMonth(row?.date),
+    ];
+    return [...new Set(values.map(monthKey).filter(Boolean))].sort();
+}
+
+function dashboardDisplayIntegrityComponents(row) {
+    const integrity = row?.financialIntegrityR14;
+    if (!integrity || !DASHBOARD_DISPLAY_IDENTITY_ISSUES.has(String(integrity.code || ''))) return null;
+    const total = Number(integrity.recordedAmount);
+    const branch = typeof row.branch === 'string' ? row.branch.trim() : '';
+    const type = componentType(integrity.originalType);
+    if (!money(total) || !branch || !type) return null;
+    if (invalidMonth(integrity.recordedTxMonth) || invalidMonth(integrity.recordedPaymentMonth)
+        || invalidMonth(integrity.recordedMonth) || (integrity.recordedDate && !validDateMonth(integrity.recordedDate))
+        || !validPackageMonths(integrity.rawPackageMonths) || !validPackageMonths(integrity.rawAccountingMonths)) return null;
+
+    const parts = [];
+    if (Array.isArray(integrity.rawComponents) && integrity.rawComponents.length) {
+        for (const raw of integrity.rawComponents) {
+            if (!isMap(raw)) return null;
+            const component = { ...raw, amount: legacyMoney(raw.amount) };
+            if (validateFinancialComponentSemantics(component, { legacy: true })) return null;
+            parts.push(component);
+        }
+    } else if (isMap(integrity.rawTypedParts)) {
+        const ordered = new Map();
+        for (const kind of ordinaryKinds) {
+            const entries = integrity.rawTypedParts[kind];
+            if (entries == null) continue;
+            if (!Array.isArray(entries)) return null;
+            for (const entry of entries) {
+                if (!isMap(entry) || !isMap(entry.details) || !nonNegativeMoney(entry.index) || !money(entry.amount)
+                    || ordered.has(entry.index)) return null;
+                const component = { ...entry.details, kind, type: entry.type ?? '', amount: entry.amount };
+                if (validateFinancialComponentSemantics(component)) return null;
+                ordered.set(entry.index, component);
+            }
+        }
+        const examAmount = Number(integrity.recordedExamAmount || 0);
+        if (examAmount > 0) {
+            const display = integrity.rawExamDisplay;
+            if (display != null && (!isMap(display) || !isMap(display.details) || !nonNegativeMoney(display.index))) return null;
+            let index = display?.index;
+            if (index == null) {
+                index = 0;
+                while (ordered.has(index)) index++;
+            }
+            if (ordered.has(index)) return null;
+            const component = { ...(display?.details || {}), kind:'exam', type:'Lệ phí thi', amount:examAmount,
+                examPeriod:row.examPeriod || '' };
+            if (validateFinancialComponentSemantics(component)) return null;
+            ordered.set(index, component);
+        }
+        for (let index = 0; index < ordered.size; index++) {
+            if (!ordered.has(index)) return null;
+            parts.push(ordered.get(index));
+        }
+    } else {
+        const kind = componentTypeKinds.get(type)
+            || (type === 'Chi phí' || type === 'Chi phí kỳ thi' || type.startsWith('Chi ') ? 'other' : null);
+        if (!kind) return null;
+        parts.push({ kind, type, amount: total });
+    }
+    if (!parts.length || parts.reduce((sum, part) => sum + Number(part.amount || 0), 0) !== total) return null;
+
+    const sanitized = {
+        id: row.id || '', type, amount: total, branch,
+        date: integrity.recordedDate ?? row.date,
+        txMonth: integrity.recordedTxMonth ?? row.txMonth,
+        paymentMonth: integrity.recordedPaymentMonth ?? row.paymentMonth,
+        month: integrity.recordedMonth ?? row.month,
+        packageMonths: Array.isArray(integrity.rawPackageMonths) ? [...integrity.rawPackageMonths] : [],
+        accountingMonths: Array.isArray(integrity.rawAccountingMonths) ? [...integrity.rawAccountingMonths] : [],
+        components: parts.map(part => ({ ...part })),
+    };
+    const projected = accountingComponents(sanitized);
+    const receiptMonths = getFinancialReceiptMonths(sanitized, projected);
+    if (!projected.length || !receiptMonths?.length) return null;
+    if (sanitized.accountingMonths.length) {
+        const expected = [...new Set(sanitized.accountingMonths.map(monthKey).filter(Boolean))].sort();
+        if (expected.length !== receiptMonths.length || expected.some((month, index) => month !== receiptMonths[index])) return null;
+    }
+    return { row:sanitized, components:projected, months:receiptMonths };
+}
+
+/**
+ * Dashboard-only read projection. This never repairs a receipt or authorizes a write.
+ * Quarantined rows are accepted only for identity-only Exam issues whose amount,
+ * accounting months, component allocation and branch remain exactly provable.
+ */
+export function getDashboardDisplayAccountingProjection(tx) {
+    const issueCode = String(tx?.financialIntegrityR14?.code || '');
+    const hintedMonths = dashboardDisplayMonthHints(tx);
+    if (!tx) return { displaySafe:false, reason:'missing-row', issueCode, affectedMonths:hintedMonths,
+        amountResolved:false, branchResolved:false, allocationResolved:false };
+    if (!tx.financialIntegrityR14) {
+        const components = accountingComponents(tx);
+        const months = getFinancialReceiptMonths(tx, components) || [];
+        const branchResolved = !!String(tx.branch || '').trim();
+        const displaySafe = components.length > 0 && months.length > 0 && branchResolved;
+        return { displaySafe, reason:displaySafe ? 'canonical-accounting' : 'canonical-accounting-unresolved', issueCode:'',
+            affectedMonths:months.length ? months : hintedMonths, row:displaySafe ? tx : null, components,
+            amountResolved:components.length > 0, branchResolved, allocationResolved:months.length > 0 };
+    }
+    const recovered = dashboardDisplayIntegrityComponents(tx);
+    if (!recovered) return { displaySafe:false,
+        reason:DASHBOARD_DISPLAY_IDENTITY_ISSUES.has(issueCode) ? 'identity-issue-accounting-unresolved' : 'financial-integrity-unsafe',
+        issueCode, affectedMonths:hintedMonths, row:null, components:[], amountResolved:false,
+        branchResolved:!!String(tx.branch || '').trim(), allocationResolved:false };
+    return { displaySafe:true, reason:'identity-only-display-recovery', issueCode,
+        affectedMonths:recovered.months, row:recovered.row, components:recovered.components,
+        amountResolved:true, branchResolved:true, allocationResolved:true };
+}
+
 /** Months evidenced by the actual receipt, independent of cached lookup fields. */
 export function getFinancialReceiptMonths(row, parts = accountingComponents(row)) {
     const booking = getFinancialBookingMonth(row);

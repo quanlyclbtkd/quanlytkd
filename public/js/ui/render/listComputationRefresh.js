@@ -43,7 +43,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     isFinanceSemanticSourceFresh,
-} from "./computation/financeRenderer.js?v=a9r18-r13a8-runtime-integration-20261215";
+} from "./computation/financeRenderer.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
