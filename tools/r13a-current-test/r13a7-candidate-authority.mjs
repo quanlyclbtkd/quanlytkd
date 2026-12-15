@@ -9,13 +9,13 @@ import { affectedModules, buildImportGraph, buildTag, cacheToken } from '../v11r
 import { trialRequested } from '../r15-cancellation/test-authority.mjs';
 import { R13A6_RUNTIME_SHA256 } from './r13a6-candidate-authority.mjs';
 
-export const R13A7_RUNTIME_SHA256 = 'acbd58c86378314b2de0f00af1a71ec51b4250ffc1bf6f32758c80e379f3a40b';
+export const R13A7_RUNTIME_SHA256 = '284aaacfe696dbf19b3b3fe70699c4fe8c0319305fa3e6db24412be8e030cab8';
 export const R13A7_CACHE_TOKEN = 'a9r18-r13a7-exam-payment-reconciliation-20261215';
-export const R13A7_MANIFEST = 'tools/r13a-current-test/R13A7_EXAM_PAYMENT_RECONCILIATION_AUTO_SELECT_CANDIDATE_MANIFEST.json';
-const manifestHash = 'd353f7896a379fcf5feb9c9610bb04b4cf73c88f26b52d8252d9ce6ced40cf4d';
+export const R13A7_MANIFEST = 'tools/r13a-current-test/R13A7_EXAM_POSITIVE_PAYMENT_AUTO_SELECT_CANDIDATE_MANIFEST.json';
+const manifestHash = 'a2d742c7076d8ab7ba13607633fb546d998901853ebe54919c9cadc0544cb578';
 const parentManifest = 'tools/r13a-current-test/R13A6_EXAM_QUARTER_COMPLETENESS_CANDIDATE_MANIFEST.json';
 const parentManifestHash = 'ba3f69be06ed9992688a56048a846aa5e8efff79a143739f5493226cdc8ebb53';
-const id = 'R13A7_EXAM_PAYMENT_RECONCILIATION_AUTO_SELECT_STATIC_TEST_ONLY';
+const id = 'R13A7_EXAM_POSITIVE_PAYMENT_AUTO_SELECT_STATIC_TEST_ONLY';
 const flags = {
     testOnly:true, releaseAuthorized:false, productionDeployAuthorized:false,
     stagingPromotionAuthorized:false, cutoverAuthorized:false, writeAuthorized:false,
@@ -97,7 +97,7 @@ export function verifyR13A7CandidateTest(root, callerURL) {
             manifestSHA256:manifestHash, appSHA256:actual['app.js'],
             indexesSHA256:m.indexesSHA256, coachAssignmentContract:m.coachAssignmentContract, ...flags,
         }),
-        scope:'r13a7-exam-payment-reconciliation-static-test-only',
+        scope:'r13a7-exam-positive-payment-auto-select-static-test-only',
     });
 }
 

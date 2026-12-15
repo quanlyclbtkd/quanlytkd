@@ -2,7 +2,7 @@
 import fs from 'node:fs';import path from 'node:path';import assert from 'node:assert/strict';
 import {buildImportGraph,cacheToken,buildTag} from '../v11r2/import-graph.mjs';
 import {runtimeHash} from '../v11r2/cutover.mjs';
-import {R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A7_CACHE_TOKEN,R13A5_CACHE_TOKEN,R13A6_CACHE_TOKEN} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
+import {R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A5_CACHE_TOKEN,R13A6_CACHE_TOKEN,R13A7_CACHE_TOKEN} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 const root=process.cwd(); const attendanceToken='a9r18-r13a2c-attendance-excel-reader-compat-20261211'; const financeParentToken='a9r18-r13a2d-finance-verified-profile-guard-20261211'; const old='a9r18-r15-1-finance-delete-rules-r11-20261208';
 const entryToken=runtimeHash(root)===R13A7_RUNTIME_SHA256?R13A7_CACHE_TOKEN:runtimeHash(root)===R13A6_RUNTIME_SHA256?R13A6_CACHE_TOKEN:runtimeHash(root)===R13A5_RUNTIME_SHA256?R13A5_CACHE_TOKEN:runtimeHash(root)===R13A4_RUNTIME_SHA256?'a9r18-r13a4-quickpay-evidence-20261214':(runtimeHash(root)===R13A2D_RUNTIME_SHA256||runtimeHash(root)===R13A3_RUNTIME_SHA256)?financeParentToken:attendanceToken;
 const g=buildImportGraph(root); const edge=(from,to)=>g.edges.find(e=>e.from===from&&e.to===to);

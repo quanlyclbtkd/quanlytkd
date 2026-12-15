@@ -27,18 +27,17 @@ function blocked(f, reason) {
     const value=f.ready();
     assert.equal(value.ready,false);
     assert.equal(value.reason,reason);
-    assert.equal(value.byProfile ?? null,null);
+    assert.equal(value.positiveByProfile ?? null,null);
     return value;
 }
 function ready(f,count) {
     const value=f.ready();
     assert.equal(value.ready,true,value.reason);
     assert.equal(value.reason,'ready');
-    assert.equal(value.ledger.count,count);
+    assert.equal(value.positiveProfileCount,count);
     assert.equal(value.paymentSourcesComplete,true);
-    assert.equal(value.profilesComplete,true);
-    assert.equal(value.paymentIssueCount,0);
-    assert.equal(value.duplicateCount,0);
+    assert.equal(value.profileAuthorityComplete,true);
+    assert.equal(value.paymentFreshness,'CURRENT');
     return value;
 }
 function markCancelled(row) {
@@ -118,6 +117,15 @@ function extendProfiles(f,id,bits={}) {
 }
 
 try {
+    await test('00 Quarter boundaries map to the required quarter',async()=>{
+        const f=await setup(0);
+        for (const [month,expected] of [
+            ['2026-01','2026-Q1'],['2026-02','2026-Q1'],['2026-03','2026-Q1'],
+            ['2026-04','2026-Q2'],['2026-05','2026-Q2'],['2026-06','2026-Q2'],
+            ['2026-07','2026-Q3'],['2026-08','2026-Q3'],['2026-09','2026-Q3'],
+            ['2026-10','2026-Q4'],['2026-11','2026-Q4'],['2026-12','2026-Q4'],
+        ]) assert.equal(f.finance.examQuarterForMonth(month),expected);
+    });
     await test('01 Complete payment plus a failed expense source is ready',async()=>{
         const f=await setup(3,failExpense);
         const view=await f.read();
@@ -132,6 +140,20 @@ try {
         assert.equal(view.ledger.issues.length,1);
         assert.deepEqual([view.queryComplete,view.verifiedComplete],[true,false]);
         ready(f,1);
+    });
+    await test('02A Mandatory proof: full report partial plus one ambiguous issue still selects three positive profiles',async()=>{
+        const f=await setup(4,{...failExpense,prepareRows:rows=>{
+            Object.assign(rows[3],{financialIntegrityR14:{code:'R14_AMBIGUOUS_FIXTURE',possibleExamPayment:true}});
+        }});
+        const view=await f.read();
+        assert.equal(view.verifiedComplete,false);
+        assert(view.ledger.issues.length>0);
+        const value=ready(f,3);
+        assert.equal(value.ambiguousIssueCount,1);
+        assert.equal(value.positiveProfileCount,3);
+        return {proof:{fullQuarterVerifiedComplete:view.verifiedComplete,ledgerIssueCount:view.ledger.issues.length,
+            paymentSourcesComplete:value.paymentSourcesComplete,profileAuthorityComplete:value.profileAuthorityComplete,
+            positiveProfileCount:value.positiveProfileCount,ambiguousIssueCount:value.ambiguousIssueCount,autoSelectReady:value.ready}};
     });
     await test('03 An incomplete payment source cannot prove absence',async()=>{
         const f=await setup(1,{page:errorFor('examPeriod')});
@@ -154,7 +176,7 @@ try {
         const f=await setup(1,failExpense);
         await f.read();
         const value=ready(f,1);
-        Date.now=()=>value.verifiedAt+60_001;
+        Date.now=()=>value.paymentCheckedAt+60_001;
         blocked(f,'quarter-stale');
     });
     await test('07 Retained payment display evidence never authorizes selection',async()=>{
@@ -168,29 +190,49 @@ try {
         assert.equal(view.ledger.count,2);
         blocked(f,'payment-source-incomplete');
     });
-    await test('08 Duplicate active payment blocks readiness',async()=>{
-        const f=await setup(1,{prepareRows:rows=>rows.push({...rows[0],id:'tx-receipt-duplicate'})});
+    await test('08 Valid duplicate receipts stay READY and both remain positive evidence',async()=>{
+        const f=await setup(1,{prepareRows:rows=>rows.push({...rows[0],id:'tx-receipt-duplicate',examTargetBelt:'Đai đỏ - Cấp 4'})});
         await f.read();
-        assert.equal(blocked(f,'payment-duplicate').duplicateCount,1);
+        const value=ready(f,1);
+        assert.equal(value.duplicateCount,1);
+        assert.deepEqual(value.positiveByProfile['p-0001'].map(row=>row.id).sort(),['tx-0001','tx-receipt-duplicate']);
     });
-    await test('09 Missing belt, invalid amount or missing profile each blocks readiness',async()=>{
-        for (const change of [{currentBeltAtPayment:''},{amount:-1},{profileId:'p-missing'}]) {
-            const f=await setup(1,{prepareRows:rows=>Object.assign(rows[0],change)});
-            if (change.profileId) delete f.store.profiles[change.profileId];
+    await test('09 Issue-only and ambiguous rows are unpaid but never block the action',async()=>{
+        for (const [prepareRows,dropProfile] of [
+            [rows=>Object.assign(rows[0],{financialIntegrityR14:{code:'R14_DEMO',possibleExamPayment:true}}),false],
+            [rows=>Object.assign(rows[0],{amount:-1,examAmount:-1}),false],
+            [rows=>Object.assign(rows[0],{profileId:'p-missing'}),true],
+        ]) {
+            const f=await setup(1,{prepareRows});
+            if (dropProfile) delete f.store.profiles['p-missing'];
             await f.read();
-            assert.equal(blocked(f,'payment-issue').paymentIssueCount,1);
+            const value=ready(f,0);
+            assert.equal(Object.keys(value.positiveByProfile).length,0);
         }
+    });
+    await rosterTest('09A Mandatory proof: ambiguous-only evidence is READY, unpaid and selects zero',async()=>{
+        const f=await setup(1,{prepareRows:rows=>Object.assign(rows[0],{financialIntegrityR14:{code:'R14_AMBIGUOUS_ONLY',possibleExamPayment:true}})});
+        return [f];
+    },(f,r)=>{
+        const value=ready(f,0);
+        assert.equal(value.ambiguousIssueCount,1);
+        assert.equal(f.label('p-0001'),'Chưa đóng phí');
+        assert.equal(r.roster.selectPaid(),true);
+        assert.deepEqual(r.ids(),[]);
+        return {proof:{positiveProfileCount:value.positiveProfileCount,ambiguousIssueCount:value.ambiguousIssueCount,
+            paymentSourcesComplete:value.paymentSourcesComplete,profileAuthorityComplete:value.profileAuthorityComplete,
+            autoSelectReady:value.ready,selectedCount:r.ids().length,label:f.label('p-0001')}};
     });
     await test('10 A cancelled receipt counts physically and shows verified unpaid',async()=>{
         const f=await setup(1,{prepareRows:rows=>markCancelled(rows[0])});
         assert.equal((await f.read()).queries[0].unique,1);
-        assert.equal(ready(f,0).ledger.cancelledByProfile['p-0001'].id,'tx-0001');
-        assert.equal(f.label('p-0001'),'Chưa đóng lệ phí thi (đã hủy phiếu cũ)');
+        assert.equal(ready(f,0).positiveByProfile['p-0001'],undefined);
+        assert.equal(f.label('p-0001'),'Chưa đóng phí');
     });
     await test('11 Recollecting after cancellation restores paid status',async()=>{
         const f=await setup(1,{prepareRows:rows=>{rows.push({...rows[0],id:'tx-recollected'});markCancelled(rows[0]);}});
         await f.read();
-        assert.equal(ready(f,1).byProfile['p-0001'].id,'tx-recollected');
+        assert.equal(ready(f,1).positiveByProfile['p-0001'][0].id,'tx-recollected');
         assert.equal(f.label('p-0001'),'Đã nộp');
     });
     await test('12 An athlete without a receipt is verified unpaid after reconciliation',async()=>{
@@ -198,17 +240,17 @@ try {
         extendProfiles(f,'manual');
         await f.read();
         ready(f,0);
-        assert.equal(f.label('manual'),'Chưa đóng lệ phí thi');
+        assert.equal(f.label('manual'),'Chưa đóng phí');
     });
     await test('13 An unconfirmed athlete is shown as reconciling',async()=>{
         const f=await setup(0);
         extendProfiles(f,'manual');
-        assert.equal(f.label('manual'),'Đang đối soát phiếu thu…');
+        assert.equal(f.label('manual'),'Đang xác minh trạng thái phí');
     });
     await test('14 A mixed tuition and exam payment is recognized',async()=>{
         const f=await setup(1,{prepareRows:rows=>Object.assign(rows[0],{type:'Thu gộp',paymentKind:'bundle',amount:350000})});
         await f.read();
-        assert.equal(ready(f,1).byProfile['p-0001'].amount,250000);
+        assert.equal(ready(f,1).positiveByProfile['p-0001'][0].amount,250000);
     });
     for(const [name,change,skip] of [
         ['15 Wrong source belt',{currentBeltAtPayment:'Đai trắng - Cấp 10'},false],
@@ -227,9 +269,9 @@ try {
         const f=await setup(1,{expenseOverlap:true,...failExpense});
         await f.read();
         const value=ready(f,1);
-        assert.deepEqual(Object.keys(value.byProfile),['p-0001']);
-        assert(Object.isFrozen(value)&&Object.isFrozen(value.ledger)&&Object.isFrozen(value.byProfile['p-0001']));
-        assert.throws(()=>{value.byProfile.extra={};},TypeError);
+        assert.deepEqual(Object.keys(value.positiveByProfile),['p-0001']);
+        assert(Object.isFrozen(value)&&Object.isFrozen(value.positiveByProfile)&&Object.isFrozen(value.positiveByProfile['p-0001']));
+        assert.throws(()=>{value.positiveByProfile.extra={};},TypeError);
     });
     await test('19 Late full Profiles unlock payment from RAM without promoting the report',async()=>{
         const f=await setup(3,failExpense);
@@ -256,12 +298,17 @@ try {
         const selection=r.roster.getSelection();
         assert(selection.canUse(selection.ids));
     });
-    await rosterTest('22 View-only differences leave the paid selection usable',basic,(f,r)=>{
+    await rosterTest('22 Expense-only mutations do not invalidate paid selection authority',basic,(f,r)=>{
         assert(r.roster.selectPaid());
         const saved=r.roster.getSelection();
-        f.store.profiles['p-0001'].displayName='Updated name';
-        f.authority.authoritySnapshotVersion++;
-        f.project();
+        const before=f.ready();
+        const previous=[...f.seed,{id:'exp-only',type:'Chi phí kỳ thi',amount:1000,txMonth:'2026-10'}];
+        const next=previous.map(row=>row.id==='exp-only'?{...row,amount:2000}:row);
+        assert.equal(f.finance.examEvidenceAffectedBy(previous,next),true);
+        const after=f.ready();
+        assert.equal(after.ready,true);
+        assert.equal(after.paymentObservation,before.paymentObservation);
+        assert.equal(after.evidenceRevision,before.evidenceRevision);
         r.render();
         assert(saved.canUse(saved.ids));
         assert.deepEqual(r.ids(),saved.ids);
@@ -340,16 +387,13 @@ try {
         assert.equal(await f.finance.loadExamQuarterForReport(quarter,()=>{}),view);
         ready(f,2);
     });
-    await test('34 Wrong sealed count and missing legacy lanes fail closed',async()=>{
+    await test('34 Wrong sealed count and incomplete required legacy lane fail closed',async()=>{
         const sealed=await setup(1,{sealed:2});
         await sealed.read();
         blocked(sealed,'payment-source-count-mismatch');
         const legacy=await setup(1,{legacyOverlap:true,page:errorFor('examTitle')});
         await legacy.read();
         blocked(legacy,'payment-source-incomplete');
-        const unverified=await setup(1,{legacyOverlap:true});
-        await unverified.read();
-        assert.equal(blocked(unverified,'payment-coverage-unverified').paymentSourcesComplete,true);
     });
     await test('35 An expense-only deadline leaves a verified payment proof',async()=>{
         const hold=pause();
@@ -373,7 +417,7 @@ try {
         const read=f.read();
         await hold.started;
         await read;
-        blocked(f,'quarter-sdk-draining');
+        blocked(f,'quarter-timeout-draining');
         assert.equal(f.mock.inFlight,1);
         hold.release();
     });
@@ -399,7 +443,7 @@ try {
         await f.read();
         ready(f,2);
         assert(f.finance.examEvidenceAffectedBy(records(2),records(2).map(row=>({...row,examTargetBelt:'Đai đỏ - Cấp 4'}))));
-        blocked(f,'quarter-stale');
+        blocked(f,'payment-changed');
     });
     if(output) fs.writeFileSync(output,JSON.stringify({status:'PASS',runtimeSHA256:runtimeHash(source),tests},null,2)+'\n');
     console.log('R13-A7 PAYMENT READINESS PASS '+tests.length);

@@ -8432,7 +8432,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
         }
 
         const readiness = service.getExamAutoSelectReadiness();
-        return readiness.ready ? { enabled:true, reason:'ready', message:'', readiness } : blocked(readiness.reason);
+        return readiness.ready ? { enabled:true, reason:'ready', message:'', readiness } : { ...blocked(readiness.reason), readiness };
     }
 
     function renderExamAutoSelectAction(action) {

@@ -14,6 +14,7 @@ function block(source, start, end) {
 }
 const bridgeCode = block(app, '    function getExamAutoSelectActionState()', '    window.toggleAllExam =');
 const ownerCode = block(roster, 'function selectPaid(', 'function toggleAll(');
+const identityCode = block(roster, 'function sameReadinessIdentity(', 'function paidMatches(');
 const matchCode = block(roster, 'function paidMatches(', 'function currentSelection(');
 const rosterFilters = block(roster, 'function updateFilters(', 'function paidMatches(');
 const belt = 'Đai vàng - Cấp 7', next = 'Đai xanh lá - Cấp 6';
@@ -21,7 +22,7 @@ const period = '2026-Q4', month = '2026-12';
 const statusMarkup = html.match(/<p id="examAutoSelectStatus"[^>]*>/u)?.[0] || '';
 const statusText = new Map([...statusMarkup.matchAll(/(data-[a-z-]+)="([^"]+)"/gu)].map(([, key, value]) => [key, value]));
 const current = overrides => ({
-    period, ready:true, reason:'ready', contextKey:'demo-scope', evidenceRevision:1, byProfile:{},
+    period, ready:true, reason:'ready', contextKey:'demo-scope', evidenceRevision:1, paymentObservation:1, profileAuthorityToken:'profiles-1', positiveByProfile:{},
     ...overrides,
 });
 
@@ -54,7 +55,7 @@ function fixture() {
         FinanceService:finance, state:model, syncSelection:v=>syncs.push(v),
         scope:q=>q, selectedBranch:()=> 'all', normalize:s=>s || '',
     });
-    vm.runInContext(matchCode + ownerCode + bridgeCode, sandbox);
+    vm.runInContext(identityCode + matchCode + ownerCode + bridgeCode, sandbox);
     const select = sandbox.selectPaid;
     window.ExamRoster = { selectPaid:v=>{ownerCalls++;return select(v);} };
     return {window, finance, navigator, model, selection, paid, status, upgrade, preview, filters, toasts, syncs,
@@ -79,9 +80,10 @@ const cases = [
         ['incomplete payment source', 'payment-source-incomplete', /Chưa xác minh đủ/u],
         ['missing physical IDs', 'payment-source-count-mismatch', /chưa khớp/u],
         ['offline', 'quarter-offline', /ngoại tuyến/u],
-        ['timeout with drain', 'quarter-sdk-draining', /chờ máy chủ/u],
+        ['timeout with drain', 'quarter-timeout-draining', /chờ lượt đọc/u],
         ['timeout without drain', 'quarter-timeout', /quá thời gian/u],
-        ['payment duplicate', 'payment-duplicate', /phiếu lệ phí thi trùng/u],
+        ['payment changed', 'payment-changed', /vừa thay đổi/u],
+        ['invalid payment page', 'payment-invalid-page', /không hợp lệ/u],
         ['profiles loading', 'profiles-loading', /danh sách võ sinh/u],
         ['profiles pending', 'profiles-pending-write', /đồng bộ thay đổi/u],
         ['profiles context change', 'profiles-context-mismatch', /phiên hiện tại/u],
@@ -117,16 +119,16 @@ for (const [name, prepare, message] of cases) {
 {
     const f=fixture();
     const paid = { beltAtPayment:belt, targetBelt:next };
-    const byProfile = { right:paid, wrongSource:{...paid,beltAtPayment:'other'}, wrongTarget:{...paid,targetBelt:'other'}, upgraded:paid };
+    const positiveByProfile = { right:[paid], wrongSource:[{...paid,beltAtPayment:'other'}], wrongTarget:[{...paid,targetBelt:'other'}], upgraded:[paid] };
     for (const id of ['right','wrongSource','wrongTarget','upgraded','unpaid']) {
         f.model.eligible.set(id,{profile:{justUpgraded:id==='upgraded'}});
     }
     for (let index=0;index<43;index++) {
         const id='page-'+index;
-        byProfile[id]=paid;
+        positiveByProfile[id]=[paid];
         f.model.eligible.set(id,{profile:{}});
     }
-    f.setReadiness(current({byProfile:{...byProfile,outsideFilter:paid}}));
+    f.setReadiness(current({positiveByProfile:{...positiveByProfile,outsideFilter:[paid]}}));
     assert.equal(f.pick(),true);
     assert.equal(f.calls(),1);
     assert.deepEqual(f.ids(),['right',...Array.from({length:43},(_,i)=>'page-'+i)]);
@@ -138,13 +140,13 @@ for (const [name, prepare, message] of cases) {
     const f=fixture();
     assert.equal(f.pick(),true);
     assert.deepEqual(f.ids(),[]);
-    assert.match(f.toasts[0],/Chưa có chứng từ/u);
+    assert.match(f.toasts[0],/Chưa có võ sinh đã đóng phí/u);
     console.log('PASS validated zero matching profiles');
 }
 for (const timing of ['during render','during candidate scan']) {
     const f=fixture();
     f.model.eligible.set('paid',{profile:{}});
-    f.setReadiness(current({byProfile:{paid:{beltAtPayment:belt,targetBelt:next}}}));
+    f.setReadiness(current({positiveByProfile:{paid:[{beltAtPayment:belt,targetBelt:next}]}}));
     f.render();
     const expire=()=>f.setReadiness(current({ready:false,reason:'quarter-stale'}));
     if (timing==='during render') f.window.renderExamList=expire;
@@ -165,13 +167,13 @@ assert.match(html,/<p id="examAutoSelectStatus"[^>]*aria-live="polite"[^>]*>Ch�
 assert.match(html,/#selectPaidExamStudents:disabled\s*\{[^}]*cursor:not-allowed/u);
 assert.match(rosterFilters,/row\.belt === belt/);
 assert.match(rosterFilters,/row\.branch === branch/);
-assert.match(matchCode,/readiness\.byProfile/);
+assert.match(matchCode,/readiness\.positiveByProfile/);
 assert.match(bridgeCode,/service\.getExamAutoSelectReadiness\(\)/);
 assert.match(ownerCode,/FinanceService\.getExamAutoSelectReadiness\(\)/);
-assert.match(ownerCode,/live\.evidenceRevision === readiness\.evidenceRevision/);
+assert.match(ownerCode,/sameReadinessIdentity\(readiness, live\)/);
 assert.doesNotMatch(bridgeCode+ownerCode+matchCode,/verifiedComplete|getExamQuarterView/);
-assert.match(matchCode,/receipt\.beltAtPayment/);
-assert.match(matchCode,/receipt\.targetBelt/);
+assert.match(matchCode,/receipt\?\.beltAtPayment/);
+assert.match(matchCode,/receipt\?\.targetBelt/);
 assert.match(matchCode,/isNewlyUpgradedExamStudent/);
 assert(!/\b(?:getDoc(?:s|FromServer|sFromServer)?|onSnapshot|writeBatch|runTransaction|loadExamQuarterEvidence|requestExamQuarterRefresh)\s*\(/u
     .test(bridgeCode+ownerCode));

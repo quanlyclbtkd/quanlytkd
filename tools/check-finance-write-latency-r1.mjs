@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {parse} from './v11r2/vendor/acorn.mjs';
 import { checkerFinancialAuthority } from './r15-cancellation/test-authority.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A5_MANIFEST,R13A6_MANIFEST,R13A7_RUNTIME_SHA256,R13A7_MANIFEST, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A5_MANIFEST,R13A6_MANIFEST,R13A7_MANIFEST, verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 
 // Same executable assertions run against the untouched parent and candidate.
 const root = path.resolve(process.env.FINANCE_LATENCY_SOURCE_ROOT || process.cwd());

@@ -16,8 +16,8 @@ async function a7Observe(page) {
             expenseComplete:full?.queries?.find(query=>query.source==='exam-expense-month')?.complete,
             fullFailure:full?.readFailure, fullDraining:full?.sdkDraining===true,
             readiness:ready ? {ready:ready.ready,reason:ready.reason,revision:ready.evidenceRevision,
-                paymentSourcesComplete:ready.paymentSourcesComplete,profilesComplete:ready.profilesComplete,
-                issues:ready.paymentIssueCount,duplicates:ready.duplicateCount,count:ready.ledger?.count} : null,
+                paymentSourcesComplete:ready.paymentSourcesComplete,profilesComplete:ready.profileAuthorityComplete,
+                issues:ready.ambiguousIssueCount,duplicates:ready.duplicateCount,count:ready.positiveProfileCount} : null,
             profilesComplete:profile.fullAuthorityComplete,profilesServerConfirmed:profile.authorityServerConfirmed,
             profilesFreshness:profile.authorityFreshness,profilesPendingWrites:profile.authorityHasPendingWrites,
             disabled:button.disabled,
@@ -109,7 +109,7 @@ async function a7BrowserCase(device) {
     assert.equal(observed.profilesComplete,true);
     if (a7Case==='payment-incomplete') {
         assert.equal(observed.readiness.ready,false);
-        assert(observed.rows.every(row=>row.label.startsWith('Đang đối soát phiếu thu')||row.label.startsWith('Chưa đối soát xong')));
+        assert(observed.rows.every(row=>row.label==='Đang xác minh trạng thái phí'));
     } else if (a7Red) {
         a7VerifyLabels(observed,3,'Chưa đóng phí',9);
         assert.equal(observed.disabled,true);
@@ -118,7 +118,7 @@ async function a7BrowserCase(device) {
         assert.equal(observed.expenseComplete,false);
         assert.equal(observed.readiness.ready,true);
         assert.equal(observed.readiness.paymentSourcesComplete,true);
-        a7VerifyLabels(observed,3,'Chưa đóng lệ phí thi',9);
+        a7VerifyLabels(observed,3,'Chưa đóng phí',9);
     }
     const action=await a7Choose(page,!observed.disabled);
     assert.deepEqual(action.selected, observed.disabled?[]:['quick','race','scale-0002']);
@@ -126,14 +126,15 @@ async function a7BrowserCase(device) {
     if (a7Case==='expense-timeout') {
         const beforeRetry=await stats(page);
         await page.evaluate(()=>window.__a7ReleaseExpense());
-        await page.waitForFunction(revision=>{
+        await page.waitForFunction(()=>{
             const view=window.FinanceService.getExamQuarterView();
             const payment=window.FinanceService.getExamAutoSelectReadiness();
-            return !view.sdkDraining && payment.ready && payment.evidenceRevision!==revision;
-        },observed.readiness.revision);
+            return !view.sdkDraining && payment.ready;
+        });
         recovery={sdk:difference(beforeRetry,await stats(page)),state:await a7Observe(page)};
         assert.equal(recovery.state.fullVerified,false);
-        assert.deepEqual(recovery.state.selected,[]);
+        assert.equal(recovery.state.readiness.revision,observed.readiness.revision);
+        assert.deepEqual(recovery.state.selected,action.selected);
     }
     if (a7Case==='profiles-late') {
         const canConfirm=await page.evaluate(()=>{
