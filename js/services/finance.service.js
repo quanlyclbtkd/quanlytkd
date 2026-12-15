@@ -22,16 +22,17 @@ import { getLocalToday } from "../utils/format.js?v=production-security-trust-bo
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { decodeFinancialDocument, encodeFinancialDocument, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { accountingComponents, decodeFinancialDocument, encodeFinancialDocument, getFinancialComponentAmountForMonth, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
-    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
+    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
 import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, EXAM_LEGACY_CANCELLATION_REVISION, claimExamCancellation,
     matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r15-1-exam-cancel-ack-recovery-r12cd-20261210";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -205,6 +206,10 @@ function _expenseValid(data) {
 const _completeEvidenceFlights = new Set();
 let _activeMonthReader = null;
 let _verifiedMonthProjection = null;
+let _dashboardMonthProjection = null;
+let _dashboardMonthProjectionRevision = 0;
+let _dashboardMonthProjectionFlight = null;
+const _dashboardMonthProjectionMetrics = { triggerCount:0, active:0, peak:0, lastReason:'', lastResult:null };
 let _monthProjectionMutation = 0;
 const _evidenceMetrics = { requests: [], singleFlightHits: 0, reads: 0, activeSdk: 0, peakSdk: 0 };
 function _normalizeMonth(value) {
@@ -275,6 +280,61 @@ function _sameReceiptSet(listenerRows, serverRows) {
     if (byId.size !== serverRows.length) return false;
     return listenerRows.every(row => row?.id && !row.financialIntegrityR14
         && byId.get(row.id) === _receiptSignature(row) && byId.delete(row.id));
+}
+
+function _dashboardDisplayCoverage(ctx) {
+    const st = window.__store || {}, coverage = st.transactionCoverage || {}, evidence = coverage.pageEvidence;
+    if (!_evidenceContextCurrent(ctx) || ctx.readMode !== 'canonical') return { ok:false, reason:'context-stale' };
+    if (coverage.clubId !== ctx.clubId || coverage.month !== ctx.month || coverage.ready !== true
+        || coverage.complete !== true || coverage.pageServerComplete !== true || coverage.hitLimit === true
+        || coverage.readMode !== 'canonical' || st._activeTxReadMode !== 'canonical'
+        || evidence?.epoch !== st._activeTxProjectionEpoch || evidence?.meta?.canonical?.trusted !== true
+        || !Array.isArray(evidence?.rows?.canonical)) return { ok:false, reason:'transaction-source-incomplete' };
+    const rows = evidence.rows.canonical;
+    if (Number(coverage.sourceCounts?.canonical ?? rows.length) !== rows.length
+        || Number(coverage.mergedCount ?? rows.length) !== rows.length) return { ok:false, reason:'transaction-source-mismatch' };
+    return { ok:true, coverage, evidence, rows };
+}
+
+function _dashboardUnsafeRows(rows, month) {
+    const unsafe = [];
+    const seen = new Set();
+    for (const row of rows || []) {
+        if (!row?.id || seen.has(row.id) || row.financialIntegrityR14) { unsafe.push(row?.id || 'unknown'); continue; }
+        seen.add(row.id);
+        const parts = accountingComponents(row);
+        if (!parts.length) { unsafe.push(row.id); continue; }
+        let relevant = false, valid = true;
+        for (const part of parts) {
+            const amount = getFinancialComponentAmountForMonth(part, month);
+            if (!Number.isFinite(amount) || amount < 0) { valid = false; break; }
+            if (amount > 0) {
+                relevant = true;
+                if (!String(part?.branch || row.branch || '').trim()) { valid = false; break; }
+            }
+        }
+        if (!valid || (!relevant && Array.isArray(row.accountingMonths) && row.accountingMonths.includes(month))) unsafe.push(row.id);
+    }
+    return unsafe;
+}
+
+function _buildDashboardMonthProjection(ctx, reason) {
+    const source = _dashboardDisplayCoverage(ctx);
+    if (!source.ok) return { complete:false, code:'dashboard/' + source.reason, month:ctx.month, reason };
+    const unsafe = _dashboardUnsafeRows(source.rows, ctx.month);
+    if (unsafe.length) return { complete:false, code:'dashboard/unsafe-financial-rows', month:ctx.month, reason,
+        unsafeFinancialRows:unsafe.length, listenerEvidence:source.evidence };
+    const totals = computeMonthlyFinanceHistory(source.rows, [ctx.month])[ctx.month];
+    if (!totals || !Number.isFinite(totals.income) || !Number.isFinite(totals.expense)) {
+        return { complete:false, code:'dashboard/accounting-unresolved', month:ctx.month, reason, listenerEvidence:source.evidence };
+    }
+    const signatures = _receiptSignatures(source.rows);
+    if (!signatures) return { complete:false, code:'dashboard/source-signature-invalid', month:ctx.month, reason };
+    const rows = Object.freeze(source.rows.map(row => Object.freeze({ ...row })));
+    return Object.freeze({ complete:true, code:'dashboard/verified-display-proof', source:'server-complete-listener',
+        context:ctx, month:ctx.month, listenerEvidence:source.evidence, mutation:_monthProjectionMutation,
+        revision:++_dashboardMonthProjectionRevision, checkedAt:Date.now(), reason, unsafeFinancialRows:0, rows,
+        totals:Object.freeze({ ...totals }) });
 }
 
 function _monthReadGuard(contexts, stamps) {
@@ -1385,6 +1445,61 @@ export const FinanceService = {
     invalidateMonthProjection() {
         _monthProjectionMutation++;
         _verifiedMonthProjection = null;
+        _dashboardMonthProjection = null;
+    },
+
+    getDashboardMonthProjection({ month } = {}) {
+        const strict = this.getCurrentMonthProjection({ month });
+        if (strict?.complete) {
+            const totals = computeMonthlyFinanceHistory(strict.rows, [strict.context.month])[strict.context.month];
+            return { ...strict, source:'strict-current-month-projection', totals, unsafeFinancialRows:0 };
+        }
+        const ctx = _evidenceContext(month);
+        const proof = _dashboardMonthProjection;
+        const current = proof?.complete === true && proof.month === ctx.month && proof.mutation === _monthProjectionMutation
+            && proof.listenerEvidence === window.__store?.transactionCoverage?.pageEvidence
+            && _evidenceContextCurrent(proof.context) && proof.context.clubId === ctx.clubId && proof.context.readMode === ctx.readMode
+            && proof.context.evidenceEpoch === ctx.evidenceEpoch;
+        if (current) return { ...proof };
+        if (proof?.month === ctx.month && proof?.complete === false) return { ...proof };
+        return { complete:false, code:'dashboard/display-proof-missing', month:ctx.month, context:ctx, rows:[], totals:null };
+    },
+
+    verifyDashboardMonthProjection({ month, reason = 'dashboard-display-recovery' } = {}) {
+        const strict = this.getCurrentMonthProjection({ month });
+        if (strict?.complete) return Promise.resolve(this.getDashboardMonthProjection({ month }));
+        const ctx = _evidenceContext(month);
+        const source = _dashboardDisplayCoverage(ctx);
+        const canonicalRevision = source.ok ? Number(source.evidence?.meta?.canonical?.revision || 0) : 0;
+        const key = JSON.stringify([ctx.clubId,ctx.uid,ctx.month,ctx.readMode,ctx.evidenceEpoch ? 1 : 0,canonicalRevision,_monthProjectionMutation]);
+        if (_dashboardMonthProjectionFlight?.key === key) return _dashboardMonthProjectionFlight.promise;
+        _dashboardMonthProjectionMetrics.triggerCount++;
+        _dashboardMonthProjectionMetrics.lastReason = reason;
+        _dashboardMonthProjectionMetrics.active++;
+        _dashboardMonthProjectionMetrics.peak = Math.max(_dashboardMonthProjectionMetrics.peak,_dashboardMonthProjectionMetrics.active);
+        const promise = Promise.resolve().then(() => {
+            const proof = _buildDashboardMonthProjection(ctx, reason);
+            if (proof.complete && _evidenceContextCurrent(ctx) && proof.listenerEvidence === window.__store?.transactionCoverage?.pageEvidence
+                && proof.mutation === _monthProjectionMutation) _dashboardMonthProjection = proof;
+            else if (!proof.complete) _dashboardMonthProjection = Object.freeze({ ...proof, context:ctx, mutation:_monthProjectionMutation });
+            const result = this.getDashboardMonthProjection({ month });
+            _dashboardMonthProjectionMetrics.lastResult = result;
+            return result;
+        }).finally(() => {
+            _dashboardMonthProjectionMetrics.active = Math.max(0,_dashboardMonthProjectionMetrics.active - 1);
+            if (_dashboardMonthProjectionFlight?.promise === promise) _dashboardMonthProjectionFlight = null;
+        });
+        _dashboardMonthProjectionFlight = { key, promise };
+        return promise;
+    },
+
+    getDashboardMonthProjectionDiagnostics({ month } = {}) {
+        const projection = this.getDashboardMonthProjection({ month });
+        return Object.freeze({ month:projection.month || _normalizeMonth(month), complete:projection.complete === true,
+            source:projection.source || '', code:projection.code || '', unsafeFinancialRows:projection.unsafeFinancialRows || 0,
+            revision:projection.revision || null, triggerCount:_dashboardMonthProjectionMetrics.triggerCount,
+            flightPeak:_dashboardMonthProjectionMetrics.peak, inFlight:!!_dashboardMonthProjectionFlight,
+            lastReason:_dashboardMonthProjectionMetrics.lastReason });
     },
 
     async verifyCurrentMonthProjection({ month, serverReviewRevision = '', reason = '' } = {}) {

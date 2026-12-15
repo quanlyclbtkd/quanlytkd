@@ -58,7 +58,7 @@ function makeEnv({month='2026-08', clubId='club-A', generation=1, deferredGroups
   const activeTab={id:'tab_dashboard'};
   const getEl=(id)=>{
     if(id==='filterMonth'||id==='monthPicker') return filter;
-    if(!elements.has(id)) elements.set(id,{innerText:'',innerHTML:'',value:'',style:{},classList:{add(){},remove(){}}});
+    if(!elements.has(id)) elements.set(id,{innerText:'',innerHTML:'',textContent:'',value:'',style:{},classList:{add(){},remove(){}},querySelector(){return null;},insertAdjacentHTML(_where,html){this.innerHTML=html+this.innerHTML;}});
     return elements.get(id);
   };
   globalThis.document={
@@ -114,7 +114,7 @@ function makeEnv({month='2026-08', clubId='club-A', generation=1, deferredGroups
   };
   return {
     elements, filter, gateA, gateB,
-    setMonth(v){currentMonth=v; window.__store.selectedMonth=v},
+    setMonth(v){currentMonth=v; filter.value=v; window.__store.selectedMonth=v},
     setClub(id,gen){window.__store.clubId=id;window.__store.currentClubId=id;window.__verifiedAuthContextState.generation=gen},
     counts:()=>({getDocCount,getDocsCount,renderCount}),
     storage,
@@ -162,16 +162,16 @@ try {
   const env=makeEnv({month:'2026-07',deferredGroups:true});
   const mod=await import(pathToFileURL(path.resolve('js/modules/dashboard.js')).href+`?stale=${Date.now()}`);
   const a=mod.fetchHistoricalDashboardFallback('2026-07','month-A',{force:true});
-  await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   env.setMonth('2026-08');
   const b=mod.fetchHistoricalDashboardFallback('2026-08','month-B',{force:true});
-  await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   env.gateB.resolve();
   const br=await b;
   env.gateA.resolve();
   const ar=await a;
   const snap=mod.getDashboardCanonicalStatsSnapshot('2026-08');
-  check('dynamic stale month: newer month B is applied', br?.ready===true && snap.ready && snap.selectedMonth==='2026-08');
+  check('dynamic stale month: newer month B is applied', br?.ready===true && snap.ready && snap.selectedMonth==='2026-08', JSON.stringify({br,snap,counts:env.counts()}));
   check('dynamic stale month: late month A is dropped', ar?.stale===true && ar?.dropped===true);
   check('dynamic stale month: staleResultDropped increments', window.__sparkReadMetrics.dashboardStaleResultDropped===1);
   check('dynamic stale month: only B renders charts', env.counts().renderCount===1, JSON.stringify(env.counts()));
@@ -184,10 +184,10 @@ try {
   const env=makeEnv({month:'2026-08',clubId:'club-A',generation:1,deferredGroups:true});
   const mod=await import(pathToFileURL(path.resolve('js/modules/dashboard.js')).href+`?clubstale=${Date.now()}`);
   const a=mod.fetchHistoricalDashboardFallback('2026-08','club-A',{force:true});
-  await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   env.setClub('club-B',2);
   const b=mod.fetchHistoricalDashboardFallback('2026-08','club-B',{force:true});
-  await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   env.gateB.resolve(); await b;
   env.gateA.resolve(); const ar=await a;
   const snap=mod.getDashboardCanonicalStatsSnapshot('2026-08');

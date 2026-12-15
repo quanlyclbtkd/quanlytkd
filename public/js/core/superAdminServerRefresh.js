@@ -1,4 +1,4 @@
-import { hasVerifiedFinanceCacheCoverage } from "./clubStatsAutoCache.js?v=a9r18-r13a8-runtime-integration-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "./clubStatsAutoCache.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
 
 // js/core/superAdminServerRefresh.js
 // Phase 4K-6I-H — SuperAdmin Safe Server Summary Refresh

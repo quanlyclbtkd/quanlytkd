@@ -8416,35 +8416,36 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
     function getExamAutoSelectActionState() {
         const status = document.getElementById('examAutoSelectStatus');
-        const blocked = reason => ({
-            enabled: false, reason,
-            message: status?.getAttribute('data-' + reason) || 'Danh sách Thi đai chưa sẵn sàng.',
-        });
+        const messageFor = (reason, fallback) => status?.getAttribute('data-' + reason) || fallback;
+        const admin = window.userRole === 'admin';
         if (window.__examUpgradeInFlight) {
-            return blocked('upgrade-in-flight');
+            return { enabled:false, interactive:false, hardDisabled:true, reason:'upgrade-in-flight',
+                message:messageFor('upgrade-in-flight','Đang cập nhật cấp đai, vui lòng chờ hoàn tất.') };
         }
-        const belt = document.getElementById('exam_filter_belt')?.value;
-        if (!belt) {
-            return blocked('belt-required');
+        if (!admin) {
+            return { enabled:false, interactive:false, hardDisabled:true, reason:'action-not-allowed',
+                message:messageFor('action-not-allowed','Chỉ quản trị viên được dùng chức năng này.') };
         }
-        if (!window.BELT_NEXT?.[belt]) {
-            return blocked('no-next-belt');
-        }
-        const service = window.FinanceService;
-        if (typeof window.ExamRoster?.selectPaid !== 'function' || typeof service?.getExamAutoSelectReadiness !== 'function') {
-            return blocked('roster-not-ready');
-        }
-        if (window.userRole !== 'admin') {
-            return blocked('action-not-allowed');
-        }
-
-        const readiness = service.getExamAutoSelectReadiness();
-        return readiness.ready ? { enabled:true, reason:'ready', message:status?.getAttribute('data-ready') || 'Sẵn sàng tự chọn võ sinh đã đóng phí.', readiness } : { ...blocked(readiness.reason), readiness };
+        const belt = document.getElementById('exam_filter_belt')?.value || '';
+        const targetBelt = window.BELT_NEXT?.[belt] || '';
+        if (!belt) return { enabled:true, interactive:true, hardDisabled:false, reason:'belt-required',
+            message:'Chọn một cấp đai hiện tại rồi bấm Tự chọn. Nút luôn dùng các võ sinh Đã nộp đã biết trong RAM.' };
+        if (!targetBelt) return { enabled:true, interactive:true, hardDisabled:false, reason:'no-next-belt',
+            message:'Cấp đai này không có cấp tiếp theo để thăng.' };
+        const rosterReady = typeof window.ExamRoster?.selectPaid === 'function'
+            && typeof window.FinanceService?.getExamProfilePaymentPresentation === 'function';
+        const presentation = rosterReady ? window.FinanceService.getExamProfilePaymentPresentation() : null;
+        const knownPaid = presentation?.positiveProfileCount || 0;
+        return { enabled:true, interactive:true, hardDisabled:false, reason:rosterReady ? 'ready' : 'roster-not-ready',
+            message:rosterReady
+                ? `Tự chọn sử dụng các võ sinh đã được xác định Đã nộp hiện tại${knownPaid ? ` (${knownPaid})` : ''}.`
+                : 'Danh sách Thi đai đang khởi tạo. Bạn vẫn có thể bấm lại khi danh sách xuất hiện.',
+            presentation };
     }
 
     function renderExamAutoSelectAction(action) {
         const paid = document.getElementById('selectPaidExamStudents');
-        const disabled = !action.enabled;
+        const disabled = action?.hardDisabled === true;
         if (paid && paid.disabled !== disabled) paid.disabled = disabled;
         const status = document.getElementById('examAutoSelectStatus');
         if (status && status.textContent !== action.message) status.textContent = action.message;
@@ -8463,13 +8464,31 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
 
     window.selectPaidStudents = () => {
         const action = getExamAutoSelectActionState();
-        if (action.enabled && window.ExamRoster.selectPaid(action.readiness)) return true;
-
-        const current = action.enabled ? getExamAutoSelectActionState() : action;
-        const message = current.message || 'Danh sách Thi đai vừa thay đổi. Vui lòng kiểm tra lại trước khi tự chọn.';
-        renderExamAutoSelectAction({ ...current, message });
-        window.showToast?.(message);
-        return false;
+        if (action.hardDisabled) {
+            window.showToast?.(action.message);
+            return false;
+        }
+        const belt = document.getElementById('exam_filter_belt')?.value || '';
+        if (!belt) {
+            const message = 'Vui lòng chọn một cấp đai hiện tại trước khi tự chọn võ sinh đã đóng phí.';
+            renderExamAutoSelectAction({ ...action, message });
+            window.showToast?.(message);
+            return false;
+        }
+        if (!window.BELT_NEXT?.[belt]) {
+            const message = 'Cấp đai này không có cấp tiếp theo để thăng.';
+            renderExamAutoSelectAction({ ...action, message });
+            window.showToast?.(message);
+            return false;
+        }
+        if (typeof window.ExamRoster?.selectPaid !== 'function' || typeof window.FinanceService?.getExamProfilePaymentPresentation !== 'function') {
+            const message = 'Danh sách Thi đai chưa sẵn sàng. Vui lòng bấm lại khi danh sách xuất hiện.';
+            renderExamAutoSelectAction({ ...action, message });
+            window.showToast?.(message);
+            return false;
+        }
+        const presentation = window.FinanceService.getExamProfilePaymentPresentation();
+        return window.ExamRoster.selectPaid(presentation) === true;
     };
     window.toggleAllExam = source => window.ExamRoster?.toggleAll(source.checked);
 

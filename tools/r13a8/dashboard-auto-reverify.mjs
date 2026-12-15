@@ -79,7 +79,7 @@ assert.equal(window.FinanceService.getCurrentMonthProjection({month:MONTH}).comp
 const view=dashboard.getDashboardFinanceDisplay(MONTH); assert.ok(view && Number.isFinite(view.income) && Number.isFinite(view.expense)); pass('06 Dashboard cards recover');
 // 07 branch revenue source recovers when proof complete (runtime display gate)
 const dashSrc=fs.readFileSync(path.join(root,'js/modules/dashboard.js'),'utf8');
-assert.match(dashSrc,/verifiedBranches[^\n]*projection\?\.complete === true/); assert.match(dashSrc,/verifiedBranches \? bd\.income\.toLocaleString\(\)/); pass('07 branch revenue recovers');
+assert.match(dashSrc,/const projectionComplete = projection\?\.complete === true/); assert.match(dashSrc,/const verifiedBranches = projectionComplete && !!provenBranchFinance/); assert.match(dashSrc,/verifiedBranches \? bd\.income\.toLocaleString\(\)/); pass('07 branch revenue recovers');
 // 08 repeated renders/display reads create zero verification reads
 const before08=verifyCalls; for(let i=0;i<5;i++) dashboard.getDashboardFinanceDisplay(MONTH); assert.equal(verifyCalls,before08); pass('08 five renders create zero extra reads');
 // 09 concurrent triggers coalesce

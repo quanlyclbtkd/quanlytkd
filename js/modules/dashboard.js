@@ -25,10 +25,10 @@
  * ────────────────────────────────────────────────────────────────────────
  */
 
-import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
+import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
 import { escapeHtml } from '../utils/helpers.js';
 import { accountingComponents, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a8-runtime-integration-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
 import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r15-exam-cancellation-20261205";
 
 // ── Bridge helpers ────────────────────────────────────────────────
@@ -185,6 +185,37 @@ export function renderDashboardCharts(chartData) {
     }
 }
 
+function _dashboardBranchFinanceFromRows(rows, month, bCount) {
+    const result = {};
+    for (let bi = 1; bi <= bCount; bi++) result['CS' + bi] = { income:0, tuitionMap:{}, examFeeMap:{} };
+    for (const tx of rows || []) {
+        if (!tx || tx.financialIntegrityR14) return null;
+        const parts = accountingComponents(tx);
+        if (!parts.length) return null;
+        const inv = window.classifyInventoryFinanceTx?.(tx);
+        const txType = String(tx.type || '');
+        const expenseTx = txType === 'Chi phí' || txType === 'Chi phí kỳ thi' || txType.startsWith('Chi') || inv?.direction === 'expense';
+        if (expenseTx) continue;
+        for (const part of parts) {
+            const amount = getFinancialComponentAmountForMonth(part, month);
+            if (!Number.isFinite(amount) || amount < 0) return null;
+            if (amount <= 0) continue;
+            const branch = window.normalizeBranchCodeForStats?.(part.branch || tx.branch, bCount, {strict:true}) || '';
+            if (!result[branch]) return null;
+            const totals = result[branch];
+            totals.income += amount;
+            if (part.kind === 'tuition') {
+                const fee = Math.round(Number(part.amount || 0) / (part.packageMonths?.length || 1));
+                if (fee > 0) totals.tuitionMap[fee] = (totals.tuitionMap[fee] || 0) + 1;
+            } else if (part.kind === 'exam') {
+                const fee = Math.round(Number(part.amount || 0));
+                if (fee > 0) totals.examFeeMap[fee] = (totals.examFeeMap[fee] || 0) + 1;
+            }
+        }
+    }
+    return result;
+}
+
 // ════════════════════════════════════════════════════════════════
 // renderBranchStats — bảng thống kê per-cơ-sở
 // bStats: { CS1: { income, active, debt, tuitionMap, examFeeMap }, ... }
@@ -201,14 +232,21 @@ export function renderBranchStats(bStats) {
         return;
     }
     bsSec.style.display = '';
-    const projection = window.FinanceService?.getCurrentMonthProjection?.({ month:_currentDashboardSelectedMonth() });
-    const verifiedBranches = !window.FinanceService?.getCurrentMonthProjection || projection?.complete === true;
+    const dashboardMonth = _currentDashboardSelectedMonth();
+    const projection = window.FinanceService?.getDashboardMonthProjection?.({ month:dashboardMonth })
+        || window.FinanceService?.getCurrentMonthProjection?.({ month:dashboardMonth });
+    const projectionComplete = projection?.complete === true;
+    const provenBranchFinance = projectionComplete
+        ? _dashboardBranchFinanceFromRows(projection.rows, dashboardMonth, bCount) : null;
+    const verifiedBranches = projectionComplete && !!provenBranchFinance;
     let html = '';
     for (let bi = 1; bi <= bCount; bi++) {
         const bCode = 'CS' + bi;
         const bName = cfg['branchName' + bi] || ('Cơ sở ' + bi);
-        const bd    = bStats[bCode] || { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
-        const tuitionEntries = verifiedBranches ? Object.entries(bd.tuitionMap || {}).sort((a, b) => Number(b[0]) - Number(a[0])) : [];
+        const original = bStats[bCode] || { income: 0, active: 0, debt: 0, tuitionMap: {}, examFeeMap: {} };
+        const proven = provenBranchFinance?.[bCode];
+        const bd = proven ? { ...original, income:proven.income, tuitionMap:proven.tuitionMap, examFeeMap:proven.examFeeMap } : original;
+        const tuitionEntries = verifiedBranches && provenBranchFinance ? Object.entries(bd.tuitionMap || {}).sort((a, b) => Number(b[0]) - Number(a[0])) : [];
         const examView = window.FinanceService?.getExamQuarterView?.();
         const examBranch = examView?.verifiedComplete ? examView.ledger.branchMap[bCode] : null;
         const groupedFees = {};
@@ -1407,8 +1445,9 @@ function _applyCurrentMonthStatsFromPayload(payload) {
     const decision = _shouldApplyCanonicalCurrentMonth(payload);
     const metrics = _sparkReadMetrics();
     metrics.lastDashboardCurrentAuthority = decision.reason;
-    const proof = window.FinanceService?.getCurrentMonthProjection?.({ month:payload.selectedMonth });
-    const verified = proof?.complete ? computeMonthlyFinanceHistory(proof.rows, [payload.selectedMonth])[payload.selectedMonth] : null;
+    const proof = window.FinanceService?.getDashboardMonthProjection?.({ month:payload.selectedMonth })
+        || window.FinanceService?.getCurrentMonthProjection?.({ month:payload.selectedMonth });
+    const verified = proof?.complete ? (proof.totals || computeMonthlyFinanceHistory(proof.rows, [payload.selectedMonth])[payload.selectedMonth]) : null;
     if (!verified) {
         if (!_dashboardPreviousFinanceAllowed(stats, payload.clubId, payload.selectedMonth)) return false;
         // An aggregate may be stale for reconciliation and still valid as a
@@ -1440,9 +1479,10 @@ function _applyCurrentMonthStatsFromPayload(payload) {
 export function getDashboardFinanceDisplay(month = _currentDashboardSelectedMonth()) {
     const raw = window.__store?.transactionCoverage;
     if (raw?.month === month && raw.reason === 'financial-integrity-review') return null;
-    const proof = window.FinanceService?.getCurrentMonthProjection?.({ month });
+    const proof = window.FinanceService?.getDashboardMonthProjection?.({ month })
+        || window.FinanceService?.getCurrentMonthProjection?.({ month });
     if (proof?.complete) {
-        const item = computeMonthlyFinanceHistory(proof.rows, [month])[month];
+        const item = proof.totals || computeMonthlyFinanceHistory(proof.rows, [month])[month];
         return { income:item.income, expense:item.expense, inventoryProfit:item.inventoryIncome-item.inventoryExpense };
     }
     const snapshot = getDashboardCanonicalStatsSnapshot(month);
@@ -1526,7 +1566,7 @@ function _applyHistoricalDashboardPayload(payload, reason, requestToken) {
 async function _loadSparkHistoricalTransactions({ db, clubId, months, reason, assertCurrent }) {
     const { collection } = window._fb_init;
     const colRef = collection(db, 'clubs', clubId, 'transactions');
-    const evidence = await loadTransactionsForReportPeriod({colRef,months,reason,assertCurrent,allowPartial:true});
+    const evidence = await loadTransactionsForReportPeriod({colRef,months,reason,assertCurrent,allowPartial:true,dashboardDisplayRecovery:true});
     return {...evidence,queryGroups:evidence.sources.length+evidence.pointReadCount+evidence.countQueryCount};
 }
 
@@ -1550,6 +1590,10 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
     const clubId = String(store.clubId || store.currentClubId || '').trim();
     selMonth = String(selMonth || '').slice(0, 7);
     if (!clubId || !selMonth) return null;
+
+    // Dashboard-open recovery: reuse current server-complete listener evidence without
+    // any extra transaction read. Historical gaps still use the existing single-flight owner below.
+    try { await window.FinanceService?.verifyDashboardMonthProjection?.({month:selMonth,reason:reason || 'dashboard-open'}); } catch (_) {}
 
     _ensureDashboardFreshnessIdentity();
     const force = options.force === true || reason === 'force-reload';
@@ -1717,7 +1761,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
             const stats = mergedStats[month];
             return !stats?.coverage?.income || !stats?.coverage?.expense;
         });
-        const readableMissingMonths = missingFinanceMonths.filter(month=>!mergedStats[month]?.financeRejected);
+        const readableMissingMonths = [...missingFinanceMonths];
         const needsTxFallback = readableMissingMonths.length > 0;
         const unverifiedMonths = new Set(missingFinanceMonths);
 
@@ -1788,9 +1832,10 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                 active[idx] = stats.coverage?.active ? Number(stats.active) : 0;
                 monthStats[month] = {...stats,incomeTotal:null,expenseTotal:null,
                     source:'finance-history-incomplete',coverage:{...stats.coverage,income:false,expense:false}};
-                const proof = month === selMonth && window.FinanceService?.getCurrentMonthProjection?.({ month });
+                const proof = month === selMonth && (window.FinanceService?.getDashboardMonthProjection?.({ month })
+                    || window.FinanceService?.getCurrentMonthProjection?.({ month }));
                 if (proof?.complete) {
-                    const checked = computeMonthlyFinanceHistory(proof.rows, [month])[month];
+                    const checked = proof.totals || computeMonthlyFinanceHistory(proof.rows, [month])[month];
                     income[idx] = checked.income;
                     expense[idx] = checked.expense;
                     monthStats[month] = {...stats, incomeTotal:checked.income, expenseTotal:checked.expense,
@@ -1831,8 +1876,9 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                 };
                 metrics.lastDashboardCurrentAuthority = decision.reason;
 
-                const monthProof = window.FinanceService?.getCurrentMonthProjection?.({month});
-                const ram = monthProof?.complete ? computeMonthlyFinanceHistory(monthProof.rows, [month])[month] : null;
+                const monthProof = window.FinanceService?.getDashboardMonthProjection?.({month})
+                    || window.FinanceService?.getCurrentMonthProjection?.({month});
+                const ram = monthProof?.complete ? (monthProof.totals || computeMonthlyFinanceHistory(monthProof.rows, [month])[month]) : null;
                 const hasRamFinance = !!ram;
                 const hasRamMembers = !!currentMemberEvidence?.activeAvailable;
                 if (hasRamFinance) {
@@ -2090,7 +2136,9 @@ export function initDashboard() {
 
         // Ưu tiên dùng allTransactions nếu đã đủ
         const st = window.__store || {};
-        const existingTxs = Array.isArray(st.allTransactions) ? st.allTransactions : null;
+        const displayProof = window.FinanceService?.getDashboardMonthProjection?.({month});
+        const existingTxs = displayProof?.complete ? displayProof.rows
+            : (Array.isArray(st.allTransactions) ? st.allTransactions : null);
         const txs = existingTxs && existingTxs.length > 0
             ? existingTxs
             : await window.loadTransactionsForMonthsInclusive([month], 'dashboard-branch-full-month');
@@ -2242,6 +2290,31 @@ export function initDashboard() {
     window.renderBranchStats     = renderBranchStats;
     window.renderExamBranchFees  = renderExamBranchFees;
     window.updateSummaryNumbers  = updateSummaryNumbers;
+
+    window.debugDashboardFinanceAuthority = function() {
+        const selectedMonth = _currentDashboardSelectedMonth();
+        const months = _getDashboardMonthStrings(selectedMonth);
+        const snapshot = getDashboardCanonicalStatsSnapshot(selectedMonth);
+        const current = window.FinanceService?.getDashboardMonthProjection?.({month:selectedMonth});
+        const rows = months.map(month => {
+            const stat = snapshot?.monthStats?.[month] || {};
+            const projection = month === selectedMonth ? current : null;
+            return {
+                month,
+                strictProof: month === selectedMonth ? window.FinanceService?.getCurrentMonthProjection?.({month})?.complete === true : false,
+                dashboardProof: projection?.complete === true,
+                statsFinanceRejected: stat.financeRejected === true,
+                financialCoverageMarker: month === selectedMonth ? !!window.FinanceService?.getVerifiedFinancialMonthStamp?.(month) : !!stat?.publishedFinance?.stamp,
+                transactionSourceComplete: month === selectedMonth ? window.__store?.transactionCoverage?.pageServerComplete === true : stat?.coverage?.income === true,
+                unsafeFinancialRows: projection?.unsafeFinancialRows || 0,
+                recoveryReason: projection?.reason || projection?.code || stat?.source || '',
+                income: projection?.complete ? projection.totals?.income : (stat?.coverage?.income ? stat.incomeTotal : null),
+                expense: projection?.complete ? projection.totals?.expense : (stat?.coverage?.expense ? stat.expenseTotal : null),
+            };
+        });
+        console.table(rows);
+        return rows;
+    };
 
     // Module-level namespace (cho diagnostics và cross-module access)
     window._moduleDashboard = {

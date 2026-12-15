@@ -41,7 +41,7 @@ async function mountRoster(f){
   Object.assign(document,{getElementById:id=>elements[id]||null,createElement:()=>new Element(),createDocumentFragment:()=>new Element(),querySelectorAll:checkboxes});
   window.BranchIdentity={normalize:v=>v};window.BELT_NEXT={[belt]:target};window.isNewlyUpgradedExamStudent=(_id,p)=>p?.justUpgraded===true;
   window.__store._globalSearchTerm='';window.showToast=()=>{};window.ExamCancellationView={renderAction(){},renderHistory(){},renderCancelAction(){}};
-  const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a8-runtime-integration-20261215');
+  const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215');
   const methods=['getExamQuarterView','getExamAutoSelectReadiness','getExamProfilePaymentPresentation','getExamProfilePaymentState',
     'getExamCancellationCheckpoint','examQuarterForMonth','examUnpaidLabel','examWriteHoldMessage','examCancellationHoldMessage'];
   const originals=new Map();
@@ -82,16 +82,16 @@ async function mountRoster(f){
 {
   const f=await fixture(1,failExpense);assert.equal(f.ready().reason,'quarter-loading');await f.read();assert.equal(f.ready().ready,true);pass('06 profiles-first then quarter => auto enable');
 }
-// 07 all-belts keeps button disabled (action-state contract)
+// 07 all-belts remains clickable; belt validation moved to click contract in R13-A9R2
 {
   const app=fs.readFileSync(`${source}/app.js`,'utf8');const block=app.split('function getExamAutoSelectActionState()')[1].split('function renderExamAutoSelectAction')[0];
-  assert.match(block,/if \(!belt\)/);assert.match(block,/blocked\('belt-required'\)/);pass('07 all-belts keeps button disabled');
+  assert.match(block,/if \(!belt\).*enabled:true.*hardDisabled:false/s);pass('07 all-belts remains clickable');
 }
-// 08 selected belt enables when ready (action state consumes readiness only)
+// 08 selected belt does not depend on global readiness
 {
   const app=fs.readFileSync(`${source}/app.js`,'utf8');const block=app.split('function getExamAutoSelectActionState()')[1].split('function renderExamAutoSelectAction')[0];
-  assert.match(block,/getExamAutoSelectReadiness\(\)/);assert.match(block,/readiness\.ready \? \{ enabled:true/);assert.doesNotMatch(block,/verifiedComplete/);
-  pass('08 selected belt enables when ready');
+  assert.doesNotMatch(block,/getExamAutoSelectReadiness\(\)|verifiedComplete/);assert.match(block,/getExamProfilePaymentPresentation/);
+  pass('08 selected belt interactive without readiness');
 }
 // 09-13 real roster lifecycle + zero IO
 {

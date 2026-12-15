@@ -557,6 +557,21 @@ function _financeAutoVerifyEligible(context, coverage) {
   if (monthProof?.complete === true) return null;
   return { projection, key:_autoVerifyKey(context, projection, coverage) };
 }
+function _requestDashboardDisplayVerification(trigger = 'server-complete', coverage = window.__store?.transactionCoverage) {
+  const month = String(coverage?.month || _financeSelectedMonth() || '');
+  const context = _financeContext(month);
+  if (!context || !_financeContextCurrent(context) || globalThis.navigator?.onLine === false
+      || !coverage || coverage !== window.__store?.transactionCoverage || coverage.clubId !== context.clubId
+      || coverage.month !== context.month || coverage.hitLimit === true || coverage.pageServerComplete !== true) {
+    return Promise.resolve({complete:false,code:'dashboard/display-proof-not-ready'});
+  }
+  return Promise.resolve(window.FinanceService?.verifyDashboardMonthProjection?.({ month, reason:'dashboard-' + trigger }))
+    .then(proof => {
+      if (proof?.complete === true) window.invalidateDashboard?.('dashboard-display-proof-ready');
+      return proof || {complete:false,code:'dashboard/display-proof-unavailable'};
+    });
+}
+
 function _requestFinanceAutoVerification(trigger = 'server-complete', coverage = window.__store?.transactionCoverage) {
   const month = String(coverage?.month || _financeSelectedMonth() || '');
   const context = _financeContext(month);
@@ -595,6 +610,9 @@ function notifyFinanceCoverage(coverage, snapshot) {
   }
   _observeConfirmedReceipts(context, projection, coverage, snapshot);
   if (coverage.hitLimit || coverage.pageServerComplete !== true) return;
+  // R13-A9R2: build the read-only Dashboard display proof from the exact trusted
+  // listener rows. This never writes settings/stats and adds no Firestore read.
+  void _requestDashboardDisplayVerification('server-complete', coverage);
   // R13-A8: once canonical transaction coverage is server-complete, the existing
   // stats owner may restore a missing current-month proof exactly once for this
   // evidence revision. No render path performs this verification.
@@ -990,7 +1008,10 @@ function scheduleClubStatsAutoCacheSync(reason = 'schedule', retry = false) {
     if (_bootstrap !== slot || !_financeContextCurrent(context)) return;
     const result = await Promise.resolve().then(() =>
       (reason === 'window-focus' || reason === 'dashboard-open')
-        ? _requestFinanceAutoVerification(reason, window.__store?.transactionCoverage)
+        ? Promise.all([
+            _requestDashboardDisplayVerification(reason, window.__store?.transactionCoverage),
+            _requestFinanceAutoVerification(reason, window.__store?.transactionCoverage),
+          ]).then(([display,strict]) => display?.complete ? {ok:true,reason:'dashboard-display-proof-ready',display,strict} : strict)
         : syncClubStatsCache(reason,context.month))
       .catch(error => ({ok:false,reason:error?.code || 'cache-write-failed'}));
     if (_bootstrap !== slot || !_financeContextCurrent(context) || _timer) return;
@@ -1071,6 +1092,7 @@ syncClubStatsCache.getObservedRootCoverage = getObservedRootCoverage;
 syncClubStatsCache.isFinanceTransitionPending = isFinanceTransitionPending;
 syncClubStatsCache.schedule = scheduleClubStatsAutoCacheSync;
 syncClubStatsCache.requestFinanceAutoVerification = _requestFinanceAutoVerification;
+syncClubStatsCache.requestDashboardDisplayVerification = _requestDashboardDisplayVerification;
 syncClubStatsCache.getAutoVerifyDiagnostics = () => ({
   triggerCount:_autoVerifyMetrics.triggerCount, flightPeak:_autoVerifyMetrics.peak, inFlight:!!_autoVerifyFlight,
   lastTrigger:_autoVerifyMetrics.lastTrigger, lastResult:_autoVerifyMetrics.lastResult,

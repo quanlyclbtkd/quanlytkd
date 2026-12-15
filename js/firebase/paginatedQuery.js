@@ -403,7 +403,7 @@ function projectMonthEvidence(rows, months, indexed) {
 }
 
 /** Complete source proof with bounded legacy verification and independent canonical months. */
-export async function readFinancialMonthEvidence({ colRef, months, assertCurrent = () => {}, maxPages = 10, reason, onServerRequest }) {
+export async function readFinancialMonthEvidence({ colRef, months, assertCurrent = () => {}, maxPages = 10, reason, onServerRequest, dashboardDisplayRecovery = false }) {
     const period = [...new Set(months)].sort();
     if (!colRef?.parent?.id || !period.length || period.length > 12 || period.some(m => !validMonth(m))) {
         throw new Error('Thiếu nguồn giao dịch hoặc kỳ báo cáo hợp lệ.');
@@ -477,7 +477,28 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
         Object.assign(events,{paginationComplete:true,allPagesServerConfirmed:true});
         return result;
     };
-    if (unverified.length) {
+    const markerlessCanonical = dashboardDisplayRecovery && period.every(month =>
+        typeof window.getCanonicalTransactionReadMode === 'function'
+        && window.getCanonicalTransactionReadMode(clubId, month) === 'canonical');
+    if (unverified.length && markerlessCanonical) {
+        const filters = [period.length === 1
+            ? sdk.where('accountingMonths','array-contains',period[0])
+            : sdk.where('accountingMonths','array-contains-any',period)];
+        const source = 'dashboard-accounting-months', cap = CERTIFIED_PAGE_SIZE * maxPages;
+        const count = await countFromServer(source, filters, cap);
+        if (count > cap) throw coverageError('Nguồn giao dịch vượt ngân sách đọc Dashboard.', 'finance/page-limit');
+        rows = await load(source, CERTIFIED_PAGE_SIZE, maxPages, filters, count);
+        await checked(source, 'page-scope', () => {
+            if (rows.some(row => !Array.isArray(row.accountingMonths)
+                || !period.some(month => row.accountingMonths.includes(month)))) {
+                throw coverageError('Trang giao dịch Dashboard có phiếu ngoài kỳ đã yêu cầu.', 'finance/source-scope-mismatch');
+            }
+            if (period.some(month => window.getCanonicalTransactionReadMode(clubId, month) !== 'canonical')) {
+                throw coverageError('Nguồn giao dịch Dashboard đã đổi chế độ trong lúc đọc.', 'finance/coverage-changed');
+            }
+        });
+        proven = period;
+    } else if (unverified.length) {
         const count = await countFromServer('bounded-legacy', [], LEGACY_EVIDENCE_CAP);
         if (count <= LEGACY_EVIDENCE_CAP) {
             rows = await load('bounded-legacy', LEGACY_EVIDENCE_CAP + 1, 1, [], count);
@@ -517,7 +538,7 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
     assertCurrent();
     const source = sources.at(-1)?.source || 'coverage-unverified';
     const byId = new Map(rows.map(row => [row.id,row]));
-    const projected = projectMonthEvidence([...byId.values()], proven, source === 'certified-accounting-months');
+    const projected = projectMonthEvidence([...byId.values()], proven, ['certified-accounting-months','dashboard-accounting-months'].includes(source));
     for (const month of projected.badMonths) blocked[month] = 'finance/report-reconciliation-required';
     const verifiedMonths = proven.filter(month => !blocked[month]);
     const final = projected.badMonths.size ? projectMonthEvidence(rows, verifiedMonths, false) : projected;

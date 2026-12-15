@@ -87,9 +87,9 @@ async function mountRoster(f,{search='',branch='all'}={}) {
     window.__store._globalSearchTerm=search;
     const url=new URL('../../js/ui/examRoster.js',import.meta.url);
     // The roster and service must share the exact FinanceService singleton.
-    const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a8-runtime-integration-20261215');
+    const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215');
     const originals=new Map();
-    for(const key of ['getExamQuarterView','getExamAutoSelectReadiness','getExamCancellationCheckpoint','examQuarterForMonth',
+    for(const key of ['getExamQuarterView','getExamAutoSelectReadiness','getExamProfilePaymentPresentation','getExamProfilePaymentState','getExamCancellationCheckpoint','examQuarterForMonth',
         'examUnpaidLabel','examWriteHoldMessage','examCancellationHoldMessage']) {
         originals.set(key,live[key]);
         live[key]=f.finance[key].bind(f.finance);
@@ -286,10 +286,10 @@ try {
         assert.equal(f.finance.getExamQuarterView().verifiedComplete,false);
         assert.equal(f.mock.ops.length,before);
     });
-    await test('20 App auto-select consults only FinanceService readiness',async()=>{
+    await test('20 App action stays detached from full-report authority',async()=>{
         const app=fs.readFileSync('app.js','utf8').split('function getExamAutoSelectActionState()')[1].split('window.toggleAllExam =')[0];
-        assert.match(app,/getExamAutoSelectReadiness\(\)/);
-        assert.doesNotMatch(app,/verifiedComplete|getExamQuarterView/);
+        assert.doesNotMatch(app,/verifiedComplete|getExamQuarterView|getExamAutoSelectReadiness\(\)/);
+        assert.match(app,/getExamProfilePaymentPresentation/);
     });
     await rosterTest('21 The roster selects all matching paid athletes while the report is partial',basic,(f,r)=>{
         assert.equal(f.finance.getExamQuarterView().verifiedComplete,false);
@@ -313,7 +313,7 @@ try {
         assert(saved.canUse(saved.ids));
         assert.deepEqual(r.ids(),saved.ids);
     });
-    await rosterTest('23 A newly verified receipt set invalidates previous auto-selections',basic,async(f,r)=>{
+    await rosterTest('23 Changed receipt invalidates affected paid selection while preserving still-valid paid entries',basic,async(f,r)=>{
         assert(r.roster.selectPaid());
         const previous=r.roster.getSelection();
         const revision=f.ready().evidenceRevision;
@@ -321,9 +321,9 @@ try {
         r.render();
         assert.notEqual(f.ready().evidenceRevision,revision);
         assert.equal(previous.canUse(previous.ids),false);
-        assert.deepEqual(r.ids(),[]);
+        assert.deepEqual(r.ids(),['p-0002','p-0003']);
     });
-    await rosterTest('24 Pending Profiles invalidate paid selections and keep manual checkboxes',async()=>{
+    await rosterTest('24 Pending Profiles do not erase known-positive paid selections and keep manual checkboxes',async()=>{
         const f=await setup(2,failExpense);
         extendProfiles(f,'p-manual');
         return [f];
@@ -335,11 +335,11 @@ try {
         f.authority.authorityHasPendingWrites=true;
         f.project();
         r.render();
-        assert.deepEqual(r.ids(),['p-manual']);
+        assert.deepEqual(r.ids(),['p-0001','p-0002','p-manual']);
         f.authority.authorityHasPendingWrites=false;
         f.authority.authoritySnapshotVersion++;
         f.project();
-        assert.deepEqual(r.ids(),['p-manual']);
+        assert.deepEqual(r.ids(),['p-0001','p-0002','p-manual']);
     });
     await rosterTest('25 Click, renders and selection reads add zero SDK calls',basic,(f,r)=>{
         const before=f.mock.ops.length;

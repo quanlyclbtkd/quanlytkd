@@ -56,7 +56,7 @@ import {
 import { accountingComponents, getFinancialComponentAmountForMonth, hasExamAndOrdinaryCharges } from "../core/examFinancialDocument.js?v=a9r18-r15-exam-cancellation-20261205";
 import { quarterFromMonth, validDateMonth } from '../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 import { EXAM_EXPORT_RELEASE } from "../core/examCancellation.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { getTransactionBookingMonth, loadTransactionsForReportPeriod } from "../firebase/paginatedQuery.js?v=a9r18-r15-1-payment-incident-20261207";
+import { getTransactionBookingMonth, loadTransactionsForReportPeriod } from "../firebase/paginatedQuery.js?v=a9r18-r13a9r2-open-action-dashboard-recovery-20261215";
 
 const resolveReportDisplayName = function(profileKey, profile) {
     const p = profile || {};
