@@ -16,7 +16,7 @@ window.renderExamList=()=>{};window.updateNextBeltPreview=()=>{};
 let metrics={authorityClubId:'club-r13a10',activeOwnerUid:'admin-r13a10',authoritySnapshotVersion:1,authoritySessionEpoch:1,authorityFreshness:'fresh',authorityHasPendingWrites:false};
 window.getProfilesListenerMetrics=()=>metrics;
 
-const financeUrl=pathToFileURL(path.join(root,'js/services/finance.service.js')).href+'?v=a9r18-r13a12-dashboard-history-member-recovery-20261215';
+const financeUrl=pathToFileURL(path.join(root,'js/services/finance.service.js')).href+'?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215';
 const {FinanceService}=await import(financeUrl);
 const originals=new Map();
 for(const key of ['getExamQuarterView','getExamProfilePaymentPresentation','getExamAutoSelectDiagnostics','loadExamQuarterEvidence','refreshExamQuarterProfileProjection']) originals.set(key,FinanceService[key]);

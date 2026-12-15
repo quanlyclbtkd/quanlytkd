@@ -1,6 +1,6 @@
 // js/modules/superadmin.js
 import { escapeHtml } from '../utils/helpers.js';
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 // Phase 4K-6I-F — SuperAdmin auto club stats cache sync reader
   // Phase 4.0B: SuperAdmin Module — Production-Safe Extraction

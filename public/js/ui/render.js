@@ -36,7 +36,7 @@ import {
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
     getDashboardFinanceDisplay,
-} from "../modules/dashboard.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+} from "../modules/dashboard.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';

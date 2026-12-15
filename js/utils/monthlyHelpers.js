@@ -236,50 +236,63 @@ export function computeMonthlyFinanceHistory(transactions, months) {
  * @param {Object} profile - Profile data object
  * @returns {number}       - Timestamp ms hoặc 0 nếu không tìm thấy
  */
-export function getStudentJoinTimestamp(name, profile) {
-    const p = profile || {};
-    const candidates = [
-        p.admissionDate,
-        p.joinDate,
-        p.joinedAt,
-        p.createdAt,
-        p.dateJoin,
-        p.enrollDate,
-        p.createdTime,
-        p.timestamp,
-    ];
-
-    for (const v of candidates) {
-        if (!v) continue;
-
-        // Excel serial number (e.g. 44927 = 2023-01-01)
-        if (typeof v === 'number' && v > 30000 && v < 60000) {
-            return Math.round((v - 25569) * 86400 * 1000);
+function _normalizeStudentJoinTimestamp(value) {
+    if (value == null || value === '') return 0;
+    try {
+        if (typeof value === 'object' && typeof value.toMillis === 'function') {
+            const ms = Number(value.toMillis());
+            return Number.isFinite(ms) && ms > 0 ? ms : 0;
         }
-
-        if (typeof v === 'number') return v;
-
-        // Firestore Timestamp object
-        if (typeof v === 'object' && typeof v.toMillis === 'function') return v.toMillis();
-
-        const s = String(v);
-
-        // DD/MM/YYYY format
-        if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
-            const [dd, mm, yy] = s.split('/');
-            const _parsed = Date.parse(`${yy}-${mm}-${dd}`);
-            if (!Number.isNaN(_parsed)) return _parsed;
-        }
-
-        // Date string (ISO or any format parseable by Date.parse)
-        const d = Date.parse(s);
-        if (!Number.isNaN(d)) return d;
-
-        // YYYY-MM-DD fallback
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return Date.parse(s);
+    } catch (_) {}
+    if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : 0;
+    if (typeof value === 'number') {
+        if (!Number.isFinite(value) || value <= 0) return 0;
+        // Excel serial date range used by legacy imports.
+        if (value >= 30000 && value <= 60000) return Math.round((value - 25569) * 86400 * 1000);
+        // Firestore/Unix seconds. Keep this before millisecond handling so a 10-digit
+        // timestamp does not silently become a 1970 date.
+        if (value < 1e12) return Math.round(value * 1000);
+        return Math.round(value);
     }
+    const raw = String(value || '').trim();
+    if (!raw) return 0;
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) {
+        const [dd, mm, yyyy] = raw.split('/');
+        const parsed = Date.parse(`${yyyy}-${mm}-${dd}T00:00:00`);
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
 
-    return 0;
+export function getStudentJoinDateEvidence(name, profile) {
+    const p = profile || {};
+    const fields = [
+        ['admissionDate', p.admissionDate],
+        ['joinDate', p.joinDate],
+        ['joinedAt', p.joinedAt],
+        ['createdAt', p.createdAt],
+        ['dateJoin', p.dateJoin],
+        ['enrollDate', p.enrollDate],
+        ['createdTime', p.createdTime],
+        ['timestamp', p.timestamp],
+    ];
+    for (const [source, value] of fields) {
+        const timestamp = _normalizeStudentJoinTimestamp(value);
+        if (!timestamp) continue;
+        const d = new Date(timestamp);
+        if (Number.isNaN(d.getTime())) continue;
+        return { timestamp, month:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`, source };
+    }
+    const fallback = String(p.lastAdmissionTuitionStartMonth || '').trim();
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(fallback)) {
+        return { timestamp:Date.parse(`${fallback}-01T00:00:00`), month:fallback, source:'lastAdmissionTuitionStartMonth' };
+    }
+    return { timestamp:0, month:'', source:'' };
+}
+
+export function getStudentJoinTimestamp(name, profile) {
+    return getStudentJoinDateEvidence(name, profile).timestamp || 0;
 }
 
 // ── 7. isNewStudent ──────────────────────────────────────────────────────────
@@ -404,13 +417,7 @@ export function getCurrentAdmissionMonth() {
  * @returns {string}       - YYYY-MM hoặc '' nếu không có
  */
 export function getStudentJoinMonth(name, profile) {
-    const ts = getStudentJoinTimestamp(name, profile);
-    if (!ts) return '';
-    const d = new Date(ts);
-    if (Number.isNaN(d.getTime())) return '';
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    return `${y}-${m}`;
+    return getStudentJoinDateEvidence(name, profile).month || '';
 }
 
 function _dashboardMemberDateMonth(value) {
@@ -499,15 +506,21 @@ export function buildDashboardMemberHistory({ profiles = {}, months = [], classi
     const requested = new Set(requestedMonths);
     const result = {};
     requestedMonths.forEach(month => {
-        result[month] = { newMembers: 0, quitMembers: 0, newComplete: true, quitComplete: true };
+        result[month] = { newMembers: 0, newMembersKnown: 0, quitMembers: 0, newComplete: true, quitComplete: true };
     });
 
     let undatedJoinProfiles = 0;
     let undatedQuitProfiles = 0;
+    const joinSourceCounts = Object.create(null);
     for (const [name, profile] of Object.entries(profiles || {})) {
-        const joinMonth = getStudentJoinMonth(name, profile);
+        const joinEvidence = getStudentJoinDateEvidence(name, profile);
+        const joinMonth = joinEvidence.month;
         if (joinMonth) {
-            if (requested.has(joinMonth)) result[joinMonth].newMembers += 1;
+            joinSourceCounts[joinEvidence.source] = Number(joinSourceCounts[joinEvidence.source] || 0) + 1;
+            if (requested.has(joinMonth)) {
+                result[joinMonth].newMembers += 1;
+                result[joinMonth].newMembersKnown += 1;
+            }
         } else {
             undatedJoinProfiles += 1;
         }
@@ -532,6 +545,7 @@ export function buildDashboardMemberHistory({ profiles = {}, months = [], classi
         fullProfileAuthority: true,
         undatedJoinProfiles,
         undatedQuitProfiles,
+        joinSourceCounts: { ...joinSourceCounts },
     };
 }
 
@@ -595,6 +609,7 @@ export function initMonthlyHelpers() {
     window.loadTransactionsForMonthsInclusive = loadTransactionsForMonthsInclusive;
     window.computeMonthlyFinanceHistory       = computeMonthlyFinanceHistory;
     window.getStudentJoinTimestamp            = getStudentJoinTimestamp;
+    window.getStudentJoinDateEvidence         = getStudentJoinDateEvidence;
     window.isNewStudent                       = isNewStudent;
     window.debugMonthlyRevenueAllocation      = debugMonthlyRevenueAllocation;
     window.debugActiveStudentSort             = debugActiveStudentSort;

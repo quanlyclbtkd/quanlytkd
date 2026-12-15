@@ -7,7 +7,7 @@ import {
     normalizeYYYYMM,
     formatMonthCompact,
 } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { attachTransactionPageProjection } from "./finance/finance.pagination.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 import { GlobalOwnershipRegistry } from '../core/globalOwnershipRegistry.js';
@@ -90,7 +90,7 @@ function _beginTuitionFeedback() {
             node.setAttribute('role', 'status');
             node.setAttribute('aria-live', 'polite');
             node.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom, 0px));width:fit-content;max-width:calc(100vw - 24px);margin:auto;padding:12px 16px;border-radius:12px;background:#0f172a;color:#fff;font-size:14px;line-height:1.5;box-shadow:0 4px 18px #0003;z-index:10050;pointer-events:none;';
-            node.textContent = 'Đang xác minh và ghi khoản thu…';
+            node.textContent = 'Đang xác minh hồ sơ học phí…';
             document.body.appendChild(node);
             _tuitionFeedbackNode = node;
         }
@@ -103,6 +103,24 @@ function _beginTuitionFeedback() {
         }
     };
 }
+function _setTuitionFeedbackText(text) {
+    if (!_tuitionFeedbackTokens.size || !_tuitionFeedbackNode) return;
+    try { _tuitionFeedbackNode.textContent = String(text || ''); } catch (_) {}
+}
+if (typeof window !== 'undefined') {
+    window.onTuitionDirectReadStatus = detail => {
+        const stage = String(detail?.stage || '');
+        const state = String(detail?.state || '');
+        if (state === 'slow') {
+            _setTuitionFeedbackText('Máy chủ đang phản hồi chậm. Hệ thống vẫn đang xác minh…');
+            return;
+        }
+        if (stage === 'profile') _setTuitionFeedbackText('Đang xác minh hồ sơ học phí…');
+        else if (stage === 'receipts') _setTuitionFeedbackText('Đang kiểm tra các phiếu học phí trước đây…');
+        else if (stage === 'commit') _setTuitionFeedbackText('Đang ghi khoản thu an toàn…');
+    };
+}
+
 function _queueTuitionReceipt(name, result, expectedContext, revision, recordRender) {
     // Invoke the existing receipt owner now so it captures the ACK's context.
     // Only its completion is detached; its QR validation and queue are intact.
@@ -344,6 +362,10 @@ export function initFinance() {
                     window.showToast(error.message, 6500);
                 } else if (/context-stale|intent-/.test(String(result?.reason || ''))) {
                     _staleTuitionToast();
+                } else if (result?.reason === 'finance/previous-read-pending') {
+                    window.showToast('Lượt xác minh trước vẫn đang chờ máy chủ. Không cần bấm Thu nhiều lần.', 6500);
+                } else if (result?.reason === 'finance/read-timeout') {
+                    window.showToast('Máy chủ chưa hoàn tất xác minh học phí. Không có khoản thu nào được ghi.', 7000);
                 } else if (!result?.cancelled && _finCtxCurrent(intent.financialContext)) {
                     window.showToast('Khoản thu chưa được ghi. Hãy kiểm tra lại kỳ học phí và quyền thu.', 6000);
                 }
@@ -371,6 +393,8 @@ export function initFinance() {
         } catch (error) {
             console.warn('[finance.quickPay]', error?.verification || {code:error?.code || 'write-failed'});
             if (error?.code === 'finance/write-context-stale') _staleTuitionToast();
+            else if (error?.code === 'finance/read-timeout' || error?.code === 'finance/previous-read-pending')
+                window.showToast('Máy chủ chưa hoàn tất xác minh học phí. Không có khoản thu nào được ghi.', 7000);
             else if (error?.verification) window.showToast(error.message, 7000);
             else if (error?.partialWrite === true) window.showToast('⚠️ Giao dịch đã được ghi nhưng hồ sơ học phí chưa cập nhật. Hệ thống đã làm mới dữ liệu để đối chiếu.', 5000);
             else window.showToast('⚠️ Chưa lưu được khoản thu.', 4000);
@@ -383,6 +407,11 @@ export function initFinance() {
         if(window.userRole==='viewer'){window.showToast('⚠️ Tài khoản khách không thể thu tiền!',3000);return;}
         const cleanName=String(name||'').replace(/\\'/g,"'"),monthsList=owedMonthsStr?owedMonthsStr.split(',').map(s=>s.trim()).filter(Boolean):[],profile=_profiles()[cleanName]||{},feePerMonth=Number(profile.tuitionFee)||0,totalMonths=monthsList.length,modal=document.getElementById('quickPayModal');
         const intent=_quickPayIntent(cleanName,branch,profile,monthsList);
+        // R13-A13R2: start only the bounded legacy receipt evidence while the user
+        // chooses months. The modal never waits; the final click still performs the
+        // fresh authoritative profile read immediately before any write decision.
+        try { void FinanceService.prepareTuitionReceiptEvidence?.({ studentName:cleanName, profileId:intent.profileId,
+            branch:intent.branch, expectedContext:intent.financialContext })?.catch?.(()=>{}); } catch (_) {}
         if(!modal){window.showToast('⚠️ Bộ chọn kỳ học phí chưa sẵn sàng. Vui lòng tải lại màn hình trước khi thu.',5000);return false;}
         let submitInProgress=false;const beginSubmit=()=>{if(submitInProgress)return false;submitInProgress=true;try{modal.setAttribute?.('aria-busy','true');document.getElementById('qpm_options')?.querySelectorAll?.('button').forEach(b=>{b.disabled=true})}catch(_){}return true},endSubmit=()=>{submitInProgress=false;try{modal.removeAttribute?.('aria-busy')}catch(_){}};
         const fresh=()=>{const x=_quickPayIntentState(intent,cleanName);if(!x.ok)_staleTuitionToast();return x.ok};
@@ -848,7 +877,7 @@ export function initTransactionPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("../services/finance.service.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215").then(({ FinanceService }) => {
+        import("../services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215").then(({ FinanceService }) => {
 
             const store = window.__store;
             if (!store) { console.warn('[pagination/transactions] __store chưa sẵn sàng'); return; }

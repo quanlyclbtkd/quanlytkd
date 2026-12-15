@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -244,7 +244,7 @@ function _settlementReceiptProjection(profile, name, months, rows) {
   return {ambiguous,rows:projected};
 }
 
-async function _resolveTuitionSettlementForWrite({ profile, studentName, targetMonths, reason = 'tuition-write', expectedContext = null, latency = null } = {}) {
+async function _resolveTuitionSettlementForWrite({ profile, studentName, targetMonths, branch = '', reason = 'tuition-write', expectedContext = null, latency = null } = {}) {
   const name = String(studentName || '').trim(), months = _normalizeMonths(targetMonths), service = _service();
   const contextCurrent = () => !expectedContext || service.isFinancialWriteContextCurrent?.(expectedContext) === true;
   const stale = (evidenceReadCount = 0) => ({ status: 'UNKNOWN', code: 'FINANCE_EVIDENCE_CONTEXT_STALE', targetMonths: months, evidenceReadCount });
@@ -297,11 +297,26 @@ async function _resolveTuitionSettlementForWrite({ profile, studentName, targetM
   // protect concurrent current payments.
   let receiptEvidence;
   const receiptStart = performance.now();
+  let preflight = null;
   try {
     server.assertCurrent?.();
-    receiptEvidence = await service.getTuitionReceiptEvidenceForWrite?.({
-      studentName:name, profileId:startProfileId, targetMonths:months, expectedContext,
+    preflight = await service.useTuitionReceiptPreflight?.({
+      studentName:name, profileId:startProfileId, branch, expectedContext,
     });
+    if (preflight?.reused === true && preflight.evidence) {
+      receiptEvidence = preflight.evidence;
+      if (latency) {
+        latency.receiptPreflightReused = true;
+        latency.receiptPreflightStartedAt = preflight.startedAt;
+        latency.receiptPreflightCompletedAt = preflight.completedAt;
+        latency.clickWaitingForPreflightMs = Math.max(0, Number(preflight.completedAt || 0) - Number(latency.commandStartAt || receiptStart));
+      }
+    } else {
+      receiptEvidence = await service.getTuitionReceiptEvidenceForWrite?.({
+        studentName:name, profileId:startProfileId, targetMonths:months, expectedContext,
+      });
+      if (latency) latency.receiptPreflightReused = false;
+    }
     if (latency) {
       latency.receiptEvidenceStartAt = receiptStart;
       latency.receiptEvidenceEndAt = performance.now();
@@ -620,7 +635,8 @@ export const TuitionCommandBoundary = Object.freeze({
       if (replay) return replay;
       let latestProfile = _profiles()[name] || profile;
       const latency = { commandStartAt: commandStartedAt, profileReadMs: 0, receiptEvidenceMs: 0, serverEvidenceTotalMs: 0 };
-      const writeDecision = await _resolveTuitionSettlementForWrite({ latency, profile: latestProfile, studentName: name, targetMonths: paidMonths, reason: source || 'quickPay', expectedContext: operationContext });
+      service.emitTuitionWriteStatus?.('profile', 'active');
+      const writeDecision = await _resolveTuitionSettlementForWrite({ latency, profile: latestProfile, studentName: name, targetMonths: paidMonths, branch: normalizedBranch, reason: source || 'quickPay', expectedContext: operationContext });
       if (writeDecision.status === 'PAID') {
         const settlement = writeDecision.settlement || _canonicalSettlement(latestProfile, name, paidMonths);
         metrics.duplicatePrevented++;
@@ -666,6 +682,7 @@ export const TuitionCommandBoundary = Object.freeze({
         _markDebtSyncOperation(syncOperationId, 'primaryWriteStart');
         const commitStartedAt = performance.now();
         latency.commitStartAt = commitStartedAt;
+        service.emitTuitionWriteStatus?.('commit', 'active');
         const atomic = await service.commitAtomicWritePlan({
           expectedContext: operationContext,
           transactions: [{ data: txPayload, reason: 'tuition-command-collect' }],
@@ -679,6 +696,7 @@ export const TuitionCommandBoundary = Object.freeze({
           }],
         });
         const primaryAckAt = performance.now();
+        service.invalidateTuitionReceiptPreflight?.({ studentName:name, profileId });
         latency.commitMs = primaryAckAt-commitStartedAt;
         latency.quickPayToPrimaryAckMs = primaryAckAt-commandStartedAt;
         txId = String(atomic?.txIds?.[0] || '');
@@ -874,6 +892,7 @@ export const TuitionCommandBoundary = Object.freeze({
           expectedContext: operationContext,
         });
         if (!atomic?.primaryCommitted) throw new Error('Không xác nhận được giao dịch xóa học phí nguyên tử.');
+        service.invalidateTuitionReceiptPreflight?.({ studentName, profileId:deleteProfileId });
         transactionDeleted = true;
         _removeLocalTransaction(id);
         completedReplayInvalidated = _invalidateCompletedReplayForTransaction(id);
@@ -968,11 +987,13 @@ export const TuitionCommandBoundary = Object.freeze({
   recordQuickPayLatency(timings = {}) {
     const row = {};
     for (const field of ['commandStartAt', 'profileReadStartAt', 'profileReadEndAt',
-      'receiptEvidenceStartAt', 'receiptEvidenceEndAt', 'commitStartAt', 'primaryAckAt', 'receiptQueuedAt',
-      'profileReadMs', 'receiptEvidenceMs', 'serverEvidenceTotalMs', 'commitMs',
-      'quickPayToPrimaryAckMs', 'primaryAckToReceiptDispatchMs', 'totalCommandMs']) {
+      'receiptEvidenceStartAt', 'receiptEvidenceEndAt', 'receiptPreflightStartedAt', 'receiptPreflightCompletedAt',
+      'commitStartAt', 'primaryAckAt', 'receiptQueuedAt', 'profileReadMs', 'receiptEvidenceMs',
+      'clickWaitingForPreflightMs', 'serverEvidenceTotalMs', 'commitMs', 'quickPayToPrimaryAckMs',
+      'primaryAckToReceiptDispatchMs', 'totalCommandMs']) {
       if (Number.isFinite(timings[field]) && timings[field] >= 0) row[field] = timings[field];
     }
+    if (typeof timings.receiptPreflightReused === 'boolean') row.receiptPreflightReused = timings.receiptPreflightReused;
     quickPayLatencyHistory.push(row);
     if (quickPayLatencyHistory.length > 80) quickPayLatencyHistory.shift();
     return receiptTimings => {

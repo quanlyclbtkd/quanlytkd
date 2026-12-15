@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,verifyR13ACurrentCandidateTest} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
+import {R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,verifyR13ACurrentCandidateTest} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 const {identity} = verifyR13ACurrentCandidateTest(process.cwd(),import.meta.url);
-assert([R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256].includes(identity.runtimeSHA256));
+assert([R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256].includes(identity.runtimeSHA256));
 const {FinanceService:F}=await import('../../js/services/finance.service.js');
 const {TuitionCommandBoundary:B}=await import('../../js/core/tuitionCommandBoundary.js');
 globalThis.window=globalThis;
@@ -39,15 +39,16 @@ const resolve=extra=>B.resolveTuitionSettlementForWrite(opts(extra));
 const collect=(extra={})=>B.collectTuition({studentName:name,months:[month],branch:'CS1',amount:100000,tuitionFeeSnapshot:100000,intentProfileId:stable,expectedContext:F.captureFinancialWriteContext(),...extra});
 async function test(label,fn){try{await fn();pass++;console.log('PASS',label)}catch(e){fail++;console.error('FAIL',label,e.stack)}}
 const kinds=()=>calls.map(c=>c.kind);
-// Optional real-clock, 21-second SDK delay per isolated process.
+// Optional real-clock hard-deadline probe. R13-A13R2 moved the direct Tuition
+// UX from a 20s hard failure to 8s soft-slow + 30s hard fail-closed.
 if (process.argv.includes('--real-deadline')) {
  const stage=process.argv.at(-1);assert(['profile','receipts'].includes(stage));reset();const gate=deferred();let released=false;
  provider=async(k,q)=>k===stage&&!released?gate.promise:defaultProvider(k,q);
- const started=performance.now();nativeTimer(()=>{released=true;gate.resolve(stage==='profile'?snap([docRow(name,serverProfile)]):snap())},21000);
+ const started=performance.now();nativeTimer(()=>{released=true;gate.resolve(stage==='profile'?snap([docRow(name,serverProfile)]):snap())},31000);
  const first=await collect();assert.equal(first.reason,'finance/read-timeout');assert.equal(first.primaryWritePerformed,false);assert.equal(batches.length,0);assert.equal(active,1);
  const count=calls.length,atTimeout=performance.now()-started;const retry=collect();await delay(100);assert.equal(calls.length,count);assert.equal(batches.length,0);assert.equal(active,1);
  const result=await retry;assert.equal(result.ok,true);assert.equal(batches.length,1);assert.equal(peak,1);assert.equal(active,0);
- console.log(JSON.stringify({stage,atTimeoutMs:atTimeout,rawDelayMs:21000,retryDuplicateCallsWhilePending:0,firstWrites:0,retryWrites:1,peakRawRequests:peak,status:'PASS'}));process.exit(0);
+ console.log(JSON.stringify({stage,atTimeoutMs:atTimeout,rawDelayMs:31000,retryDuplicateCallsWhilePending:0,firstWrites:0,retryWrites:1,peakRawRequests:peak,status:'PASS'}));process.exit(0);
 }
 await test('01 PROFILE_LOCAL_PAID_ZERO_SERVER_READ',async()=>{reset();window.__store.profiles[name].paidMonths=[month];window.__store.profiles[name].paidUntil=month;const d=await collect();assert.equal(d.alreadySettled,true);assert.equal(calls.length,0);assert.equal(batches.length,0)});
 await test('02 SERVER_PROFILE_PAID_ONE_SERVER_READ',async()=>{reset({paidMonths:[month],paidUntil:month});const d=await collect();assert.equal(d.alreadySettled,true);assert.deepEqual(kinds(),['profile']);assert.equal(batches.length,0)});
@@ -80,10 +81,11 @@ for(const [label,p,d,both,complete] of [
 });
 for(const [label,meta] of [['09 CACHE_SNAPSHOT_REJECTED',{fromCache:true,hasPendingWrites:false}],['10 PENDING_WRITES_SNAPSHOT_REJECTED',{fromCache:false,hasPendingWrites:true}]])await test(label,async()=>{for(const stage of ['profile','receipts']){reset();provider=async(k,q)=>k===stage?snap([],meta):defaultProvider(k,q);const d=await collect();assert.equal(d.ok,false);assert.equal(d.primaryWritePerformed,false);assert.equal(batches.length,0)}});
 // Accelerate only the production deadline timer for deterministic tests; keep the
-// SDK raw promise pending until explicitly settled. A separate real 21s run is optional.
+// SDK raw promise pending until explicitly settled. Soft-slow never rejects; the
+// accelerated 30s owner deadline is the only failure boundary in these cases.
 for(const [stage,first,second] of [['profile','11 PROFILE_TIMEOUT_ZERO_WRITE','13 PROFILE_TIMEOUT_RETRY_NO_DUPLICATE_RAW_REQUEST'],['receipts','12 RECEIPT_TIMEOUT_ZERO_WRITE','14 RECEIPT_TIMEOUT_RETRY_NO_DUPLICATE_RAW_REQUEST']]){
  reset();const pending=deferred();provider=async(k,q)=>k===stage?pending.promise:defaultProvider(k,q);
- globalThis.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms===20000?25:ms,...args);
+ globalThis.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms>=7000&&ms<=9000?5:ms>=29000?25:ms,...args);
  try{await test(first,async()=>{const d=await collect();assert.equal(d.reason,'finance/read-timeout');assert.equal(d.primaryWritePerformed,false);assert.equal(batches.length,0);assert.equal(active,1)});
  await test(second,async()=>{const count=calls.length;const d=await collect();assert.equal(d.reason,'finance/previous-read-pending');assert.equal(calls.length,count);assert.equal(active,1);assert.equal(batches.length,0);const last=F.getDirectTuitionReadDiagnostics().at(-1);assert.equal(last.reusedPendingFlight,true);assert.equal(last.newSdkRequest,0);assert.equal(last.step,stage)});
  pending.resolve(stage==='profile'?snap([docRow(name,serverProfile)]):snap());await tick();
@@ -159,7 +161,7 @@ for(const contextChange of ['club','uid','role','db','session'])await test('31 N
 await test('32 RAW_REJECTION_AFTER_TIMEOUT_CLEARS_OWNER',async()=>{
  reset();const gate=deferred();
  provider=()=>gate.promise;
- globalThis.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms===20000?25:ms,...args);
+ globalThis.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms>=7000&&ms<=9000?5:ms>=29000?25:ms,...args);
  try{
   assert.equal((await collect()).reason,'finance/read-timeout');
   assert.equal(active,1);
@@ -182,15 +184,19 @@ await test('34 PROFILE_MISSING_STOPS_BEFORE_RECEIPTS',async()=>{
  assert.equal(decision.code,'tuition/profile-missing');assert.deepEqual(kinds(),['profile']);
  assert.equal(batches.length,0);
 });
-await test('35 RECEIPT_WAIT_RETRIES_WITH_FRESH_PROFILE_AFTER_SETTLEMENT',async()=>{
+await test('35 RECEIPT_WAIT_RETRY_STAYS_CLOSED_UNTIL_SETTLEMENT_THEN_FRESH_PROFILE',async()=>{
  reset();const gate=deferred();
  provider=async(k,q)=>k==='receipts'?gate.promise:defaultProvider(k,q);
- globalThis.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms===20000?30:ms,...args);
+ globalThis.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms>=7000&&ms<=9000?5:ms>=29000?30:ms,...args);
  try{
   assert.equal((await collect()).reason,'finance/read-timeout');
-  const attempt=collect();await tick();assert.deepEqual(kinds(),['profile','receipts']);
-  serverProfile={...serverProfile,paidMonths:[month],paidUntil:month};gate.resolve(snap());
-  const result=await attempt;
+  const count=calls.length;
+  const pendingRetry=await collect();
+  assert.equal(pendingRetry.reason,'finance/previous-read-pending');
+  assert.equal(calls.length,count);assert.equal(batches.length,0);
+  serverProfile={...serverProfile,paidMonths:[month],paidUntil:month};gate.resolve(snap());await tick();
+  provider=defaultProvider;
+  const result=await collect();
   assert.equal(result.alreadySettled,true);assert.equal(batches.length,0);
   assert.deepEqual(kinds(),['profile','receipts','profile']);
  }finally{globalThis.setTimeout=nativeTimer;gate.resolve(snap());}

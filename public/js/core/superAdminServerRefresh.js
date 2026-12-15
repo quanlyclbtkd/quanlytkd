@@ -1,4 +1,4 @@
-import { hasVerifiedFinanceCacheCoverage } from "./clubStatsAutoCache.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "./clubStatsAutoCache.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 
 // js/core/superAdminServerRefresh.js
 // Phase 4K-6I-H — SuperAdmin Safe Server Summary Refresh

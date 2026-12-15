@@ -28,8 +28,8 @@
 import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 import { escapeHtml } from '../utils/helpers.js';
 import { accountingComponents, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
-import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 
 // ── Bridge helpers ────────────────────────────────────────────────
 function _config() { return (window.__store || {}).clubConfig || window.clubConfig || {}; }
@@ -1149,15 +1149,28 @@ function _mergeDashboardMemberHistory(statsByMonth, months, projection) {
         stats.coverage = { ...(stats.coverage || {}) };
         const recovered = projection?.months?.[month];
         if (!stats.coverage.newMembers) {
-            if (projection?.fullProfileAuthority === true && recovered?.newComplete === true) {
-                stats.newMembers = Number(recovered.newMembers || 0);
-                stats.coverage.newMembers = true;
-                stats.newMembersSource = 'profiles-ram';
+            if (projection?.fullProfileAuthority === true && recovered) {
+                stats.newMembers = Number(recovered.newMembersKnown ?? recovered.newMembers ?? 0);
+                stats.newMembersKnown = stats.newMembers;
+                stats.newMembersPartial = recovered.newComplete !== true;
+                stats.newMembersUnresolved = recovered.newComplete === true ? 0 : Number(projection.undatedJoinProfiles || 0);
+                if (recovered.newComplete === true) {
+                    stats.coverage.newMembers = true;
+                    stats.newMembersSource = 'profiles-ram';
+                } else {
+                    stats.coverage.newMembers = false;
+                    stats.newMembersSource = 'profiles-ram-partial';
+                }
             } else {
                 stats.newMembers = null;
+                stats.newMembersKnown = null;
+                stats.newMembersPartial = false;
+                stats.newMembersUnresolved = 0;
                 stats.newMembersSource = 'unknown';
             }
         } else {
+            stats.newMembersPartial = false;
+            stats.newMembersUnresolved = 0;
             stats.newMembersSource = stats.newMembersSource || 'stats-doc';
         }
         if (!stats.coverage.quitMembers) {
@@ -1181,7 +1194,13 @@ export function mergeDashboardMemberHistoryProjection(statsByMonth, months, proj
     return _mergeDashboardMemberHistory(statsByMonth, months, projection);
 }
 
-function _dashboardMemberCell(value, covered, prefix, className) {
+function _dashboardMemberCell(value, covered, prefix, className, { partial = false, unresolved = 0 } = {}) {
+    if (!covered && partial) {
+        const count = Number(value || 0);
+        const missing = Math.max(0, Number(unresolved || 0));
+        const title = `Số đã xác định chắc chắn. Còn ${missing} hồ sơ cũ chưa có ngày nhập.`;
+        return `<td class="${className}" title="${title}">${prefix}${count}*</td>`;
+    }
     if (!covered) return `<td class="${className}">—</td>`;
     return `<td class="${className}">${prefix}${Number(value || 0)}</td>`;
 }
@@ -1957,7 +1976,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                     : '<td colspan="3">Chưa xác minh đủ dữ liệu tài chính.</td>';
                 rows.push(`<tr${proof?.complete ? '' : ' data-unverified-finance'}><td>${labels[idx]}</td>` +
                     `<td>${active[idx] || '-'}</td>` +
-                    _dashboardMemberCell(stats.newMembers, stats.coverage?.newMembers === true, '+', 'text-emerald-600 font-medium') +
+                    _dashboardMemberCell(stats.newMembers, stats.coverage?.newMembers === true, '+', 'text-emerald-600 font-medium', { partial:stats.newMembersPartial === true, unresolved:stats.newMembersUnresolved }) +
                     _dashboardMemberCell(stats.quitMembers, stats.coverage?.quitMembers === true, '-', 'text-rose-600 font-medium') +
                     `${financeCells}</tr>`);
                 return;
@@ -2046,7 +2065,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
             const rowClass = month === selMonth ? 'class="font-black text-primary"' : '';
             rows.push(`<tr><td ${rowClass}>${labels[idx]}</td>` +
                 `<td class="text-slate-800 font-bold text-base">${active[idx] || '-'}</td>` +
-                _dashboardMemberCell(mNew, stats.coverage?.newMembers === true, '+', 'text-emerald-600 font-medium') +
+                _dashboardMemberCell(mNew, stats.coverage?.newMembers === true, '+', 'text-emerald-600 font-medium', { partial:stats.newMembersPartial === true, unresolved:stats.newMembersUnresolved }) +
                 _dashboardMemberCell(mQuit, stats.coverage?.quitMembers === true, '-', 'text-rose-600 font-medium') +
                 `<td class="text-emerald-600 font-bold">${income[idx].toLocaleString()} ₫</td>` +
                 `<td class="text-rose-600 font-bold">${expense[idx].toLocaleString()} ₫</td>` +
@@ -2498,9 +2517,38 @@ export function initDashboard() {
             profileAuthorityComplete: authority.ready === true,
             undatedJoinProfiles: Number(snapshot?.memberHistory?.undatedJoinProfiles || 0),
             undatedQuitProfiles: Number(snapshot?.memberHistory?.undatedQuitProfiles || 0),
+            joinSourceCounts: { ...(snapshot?.memberHistory?.joinSourceCounts || {}) },
             months: rows,
         };
         console.table(rows);
+        return result;
+    };
+
+    window.debugDashboardJoinDateCoverage = function() {
+        const profiles = window.__store?.profiles || window.allProfiles || {};
+        const months = _getDashboardMonthStrings(_currentDashboardSelectedMonth());
+        const authority = _dashboardProfileAuthority();
+        const projection = authority.ready ? buildDashboardMemberHistory({
+            profiles,
+            months,
+            classifyStatus: typeof window.classifyProfileStatus === 'function' ? window.classifyProfileStatus : null,
+        }) : { joinSourceCounts:{}, undatedJoinProfiles:Object.keys(profiles || {}).length, months:{} };
+        const resolved = Object.values(projection.joinSourceCounts || {}).reduce((a,b)=>a+Number(b||0),0);
+        const result = {
+            TOTAL_PROFILES:Object.keys(profiles || {}).length,
+            JOIN_DATE_RESOLVED:resolved,
+            JOIN_DATE_UNRESOLVED:Number(projection.undatedJoinProfiles || 0),
+            SOURCE_admissionDate:Number(projection.joinSourceCounts?.admissionDate || 0),
+            SOURCE_joinDate:Number(projection.joinSourceCounts?.joinDate || 0),
+            SOURCE_joinedAt:Number(projection.joinSourceCounts?.joinedAt || 0),
+            SOURCE_createdAt:Number(projection.joinSourceCounts?.createdAt || 0),
+            SOURCE_dateJoin:Number(projection.joinSourceCounts?.dateJoin || 0),
+            SOURCE_enrollDate:Number(projection.joinSourceCounts?.enrollDate || 0),
+            SOURCE_createdTime:Number(projection.joinSourceCounts?.createdTime || 0),
+            SOURCE_timestamp:Number(projection.joinSourceCounts?.timestamp || 0),
+            SOURCE_lastAdmissionTuitionStartMonth:Number(projection.joinSourceCounts?.lastAdmissionTuitionStartMonth || 0),
+        };
+        console.table(result);
         return result;
     };
 

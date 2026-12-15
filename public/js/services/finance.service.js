@@ -23,7 +23,7 @@ import { getLocalToday } from "../utils/format.js?v=production-security-trust-bo
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { accountingComponents, decodeFinancialDocument, encodeFinancialDocument, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
@@ -87,6 +87,35 @@ const _directTuitionReadFlights = new WeakMap();
 const _tuitionReadDiagnostics = [];
 const _receiptLaneLimit = 201;
 const _receiptUnionLimit = 401;
+const TUITION_DIRECT_SOFT_SLOW_MS = 8000;
+const TUITION_DIRECT_HARD_DEADLINE_MS = 30000;
+const TUITION_RECEIPT_PREFLIGHT_TTL_MS = 10000;
+const _tuitionReceiptPreflights = new Map();
+const _tuitionReceiptPreflightMetrics = { started:0, used:0, cancelledModal:0, expired:0, contextRejected:0, slowEvents:0, hardTimeouts:0 };
+const _tuitionReceiptObservations = new Map();
+const _tuitionNow = () => Number(globalThis.performance?.now?.() ?? Date.now());
+function _emitTuitionDirectStatus(payload = {}) {
+    try { window.onTuitionDirectReadStatus?.(Object.freeze({ ...payload })); } catch (_) {}
+}
+function _tuitionPreflightKey(context, { studentName = '', profileId = '', branch = '' } = {}) {
+    const c = context || _financialWriteContext();
+    return JSON.stringify([c.clubId || '', c.uid || '', c.sessionEpoch || 0, c.authGeneration || 0,
+        c.generation || 0, String(studentName || '').trim(), String(profileId || '').trim(), String(branch || '').trim(), _financialWriteContextToken(c)]);
+}
+function _tuitionObservationKey(context, { studentName = '', profileId = '' } = {}) {
+    const c = context || _financialWriteContext();
+    return JSON.stringify([c.clubId || '', c.uid || '', String(studentName || '').trim(), String(profileId || '').trim()]);
+}
+function _tuitionReceiptObservationFor(context, identity = {}) {
+    return Number(_tuitionReceiptObservations.get(_tuitionObservationKey(context, identity)) || 0);
+}
+function _invalidateTuitionReceiptPreflights(predicate = () => true, reason = 'invalidated') {
+    for (const [key, entry] of _tuitionReceiptPreflights) {
+        if (!predicate(entry)) continue;
+        _tuitionReceiptPreflights.delete(key);
+        entry.invalidated = reason;
+    }
+}
 
 function _directTuitionError(code, diagnostic) {
     return Object.assign(new Error('Chưa xác minh được dữ liệu học phí từ máy chủ.'), {
@@ -113,10 +142,63 @@ function _directTuitionScope(context, name) {
     return { db, key, assertCurrent };
 }
 
+function _waitDirectTuitionOwner(promise, entry, assertCurrent, diagnostic, { timeoutCode = 'finance/read-timeout', emitSlow = true } = {}) {
+    const now = _tuitionNow();
+    if (entry.hardTimedOut && entry.rawSettled !== true) {
+        const code = timeoutCode === 'finance/read-timeout' ? 'finance/previous-read-pending' : timeoutCode;
+        throw _directTuitionError(code, { ...diagnostic, hardDeadlineAt:entry.hardDeadlineAt, ownerStartedAt:entry.startedAt });
+    }
+    return new Promise((resolve, reject) => {
+        let done = false, slowTimer = null, hardTimer = null;
+        const finish = (fn, value) => {
+            if (done) return;
+            done = true;
+            if (slowTimer) clearTimeout(slowTimer);
+            if (hardTimer) clearTimeout(hardTimer);
+            try { assertCurrent(); } catch (error) { reject(error); return; }
+            fn(value);
+        };
+        const emitSlowState = () => {
+            if (done || entry.rawSettled === true) return;
+            diagnostic.softSlow = true;
+            if (!entry.slowEmitted) {
+                entry.slowEmitted = true;
+                _tuitionReceiptPreflightMetrics.slowEvents++;
+            }
+            if (emitSlow) _emitTuitionDirectStatus({ stage:entry.step, state:'slow', startedAt:entry.startedAt,
+                hardDeadlineAt:entry.hardDeadlineAt, message:'Máy chủ đang phản hồi chậm. Hệ thống vẫn đang xác minh; không cần bấm Thu lại.' });
+        };
+        const slowDelay = entry.slowAt - now;
+        if (slowDelay <= 0) emitSlowState();
+        else slowTimer = setTimeout(emitSlowState, slowDelay);
+        const hardDelay = entry.hardDeadlineAt - now;
+        if (hardDelay <= 0) {
+            entry.hardTimedOut = true;
+            _tuitionReceiptPreflightMetrics.hardTimeouts++;
+            reject(_directTuitionError(timeoutCode, { ...diagnostic, ownerStartedAt:entry.startedAt,
+                hardDeadlineAt:entry.hardDeadlineAt, hardDeadlineMs:TUITION_DIRECT_HARD_DEADLINE_MS }));
+            return;
+        }
+        hardTimer = setTimeout(() => {
+            if (done || entry.rawSettled === true) return;
+            done = true;
+            entry.hardTimedOut = true;
+            _tuitionReceiptPreflightMetrics.hardTimeouts++;
+            if (slowTimer) clearTimeout(slowTimer);
+            _emitTuitionDirectStatus({ stage:entry.step, state:'hard-timeout', startedAt:entry.startedAt,
+                hardDeadlineAt:entry.hardDeadlineAt, message:'Máy chủ chưa hoàn tất xác minh học phí. Không có khoản thu nào được ghi.' });
+            reject(_directTuitionError(timeoutCode, { ...diagnostic, ownerStartedAt:entry.startedAt,
+                hardDeadlineAt:entry.hardDeadlineAt, hardDeadlineMs:TUITION_DIRECT_HARD_DEADLINE_MS }));
+        }, hardDelay);
+        Promise.resolve(promise).then(value => finish(resolve, value), error => finish(reject, error));
+    });
+}
+
 async function _readDirectTuitionEvidence(scope, { step, transport, queryKey, read, requireDocs = false }) {
-    const startedAt = performance.now();
+    const startedAt = _tuitionNow();
     const { db, key, assertCurrent } = scope;
-    const diagnostic = { source: 'tuition-direct', step, transport, newSdkRequest: 0, reusedPendingFlight: false };
+    const diagnostic = { source: 'tuition-direct', step, transport, newSdkRequest: 0, reusedPendingFlight: false,
+        softSlowMs:TUITION_DIRECT_SOFT_SLOW_MS, hardDeadlineMs:TUITION_DIRECT_HARD_DEADLINE_MS };
     try {
         assertCurrent();
         let flights = _directTuitionReadFlights.get(db);
@@ -126,47 +208,54 @@ async function _readDirectTuitionEvidence(scope, { step, transport, queryKey, re
         }
         let entry = flights.get(key);
         while (entry && entry.queryKey !== queryKey) {
-            // A different read for the same profile must settle before a fresh profile
-            // -> receipt sequence. Its result cannot supply evidence for this read.
             diagnostic.reusedPendingFlight = true;
             diagnostic.waitingForPreviousStage = entry.step;
-            await readWithDeadline(() => entry.settled, undefined, assertCurrent, {
-                timeoutCode: 'finance/previous-read-pending',
+            await _waitDirectTuitionOwner(entry.settled, entry, assertCurrent, diagnostic, {
+                timeoutCode:'finance/previous-read-pending', emitSlow:true,
             });
             delete diagnostic.waitingForPreviousStage;
             entry = flights.get(key);
         }
         const joinedMatchingRead = Boolean(entry);
         if (!entry) {
+            const ownerStartedAt = _tuitionNow();
             const raw = Promise.resolve().then(() => {
                 assertCurrent();
                 diagnostic.newSdkRequest = 1;
+                _emitTuitionDirectStatus({ stage:step, state:'reading', startedAt:ownerStartedAt });
                 return read();
             });
-            const owner = { queryKey, step, raw };
+            const owner = { queryKey, step, raw, startedAt:ownerStartedAt,
+                slowAt:ownerStartedAt + TUITION_DIRECT_SOFT_SLOW_MS,
+                hardDeadlineAt:ownerStartedAt + TUITION_DIRECT_HARD_DEADLINE_MS,
+                slowEmitted:false, hardTimedOut:false, rawSettled:false };
             flights.set(key, owner);
             const clear = () => {
+                owner.rawSettled = true;
                 if (flights.get(key) === owner) flights.delete(key);
             };
-            owner.settled = raw.then(clear, clear);
+            owner.settled = raw.then(value => { clear(); return value; }, error => { clear(); return undefined; });
             entry = owner;
         } else {
             diagnostic.reusedPendingFlight = true;
         }
-        const snapshot = await readWithDeadline(() => entry.raw, undefined, assertCurrent, {
-            timeoutCode: joinedMatchingRead ? 'finance/previous-read-pending' : 'finance/read-timeout',
+        const snapshot = await _waitDirectTuitionOwner(entry.raw, entry, assertCurrent, diagnostic, {
+            timeoutCode: joinedMatchingRead ? 'finance/previous-read-pending' : 'finance/read-timeout', emitSlow:true,
         });
         if (!isServerConfirmedSnapshot(snapshot) || (requireDocs && !Array.isArray(snapshot.docs))) {
             throw _directTuitionError('finance/snapshot-unverified', diagnostic);
         }
         diagnostic.sdkCode = 'ok';
+        diagnostic.ownerStartedAt = entry.startedAt;
+        diagnostic.ownerHardDeadlineAt = entry.hardDeadlineAt;
+        _emitTuitionDirectStatus({ stage:step, state:'complete', startedAt:entry.startedAt });
         return { snapshot, diagnostic };
     } catch (error) {
         Object.assign(diagnostic, financialReadDiagnostic(error, 'tuition-direct',
             diagnostic.waitingForPreviousStage || step));
-        throw _directTuitionError(diagnostic.sdkCode, { ...diagnostic, readMs: performance.now() - startedAt });
+        throw _directTuitionError(diagnostic.sdkCode, { ...diagnostic, readMs: _tuitionNow() - startedAt });
     } finally {
-        diagnostic.readMs = performance.now() - startedAt;
+        diagnostic.readMs = _tuitionNow() - startedAt;
         _tuitionReadDiagnostics.push(Object.freeze(diagnostic));
         if (_tuitionReadDiagnostics.length > 80) _tuitionReadDiagnostics.shift();
     }
@@ -1615,6 +1704,88 @@ export const FinanceService = {
     isFinancialWriteContextCurrent(ctx) { return _financialWriteContextCurrent(ctx); },
     financialWriteContextToken(ctx) { return _financialWriteContextToken(ctx); },
 
+    prepareTuitionReceiptEvidence({ studentName, profileId = '', branch = '', expectedContext = null } = {}) {
+        const name = String(studentName || '').trim();
+        const stableId = String(profileId || name).trim();
+        const context = expectedContext || _financialWriteContext();
+        if (!name || !stableId || !_financialWriteContextCurrent(context)) return null;
+        const key = _tuitionPreflightKey(context, { studentName:name, profileId:stableId, branch });
+        const prior = _tuitionReceiptPreflights.get(key);
+        const now = _tuitionNow();
+        if (prior && !prior.invalidated && prior.observation === _tuitionReceiptObservationFor(context, { studentName:name, profileId:stableId })
+            && (!prior.completedAt || now - prior.completedAt <= TUITION_RECEIPT_PREFLIGHT_TTL_MS)) return prior.flight;
+        for (const [otherKey, entry] of _tuitionReceiptPreflights) {
+            if (otherKey === key) continue;
+            if (entry.context?.clubId === context.clubId && entry.context?.uid === context.uid && entry.studentName !== name) {
+                _tuitionReceiptPreflightMetrics.cancelledModal++;
+                _tuitionReceiptPreflights.delete(otherKey);
+                entry.invalidated = 'modal-reopened-another-student';
+            }
+        }
+        const entry = { key, context:{...context}, studentName:name, profileId:stableId, branch:String(branch || '').trim(),
+            observation:_tuitionReceiptObservationFor(context, { studentName:name, profileId:stableId }), startedAt:now, completedAt:0, evidence:null, error:null, invalidated:'' };
+        _tuitionReceiptPreflightMetrics.started++;
+        entry.flight = this.getTuitionReceiptEvidenceForWrite({ studentName:name, profileId:stableId,
+            targetMonths:[], expectedContext:context }).then(evidence => {
+                entry.completedAt = _tuitionNow();
+                entry.evidence = evidence;
+                return evidence;
+            }, error => {
+                entry.completedAt = _tuitionNow();
+                entry.error = error;
+                throw error;
+            });
+        // Modal preflight is intentionally detached. Avoid an unhandled rejection;
+        // the final click will independently use the stored result/error or reread.
+        void entry.flight.catch(() => {});
+        _tuitionReceiptPreflights.set(key, entry);
+        return entry.flight;
+    },
+
+    async useTuitionReceiptPreflight({ studentName, profileId = '', branch = '', expectedContext = null } = {}) {
+        const name = String(studentName || '').trim();
+        const stableId = String(profileId || name).trim();
+        const context = expectedContext || _financialWriteContext();
+        const key = _tuitionPreflightKey(context, { studentName:name, profileId:stableId, branch });
+        const entry = _tuitionReceiptPreflights.get(key);
+        if (!entry || entry.invalidated || entry.observation !== _tuitionReceiptObservationFor(context, { studentName:name, profileId:stableId })) return { reused:false, evidence:null, reason:'missing' };
+        const current = _financialWriteContext();
+        if (!_financialWriteContextCurrent(context) || current.sessionEpoch !== entry.context.sessionEpoch
+            || current.authGeneration !== entry.context.authGeneration || current.generation !== entry.context.generation) {
+            _tuitionReceiptPreflightMetrics.contextRejected++;
+            _tuitionReceiptPreflights.delete(key);
+            entry.invalidated = 'context-changed';
+            return { reused:false, evidence:null, reason:'context-changed' };
+        }
+        let evidence;
+        try { evidence = entry.evidence || await entry.flight; }
+        catch (_) { return { reused:false, evidence:null, reason:'preflight-failed' }; }
+        const ageMs = _tuitionNow() - Number(entry.completedAt || 0);
+        if (!entry.completedAt || ageMs > TUITION_RECEIPT_PREFLIGHT_TTL_MS) {
+            _tuitionReceiptPreflightMetrics.expired++;
+            _tuitionReceiptPreflights.delete(key);
+            entry.invalidated = 'expired';
+            return { reused:false, evidence:null, reason:'expired', ageMs };
+        }
+        _tuitionReceiptPreflightMetrics.used++;
+        return { reused:true, evidence, ageMs, startedAt:entry.startedAt, completedAt:entry.completedAt };
+    },
+
+    invalidateTuitionReceiptPreflight({ studentName = '', profileId = '' } = {}) {
+        const name = String(studentName || '').trim(), stableId = String(profileId || '').trim();
+        const context = _financialWriteContext();
+        const key = _tuitionObservationKey(context, { studentName:name, profileId:stableId || name });
+        _tuitionReceiptObservations.set(key, Number(_tuitionReceiptObservations.get(key) || 0) + 1);
+        _invalidateTuitionReceiptPreflights(entry => (!name || entry.studentName === name)
+            && (!stableId || entry.profileId === stableId), 'payment-observation-changed');
+    },
+
+    getTuitionReceiptPreflightMetrics() { return { ..._tuitionReceiptPreflightMetrics, observationScopes:_tuitionReceiptObservations.size,
+        active:_tuitionReceiptPreflights.size, ttlMs:TUITION_RECEIPT_PREFLIGHT_TTL_MS,
+        softSlowMs:TUITION_DIRECT_SOFT_SLOW_MS, hardDeadlineMs:TUITION_DIRECT_HARD_DEADLINE_MS }; },
+
+    emitTuitionWriteStatus(stage, state = 'active') { _emitTuitionDirectStatus({ stage, state }); },
+
     async getTuitionProfileForWrite({ studentName, expectedContext = null } = {}) {
         const name = String(studentName || '').trim();
         const context = expectedContext || _financialWriteContext();
@@ -1667,7 +1838,7 @@ export const FinanceService = {
         const stableId = String(profileId || name).trim();
         const months = [...new Set((Array.isArray(targetMonths) ? targetMonths : []).map(_normalizeMonth).filter(Boolean))].sort();
         const context = expectedContext || _financialWriteContext();
-        const scope = _directTuitionScope(context, stableId && months.length && name);
+        const scope = _directTuitionScope(context, name);
         const sdk = _sdk();
         if (!['getDocsFromServer', 'query', 'collection', 'where', 'limit'].every(fn => typeof sdk[fn] === 'function')) {
             throw Object.assign(new Error('Chưa tải được chức năng xác minh phiếu học phí.'), {

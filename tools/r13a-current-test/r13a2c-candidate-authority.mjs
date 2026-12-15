@@ -30,6 +30,8 @@ import {R13A11_RUNTIME_SHA256,verifyR13A11CandidateTest} from './r13a11-candidat
 export {R13A11_RUNTIME_SHA256,R13A11_CACHE_TOKEN,R13A11_MANIFEST} from './r13a11-candidate-authority.mjs';
 import {R13A12_RUNTIME_SHA256,verifyR13A12CandidateTest} from './r13a12-candidate-authority.mjs';
 export {R13A12_RUNTIME_SHA256,R13A12_CACHE_TOKEN,R13A12_MANIFEST} from './r13a12-candidate-authority.mjs';
+import {R13A13R2_RUNTIME_SHA256,verifyR13A13R2CandidateTest} from './r13a13r2-candidate-authority.mjs';
+export {R13A13R2_RUNTIME_SHA256,R13A13R2_CACHE_TOKEN,R13A13R2_MANIFEST} from './r13a13r2-candidate-authority.mjs';
 export const R13A2C_RUNTIME_SHA256='6744cca2a5df51d498112aa653724838ab91f46c4ed9c5c64fad45bdbe9a5cc9';
 const MANIFEST='tools/r13a-current-test/R13A2C_ATTENDANCE_RUNTIME_CANDIDATE_MANIFEST.json';
 const MANIFEST_SHA256='4412e60d675dbfe8e70ed888579443b347fc3ea3629e6bc96fe4d30ad0f42e2d';
@@ -60,7 +62,7 @@ export function verifyR13A2CCandidateTest(root,callerURL){
 }
 
 export function isR13ACurrentCandidateRuntime(hash){
- return hash===R13A2C_RUNTIME_SHA256||hash===R13A2D_RUNTIME_SHA256||hash===R13A3_RUNTIME_SHA256||hash===R13A4_RUNTIME_SHA256||hash===R13A5_RUNTIME_SHA256||hash===R13A6_RUNTIME_SHA256||hash===R13A7_RUNTIME_SHA256||hash===R13A8_RUNTIME_SHA256||hash===R13A9R2_RUNTIME_SHA256||hash===R13A10_RUNTIME_SHA256||hash===R13A11_RUNTIME_SHA256||hash===R13A12_RUNTIME_SHA256;
+ return hash===R13A2C_RUNTIME_SHA256||hash===R13A2D_RUNTIME_SHA256||hash===R13A3_RUNTIME_SHA256||hash===R13A4_RUNTIME_SHA256||hash===R13A5_RUNTIME_SHA256||hash===R13A6_RUNTIME_SHA256||hash===R13A7_RUNTIME_SHA256||hash===R13A8_RUNTIME_SHA256||hash===R13A9R2_RUNTIME_SHA256||hash===R13A10_RUNTIME_SHA256||hash===R13A11_RUNTIME_SHA256||hash===R13A12_RUNTIME_SHA256||hash===R13A13R2_RUNTIME_SHA256;
 }
 export function verifyR13ACurrentCandidateTest(root,callerURL){
  const hash=runtimeHash(path.resolve(root));
@@ -76,5 +78,6 @@ export function verifyR13ACurrentCandidateTest(root,callerURL){
  if(hash===R13A10_RUNTIME_SHA256)return verifyR13A10CandidateTest(root,callerURL);
  if(hash===R13A11_RUNTIME_SHA256)return verifyR13A11CandidateTest(root,callerURL);
  if(hash===R13A12_RUNTIME_SHA256)return verifyR13A12CandidateTest(root,callerURL);
+ if(hash===R13A13R2_RUNTIME_SHA256)return verifyR13A13R2CandidateTest(root,callerURL);
  throw Object.assign(new Error('R13A_CURRENT_CANDIDATE_RUNTIME_NOT_ACCEPTED'),{code:'R13A_CURRENT_CANDIDATE_RUNTIME_NOT_ACCEPTED'});
 }
