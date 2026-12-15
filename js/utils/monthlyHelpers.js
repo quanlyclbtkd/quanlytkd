@@ -413,6 +413,128 @@ export function getStudentJoinMonth(name, profile) {
     return `${y}-${m}`;
 }
 
+function _dashboardMemberDateMonth(value) {
+    if (value == null || value === '') return '';
+    try {
+        if (typeof value === 'object' && typeof value.toMillis === 'function') {
+            return _dashboardMemberDateMonth(value.toMillis());
+        }
+    } catch (_) {}
+    if (value instanceof Date) {
+        if (Number.isNaN(value.getTime())) return '';
+        return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`;
+    }
+    if (typeof value === 'number') {
+        if (!Number.isFinite(value)) return '';
+        // Firestore seconds and millisecond timestamps are both supported.
+        const ms = value > 0 && value < 1e12 ? value * 1000 : value;
+        const d = new Date(ms);
+        if (Number.isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    }
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}$/.test(raw)) return raw;
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) {
+        const [dd, mm, yyyy] = raw.split('/');
+        const d = new Date(`${yyyy}-${mm}-${dd}T00:00:00`);
+        if (!Number.isNaN(d.getTime())) return `${yyyy}-${mm}`;
+        return '';
+    }
+    const parsed = Date.parse(raw);
+    if (!Number.isFinite(parsed)) return '';
+    const d = new Date(parsed);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Lấy tháng nghỉ của võ sinh dạng YYYY-MM từ các field canonical + legacy.
+ * Không suy đoán nếu profile nghỉ nhưng không có ngày nghỉ.
+ * @param {Object} profile
+ * @returns {string}
+ */
+export function getStudentQuitMonth(profile) {
+    const p = profile || {};
+    const candidates = [
+        p.quitDate,
+        p.stoppedDate,
+        p.leftDate,
+        p.inactiveDate,
+        p.nghiDate,
+        p.ngayNghi,
+        p.ngayNghiTap,
+        p.ngayNghiHoc,
+        p.nghiTapDate,
+        p.nghiHocDate,
+        p.quitAt,
+        p.leftAt,
+        p.stoppedAt,
+    ];
+    for (const value of candidates) {
+        const month = _dashboardMemberDateMonth(value);
+        if (month) return month;
+    }
+    return '';
+}
+
+function _dashboardProfileStatus(profile, classifier) {
+    if (typeof classifier === 'function') {
+        try { return String(classifier(profile) || '').toLowerCase(); } catch (_) {}
+    }
+    if (typeof window !== 'undefined' && typeof window.classifyProfileStatus === 'function') {
+        try { return String(window.classifyProfileStatus(profile) || '').toLowerCase(); } catch (_) {}
+    }
+    const p = profile || {};
+    const raw = String(p.status || p.studentStatus || '').trim().toLowerCase();
+    if (raw === 'quit' || raw === 'nghi' || raw === 'nghỉ' || raw === 'inactive' || p.active === false || p.isActive === false) return 'quit';
+    return raw || 'active';
+}
+
+/**
+ * Pure Dashboard member-history projection from the already-loaded full profile map.
+ * No DOM, Firestore read or write. One O(profileCount + monthCount) pass.
+ */
+export function buildDashboardMemberHistory({ profiles = {}, months = [], classifyStatus = null } = {}) {
+    const requestedMonths = Array.from(new Set((months || []).map(m => String(m || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m))));
+    const requested = new Set(requestedMonths);
+    const result = {};
+    requestedMonths.forEach(month => {
+        result[month] = { newMembers: 0, quitMembers: 0, newComplete: true, quitComplete: true };
+    });
+
+    let undatedJoinProfiles = 0;
+    let undatedQuitProfiles = 0;
+    for (const [name, profile] of Object.entries(profiles || {})) {
+        const joinMonth = getStudentJoinMonth(name, profile);
+        if (joinMonth) {
+            if (requested.has(joinMonth)) result[joinMonth].newMembers += 1;
+        } else {
+            undatedJoinProfiles += 1;
+        }
+
+        if (_dashboardProfileStatus(profile, classifyStatus) === 'quit') {
+            const quitMonth = getStudentQuitMonth(profile);
+            if (quitMonth) {
+                if (requested.has(quitMonth)) result[quitMonth].quitMembers += 1;
+            } else {
+                undatedQuitProfiles += 1;
+            }
+        }
+    }
+
+    // Without a date an affected month cannot be proven. Preserve UNKNOWN rather
+    // than silently converting it into a business zero.
+    if (undatedJoinProfiles > 0) requestedMonths.forEach(month => { result[month].newComplete = false; });
+    if (undatedQuitProfiles > 0) requestedMonths.forEach(month => { result[month].quitComplete = false; });
+
+    return {
+        months: result,
+        fullProfileAuthority: true,
+        undatedJoinProfiles,
+        undatedQuitProfiles,
+    };
+}
+
 // ── 12. isCurrentMonthNewStudent ──────────────────────────────────────────────
 
 /**
@@ -479,6 +601,8 @@ export function initMonthlyHelpers() {
     // Phase 4K-6E-C: Active current-month new student helpers
     window.getCurrentAdmissionMonth          = getCurrentAdmissionMonth;
     window.getStudentJoinMonth               = getStudentJoinMonth;
+    window.getStudentQuitMonth               = getStudentQuitMonth;
+    window.buildDashboardMemberHistory       = buildDashboardMemberHistory;
     window.isCurrentMonthNewStudent          = isCurrentMonthNewStudent;
     window.sortActiveStudentEntries          = sortActiveStudentEntries;
 

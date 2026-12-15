@@ -87,7 +87,7 @@ import {
     requestListsComputation,
     refreshDashboardComputation,
     getComputationDomainForList,
-} from "./listComputationRefresh.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+} from "./listComputationRefresh.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
 
 // ── Dev helper ────────────────────────────────────────────────────────────────
 function _isDev() {
@@ -715,8 +715,13 @@ function _invalidateDashboardOnly(reason) {
         return;
     }
 
-    // Visible dashboard: preserve the established fresh-before-render contract.
-    invalidateDashboardCache('all');
+    // R13-A12: visible invalidation must not discard the canonical six-month
+    // report/chart shell. Current summary/branch owners can invalidate their own
+    // fields while the historical owner refreshes or patches its snapshot.
+    invalidateDashboardCache('branchStats');
+    invalidateDashboardCache('examBranchFees');
+    invalidateDashboardCache('summary');
+    markDashboardCacheDirty(reason || 'dashboard-visible-dirty');
     if (typeof window.refreshDashboardComputation === 'function') {
         try { window.refreshDashboardComputation(reason || 'dashboard-invalidate'); }
         catch (e) { console.warn('[renderInvalidation] dashboard recompute before render failed:', e); }

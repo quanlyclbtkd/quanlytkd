@@ -7,7 +7,7 @@
 // - SuperAdmin then reads O(1) club root cache fields without runAggregationQuery storms.
 
 import { getFinancialBookingMonth } from "./examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
 
 const FINANCE_CACHE_PROOF = 'server-count-and-rows-v1';
 function hasVerifiedFinanceCacheCoverage(coverage, month) {
@@ -182,6 +182,10 @@ function computeClubStatsCache(monthKey = getCurrentMonthVN()) {
     else if (st === 'trial') { trialCount++; activeCount++; }
     else activeCount++;
   }
+  const memberHistory = buildDashboardMemberHistory({ profiles, months:[monthKey], classifyStatus:_normalizeStatus });
+  const monthMemberHistory = memberHistory.months?.[monthKey] || {
+    newMembers:0, quitMembers:0, newComplete:false, quitComplete:false,
+  };
 
   const monthProjection = window.FinanceService?.getCurrentMonthProjection?.({month:monthKey});
   const transactionCoverage = _transactionFinanceCoverage(monthKey, _clubId(), monthProjection);
@@ -196,6 +200,12 @@ function computeClubStatsCache(monthKey = getCurrentMonthVN()) {
     activeCount,
     trialCount,
     quitCount,
+    monthlyNewMembers: Number(monthMemberHistory.newMembers || 0),
+    monthlyQuitMembers: Number(monthMemberHistory.quitMembers || 0),
+    monthlyNewMembersComplete: monthMemberHistory.newComplete === true,
+    monthlyQuitMembersComplete: monthMemberHistory.quitComplete === true,
+    undatedJoinProfiles: Number(memberHistory.undatedJoinProfiles || 0),
+    undatedQuitProfiles: Number(memberHistory.undatedQuitProfiles || 0),
     profileCount: profileEntries.length,
     txCount: txs.length,
     inventoryCount,
@@ -819,12 +829,23 @@ async function _writeClubStatsState(request) {
       activeCount: stats.activeCount,
       profileCount: stats.profileCount,
       totalStudents: stats.profileCount,
+      members: {
+        active: stats.activeCount,
+        ...(stats.monthlyNewMembersComplete ? { new: stats.monthlyNewMembers } : {}),
+        ...(stats.monthlyQuitMembersComplete ? { quit: stats.monthlyQuitMembers } : {}),
+      },
     } : {};
     const wantedRoot = isRootMonth ? rootMembers : {};
     const wantedMonth = { month:monthKey, ...monthMembers };
     const owner = _financeIdentity(request.context);
     const acknowledged = _lastMemberWrite?.owner === owner && _lastMemberWrite.db === db ? _lastMemberWrite : null;
-    const unchanged = (wanted, saved) => Object.entries(wanted).every(([key,value]) => saved?.[key] === value);
+    const _samePayloadValue = (a, b) => {
+      if (a && typeof a === 'object') {
+        try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; }
+      }
+      return a === b;
+    };
+    const unchanged = (wanted, saved) => Object.entries(wanted).every(([key,value]) => _samePayloadValue(value, saved?.[key]));
     const now = Date.now();
     if (!request.verifyFinance && !barrier && !review && acknowledged
         && unchanged(wantedRoot, acknowledged.root) && unchanged(wantedMonth, acknowledged.month)) {

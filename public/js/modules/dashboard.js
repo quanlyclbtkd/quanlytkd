@@ -28,8 +28,8 @@
 import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 import { escapeHtml } from '../utils/helpers.js';
 import { accountingComponents, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
 
 // ── Bridge helpers ────────────────────────────────────────────────
 function _config() { return (window.__store || {}).clubConfig || window.clubConfig || {}; }
@@ -534,7 +534,7 @@ export async function tryApplyCurrentMonthStats(selMonth) {
 // ════════════════════════════════════════════════════════════════
 
 const _SPARK_HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
-const _SPARK_HISTORY_CACHE_VERSION = 7;
+const _SPARK_HISTORY_CACHE_VERSION = 8;
 const _DASHBOARD_DIRTY_RETRY_BACKOFF_MS = 90 * 1000;
 const _sparkHistoryInFlight = new Map();
 let _sparkHistoryDebounceTimer = null;
@@ -1104,6 +1104,88 @@ function _getHydratedMemberEvidence(month, clubId = _currentDashboardClubId()) {
     return entry && !entry.retired ? entry.evidence : null;
 }
 
+function _dashboardProfileAuthority() {
+    const metrics = typeof window.getProfilesListenerMetrics === 'function'
+        ? (window.getProfilesListenerMetrics() || {}) : {};
+    const clubId = _currentDashboardClubId();
+    const currentUid = String(window.__verifiedAuthContextState?.uid || window.__store?.currentUser?.uid || window.__store?.uid || '').trim();
+    const ready = metrics.fullAuthorityComplete === true
+        && metrics.authorityServerConfirmed === true
+        && metrics.authorityFreshness === 'fresh'
+        && metrics.authorityHasPendingWrites === false
+        && String(metrics.authorityClubId || '') === clubId
+        && !!currentUid && String(metrics.activeOwnerUid || '') === currentUid;
+    return { ready, metrics, clubId, currentUid };
+}
+
+function _buildDashboardProfileMemberHistory(months) {
+    const authority = _dashboardProfileAuthority();
+    if (!authority.ready) {
+        return {
+            fullProfileAuthority: false,
+            months: {},
+            undatedJoinProfiles: 0,
+            undatedQuitProfiles: 0,
+            reason: 'profiles-authority-not-ready',
+        };
+    }
+    const profiles = window.__store?.profiles || window.allProfiles || {};
+    const result = buildDashboardMemberHistory({
+        profiles,
+        months,
+        classifyStatus: typeof window.classifyProfileStatus === 'function' ? window.classifyProfileStatus : null,
+    });
+    return { ...result, fullProfileAuthority: true, reason: 'profiles-ram-authority' };
+}
+
+export function getDashboardMemberHistoryProjection(months = []) {
+    return _buildDashboardProfileMemberHistory(months);
+}
+
+function _mergeDashboardMemberHistory(statsByMonth, months, projection) {
+    const out = statsByMonth || {};
+    for (const month of months || []) {
+        const stats = out[month] || _normalizeDashboardMonthStats(null, false, month);
+        stats.coverage = { ...(stats.coverage || {}) };
+        const recovered = projection?.months?.[month];
+        if (!stats.coverage.newMembers) {
+            if (projection?.fullProfileAuthority === true && recovered?.newComplete === true) {
+                stats.newMembers = Number(recovered.newMembers || 0);
+                stats.coverage.newMembers = true;
+                stats.newMembersSource = 'profiles-ram';
+            } else {
+                stats.newMembers = null;
+                stats.newMembersSource = 'unknown';
+            }
+        } else {
+            stats.newMembersSource = stats.newMembersSource || 'stats-doc';
+        }
+        if (!stats.coverage.quitMembers) {
+            if (projection?.fullProfileAuthority === true && recovered?.quitComplete === true) {
+                stats.quitMembers = Number(recovered.quitMembers || 0);
+                stats.coverage.quitMembers = true;
+                stats.quitMembersSource = 'profiles-ram';
+            } else {
+                stats.quitMembers = null;
+                stats.quitMembersSource = 'unknown';
+            }
+        } else {
+            stats.quitMembersSource = stats.quitMembersSource || 'stats-doc';
+        }
+        out[month] = stats;
+    }
+    return out;
+}
+
+export function mergeDashboardMemberHistoryProjection(statsByMonth, months, projection) {
+    return _mergeDashboardMemberHistory(statsByMonth, months, projection);
+}
+
+function _dashboardMemberCell(value, covered, prefix, className) {
+    if (!covered) return `<td class="${className}">—</td>`;
+    return `<td class="${className}">${prefix}${Number(value || 0)}</td>`;
+}
+
 function _isCoachDashboardContext() {
     const role = String(window.__store?.userRole || window.userRole || '').trim().toLowerCase().replace(/-/g, '_');
     return role === 'coach' || role === 'hlv';
@@ -1388,6 +1470,7 @@ function _cloneCanonicalDashboardSnapshot(snapshot) {
         months: Array.isArray(snapshot.months) ? [...snapshot.months] : [],
         monthStats,
         chartData,
+        memberHistory: snapshot.memberHistory ? { ...snapshot.memberHistory } : null,
     };
 }
 
@@ -1744,6 +1827,12 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
         });
         statResults.forEach(({ month, stats }) => { mergedStats[month] = stats; });
 
+        // R13-A12: finance/stat history stays independent from member recovery. The
+        // existing full Profiles listener is the only member authority; this adds no
+        // Firestore read and never converts an absent member field into a business zero.
+        const memberHistory = getDashboardMemberHistoryProjection(monthStrings);
+        mergeDashboardMemberHistoryProjection(mergedStats, monthStrings, memberHistory);
+
         // A cold load has no cache to compare before the network flight. Reconcile
         // the hydrated RAM against this response without another read. When this
         // response itself exposes a mismatch, capture a new immutable apply token;
@@ -1867,8 +1956,10 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                     ? `<td>${income[idx].toLocaleString()} ₫</td><td>${expense[idx].toLocaleString()} ₫</td><td>${(income[idx]-expense[idx]).toLocaleString()} ₫</td>`
                     : '<td colspan="3">Chưa xác minh đủ dữ liệu tài chính.</td>';
                 rows.push(`<tr${proof?.complete ? '' : ' data-unverified-finance'}><td>${labels[idx]}</td>` +
-                    `<td>${active[idx] || '-'}</td><td>+${stats.coverage?.newMembers ? Number(stats.newMembers) : 0}</td>` +
-                    `<td>-${stats.coverage?.quitMembers ? Number(stats.quitMembers) : 0}</td>${financeCells}</tr>`);
+                    `<td>${active[idx] || '-'}</td>` +
+                    _dashboardMemberCell(stats.newMembers, stats.coverage?.newMembers === true, '+', 'text-emerald-600 font-medium') +
+                    _dashboardMemberCell(stats.quitMembers, stats.coverage?.quitMembers === true, '-', 'text-rose-600 font-medium') +
+                    `${financeCells}</tr>`);
                 return;
             }
             const fallback = history[month] || null;
@@ -1876,8 +1967,8 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
             let inc = hasStatsFinance ? Number(stats.incomeTotal) : Number(fallback && fallback.income || 0);
             let exp = hasStatsFinance ? Number(stats.expenseTotal) : Number(fallback && fallback.expense || 0);
             let act = stats.coverage?.active ? Number(stats.active) : 0;
-            const mNew = stats.coverage?.newMembers ? Number(stats.newMembers) : 0;
-            const mQuit = stats.coverage?.quitMembers ? Number(stats.quitMembers) : 0;
+            const mNew = stats.coverage?.newMembers ? Number(stats.newMembers) : null;
+            const mQuit = stats.coverage?.quitMembers ? Number(stats.quitMembers) : null;
             let source = hasStatsFinance ? (stats.source || 'stats-doc') : (fallback ? 'transaction-fallback' : stats.source);
             let authorityReason = '';
 
@@ -1955,8 +2046,8 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
             const rowClass = month === selMonth ? 'class="font-black text-primary"' : '';
             rows.push(`<tr><td ${rowClass}>${labels[idx]}</td>` +
                 `<td class="text-slate-800 font-bold text-base">${active[idx] || '-'}</td>` +
-                `<td class="text-emerald-600 font-medium">+${mNew}</td>` +
-                `<td class="text-rose-600 font-medium">-${mQuit}</td>` +
+                _dashboardMemberCell(mNew, stats.coverage?.newMembers === true, '+', 'text-emerald-600 font-medium') +
+                _dashboardMemberCell(mQuit, stats.coverage?.quitMembers === true, '-', 'text-rose-600 font-medium') +
                 `<td class="text-emerald-600 font-bold">${income[idx].toLocaleString()} ₫</td>` +
                 `<td class="text-rose-600 font-bold">${expense[idx].toLocaleString()} ₫</td>` +
                 `<td class="${profitCls} font-black text-base bg-slate-50">${profit.toLocaleString()} ₫</td></tr>`);
@@ -1990,6 +2081,12 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
             rawTransactionDocsRead: txMeta.rawDocsRead,
             transactionQueryGroups: txMeta.queryGroups,
             currentMonthAuthority,
+            memberHistory: {
+                fullProfileAuthority: memberHistory.fullProfileAuthority === true,
+                undatedJoinProfiles: Number(memberHistory.undatedJoinProfiles || 0),
+                undatedQuitProfiles: Number(memberHistory.undatedQuitProfiles || 0),
+                reason: memberHistory.reason || '',
+            },
             freshness: {
                 requestRevision: Number(applyToken.freshnessRevision || flight.startedRevision || 0),
                 resolvedDirtyMonths,
@@ -2379,6 +2476,34 @@ export function initDashboard() {
         return result;
     };
 
+    window.debugDashboardMemberHistory = function() {
+        const selectedMonth = _currentDashboardSelectedMonth();
+        const months = _getDashboardMonthStrings(selectedMonth);
+        const snapshot = getDashboardCanonicalStatsSnapshot(selectedMonth);
+        const authority = _dashboardProfileAuthority();
+        const rows = months.map(month => {
+            const stat = snapshot?.monthStats?.[month] || {};
+            return {
+                month,
+                profileAuthorityComplete: authority.ready === true,
+                newMembers: stat?.coverage?.newMembers === true ? Number(stat.newMembers || 0) : null,
+                newComplete: stat?.coverage?.newMembers === true,
+                newSource: stat?.newMembersSource || '',
+                quitMembers: stat?.coverage?.quitMembers === true ? Number(stat.quitMembers || 0) : null,
+                quitComplete: stat?.coverage?.quitMembers === true,
+                quitSource: stat?.quitMembersSource || '',
+            };
+        });
+        const result = {
+            profileAuthorityComplete: authority.ready === true,
+            undatedJoinProfiles: Number(snapshot?.memberHistory?.undatedJoinProfiles || 0),
+            undatedQuitProfiles: Number(snapshot?.memberHistory?.undatedQuitProfiles || 0),
+            months: rows,
+        };
+        console.table(rows);
+        return result;
+    };
+
     window.debugDashboardFinancialIntegrity = function() {
         const coverage = window.__store?.transactionCoverage;
         let rows = [];
@@ -2421,6 +2546,8 @@ export function initDashboard() {
         scheduleDashboardHistoryFetch,
         getCanonicalStatsSnapshot: getDashboardCanonicalStatsSnapshot,
         getFinanceDisplay: getDashboardFinanceDisplay,
+        getMemberHistoryProjection: getDashboardMemberHistoryProjection,
+        mergeMemberHistoryProjection: mergeDashboardMemberHistoryProjection,
         markStatsDirty: markDashboardStatsDirty,
         reconcileHydrationEvidence: reconcileDashboardHydrationEvidence,
         resetFreshness: resetDashboardStatsFreshness,
@@ -2447,6 +2574,7 @@ export function initDashboard() {
         refreshDashboardBranchStatsFullMonth: window.refreshDashboardBranchStatsFullMonth,
         debugDashboardBranchRevenue:         window.debugDashboardBranchRevenue,
         debugDashboardCharts:                window.debugDashboardCharts,
+        debugDashboardMemberHistory:         window.debugDashboardMemberHistory,
     };
 
     // [Part 4 FIX] Expose historical fallback so refreshDashboardComputation can call it

@@ -36,7 +36,7 @@ import {
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
     getDashboardFinanceDisplay,
-} from "../modules/dashboard.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
+} from "../modules/dashboard.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';
@@ -434,11 +434,24 @@ function renderApp() {
         _canonicalDashboard.reportHtml
     ) ? _canonicalDashboard.reportHtml : reportHtml;
     if (_canonicalDashboard.ready && (_canonicalDashboard.freshness?.selectedMonthDirty || financeNeedsReview)) {
-        // Keep historical rows, replace only the selected row with the fresh RAM row.
+        // Keep historical rows, replace only the selected row with fresh RAM finance/active
+        // while preserving the canonical member-history semantics for new/quit counts.
+        const historyStat = _canonicalDashboard.monthStats?.[selMonth] || null;
+        const histNewCovered = historyStat?.coverage?.newMembers === true;
+        const histQuitCovered = historyStat?.coverage?.quitMembers === true;
+        const memberNewCell = histNewCovered
+            ? `<td class="text-emerald-600 font-medium">+${Number(historyStat.newMembers || 0)}</td>`
+            : '<td class="text-emerald-600 font-medium">—</td>';
+        const memberQuitCell = histQuitCovered
+            ? `<td class="text-rose-600 font-medium">-${Number(historyStat.quitMembers || 0)}</td>`
+            : '<td class="text-rose-600 font-medium">—</td>';
+        const historyAwareCurrentRow = financeNeedsReview
+            ? `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td><td colspan="6">Phiếu tài chính cần đối soát</td></tr>`
+            : `<tr><td class="font-black text-primary">${formatMonth(selMonth)}</td><td class="text-slate-800 font-bold text-base">${m_actual}</td>${memberNewCell}${memberQuitCell}${financialCells}</tr>`;
         const selectedRowPattern = /<tr><td class="font-black text-primary">[\s\S]*?<\/tr>/;
         _dashboardReportHtml = selectedRowPattern.test(_dashboardReportHtml)
-            ? _dashboardReportHtml.replace(selectedRowPattern, reportHtml)
-            : reportHtml;
+            ? _dashboardReportHtml.replace(selectedRowPattern, historyAwareCurrentRow)
+            : historyAwareCurrentRow;
     }
 
     if (financeNeedsReview && chartIncome.length) {

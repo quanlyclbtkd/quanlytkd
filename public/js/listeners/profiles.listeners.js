@@ -46,7 +46,7 @@ import {
     classifyProfileStatus,
 } from '../data/profileStatusConfig.js';
 import { getListenerMetrics } from '../utils/listeners.js';
-import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
+import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
 
 // ── Backward compat aliases (Phase 3.7B callers dùng tên cũ) ──────────────
 export { getActiveQueryValues as getActiveStatusValues };
@@ -1038,12 +1038,42 @@ export function mountActiveProfilesListener(context) {
                     // replaces all profile buckets. A later partial status snapshot can
                     // no longer overwrite the canonical active set because Admin no
                     // longer owns a status-filtered profile listener.
+                    const previousFullMap = { ...((window.__store && window.__store.profiles) || window.allProfiles || {}) };
                     const fullMap = snapshotMap;
                     let activeCount = 0;
                     Object.values(fullMap).forEach(profile => {
                         if (classifyProfileStatus(profile) === 'active') activeCount++;
                     });
                     syncLegacyAllProfiles(fullMap, 'full-profiles:admin-authority', { complete: true });
+
+                    // R13-A12: member-event history is read-only from the existing full
+                    // Profiles authority. If a live mutation moves a join/quit date,
+                    // dirty both the previous and next history months without creating
+                    // any profile read. Finance proof remains independent.
+                    if (changes && changes.length > 0 && typeof window._moduleDashboard?.markStatsDirty === 'function') {
+                        const selectedMonth = String(window.__store?.selectedMonth || document.getElementById('filterMonth')?.value || '').slice(0, 7);
+                        const historyMonths = typeof window.getRecentMonths === 'function' && /^\d{4}-\d{2}$/.test(selectedMonth)
+                            ? new Set(window.getRecentMonths(selectedMonth, 6)) : null;
+                        const affectedMemberMonths = new Set();
+                        for (const change of changes) {
+                            if (!change || !change.doc) continue;
+                            const id = String(change.doc.id || '').trim();
+                            const previous = previousFullMap[id] || null;
+                            const next = change.type === 'removed' ? null : (change.doc.data() || null);
+                            for (const profile of [previous, next]) {
+                                if (!profile) continue;
+                                const joinMonth = typeof window.getStudentJoinMonth === 'function'
+                                    ? window.getStudentJoinMonth(id, profile) : '';
+                                const quitMonth = typeof window.getStudentQuitMonth === 'function'
+                                    ? window.getStudentQuitMonth(profile) : '';
+                                if (joinMonth && (!historyMonths || historyMonths.has(joinMonth))) affectedMemberMonths.add(joinMonth);
+                                if (quitMonth && (!historyMonths || historyMonths.has(quitMonth))) affectedMemberMonths.add(quitMonth);
+                            }
+                        }
+                        affectedMemberMonths.forEach(month => {
+                            window._moduleDashboard.markStatsDirty(month, 'profiles-member-history-mutation', 'members');
+                        });
+                    }
                     markActiveLoaded(true);
                     markQuitLoaded(true);
                     markQuitComplete(true);

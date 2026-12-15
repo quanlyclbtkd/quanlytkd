@@ -366,6 +366,11 @@ function _refreshInventory() {
 // dashboard summary cache empty/dirty. This helper derives the lightweight
 // summary from current computation caches and applies it globally, because
 // tab badges (HỌC PHÍ/BÁO NỢ/ĐANG TẬP) are outside the dashboard tab.
+export function cacheDashboardSummaryFields({ bStats, bExamStats, summaryNumbers } = {}) {
+    cacheDashboardData({ bStats, bExamStats, summaryNumbers });
+    return true;
+}
+
 function _cacheAndApplyDashboardSummary(reason) {
     const fin = getFinanceSummary();
     const std = getStudentsSummary();
@@ -496,14 +501,11 @@ function _cacheAndApplyDashboardSummary(reason) {
     // Verified true-zero is authoritative data. A previous context never authorizes
     // or suppresses the current one, and cross-context fallback is forbidden above.
 
-    // Write to cache only after authority/context guard passes
-    cacheDashboardData({
-        reportHtml,
-        chartData,
-        bStats,
-        bExamStats,
-        summaryNumbers,
-    });
+    // R13-A12 ownership: the six-month historical pipeline is the sole owner
+    // of reportHtml/chartData. A lightweight current-summary refresh may update
+    // current cards/branch stats, but it must never downgrade a proven 6-month
+    // presentation into a one-month cache.
+    cacheDashboardSummaryFields({ bStats, bExamStats, summaryNumbers });
 
     if (window.__store) {
         window.__store._lastSummaryNumbers = summaryNumbers;
@@ -524,9 +526,9 @@ function _cacheAndApplyDashboardSummary(reason) {
         if (typeof window.renderBranchStats === 'function') {
             try { window.renderBranchStats(bStats); } catch (_) {}
         }
-        if (typeof window.renderDashboardCharts === 'function') {
-            try { window.renderDashboardCharts(chartData); } catch (_) {}
-        }
+        // Charts are historical-presentation state. Do not repaint them from
+        // this current-month-only computation path; the canonical history owner
+        // will patch/re-render the six-point chart when its evidence changes.
     }
 
     return summaryNumbers;

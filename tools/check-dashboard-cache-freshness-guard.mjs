@@ -23,7 +23,7 @@ const canonicalEnd = dashboard.indexOf('export function scheduleDashboardHistory
 const canonicalBlock = dashboard.slice(canonicalStart, canonicalEnd);
 const renderDashboardSection = render.slice(render.indexOf('// ── Chart data — 6 tháng gần nhất'), render.indexOf('export function initRender'));
 
-check('cache schema version includes the complete history contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*7\b/.test(dashboard));
+check('cache schema version includes the complete history contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*8\b/.test(dashboard));
 check('single module-local mutation freshness state exists', dashboard.includes('const _dashboardStatsFreshness = {') && dashboard.includes('dirtyMonths: new Map()'));
 check('canonical dirty API is exported once', dashboard.includes('export function markDashboardStatsDirty') && (dashboard.match(/export function markDashboardStatsDirty/g) || []).length === 1);
 check('dirty API performs no Firestore read/render', (() => {

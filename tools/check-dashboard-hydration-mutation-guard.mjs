@@ -22,7 +22,7 @@ const canonicalStart = dashboard.indexOf('export async function fetchHistoricalD
 const canonicalEnd = dashboard.indexOf('export function scheduleDashboardHistoryFetch', canonicalStart);
 const canonicalBlock = dashboard.slice(canonicalStart, canonicalEnd);
 
-check('cache schema uses the revised historical finance contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*7\b/.test(dashboard));
+check('cache schema uses the revised historical finance contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*8\b/.test(dashboard));
 check('hydration state extends the existing freshness owner', dashboard.includes('hydration: {') && dashboard.includes('finance: new Map()') && dashboard.includes('members: new Map()'));
 check('hydration reconciliation performs no Firestore read', reconcileStart >= 0 && !/\bgetDoc(?:s)?\s*\(/.test(reconcileBlock));
 check('hydration API stays on the existing _moduleDashboard namespace', dashboard.includes('reconcileHydrationEvidence: reconcileDashboardHydrationEvidence') && !dashboard.includes('window.reconcileDashboardHydrationEvidence ='));
