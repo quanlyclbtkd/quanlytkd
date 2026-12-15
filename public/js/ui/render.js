@@ -36,7 +36,7 @@ import {
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
     getDashboardFinanceDisplay,
-} from "../modules/dashboard.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+} from "../modules/dashboard.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 
 import { store } from '../store.js';
 import { escapeHtml } from '../utils/helpers.js';

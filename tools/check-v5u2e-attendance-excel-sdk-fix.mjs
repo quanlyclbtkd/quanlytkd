@@ -2,7 +2,7 @@
 import {checkerRuntimeProfile} from './r15-cancellation/test-authority.mjs';
 import {buildImportGraph} from './v11r2/import-graph.mjs';
 import {runtimeHash} from './v11r2/cutover.mjs';
-import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A5_CACHE_TOKEN,R13A6_CACHE_TOKEN,R13A7_CACHE_TOKEN,R13A8_CACHE_TOKEN,R13A9R2_CACHE_TOKEN,R13A10_CACHE_TOKEN,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a-current-test/r13a2c-candidate-authority.mjs';
+import {R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A5_CACHE_TOKEN,R13A6_CACHE_TOKEN,R13A7_CACHE_TOKEN,R13A8_CACHE_TOKEN,R13A9R2_CACHE_TOKEN,R13A10_CACHE_TOKEN,R13A11_CACHE_TOKEN,isR13ACurrentCandidateRuntime,verifyR13ACurrentCandidateTest} from './r13a-current-test/r13a2c-candidate-authority.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -38,7 +38,7 @@ const publicPkgExists = fs.existsSync(path.join(root, 'public/package.json'));
 const searchBuild = 'student-given-name-priority-20260811-v5u3';
 const v5u5Build = 'canonical-security-truth-20260811-v5u5';
 const dashboardBuild = 'dashboard-mutation-aware-cache-freshness-20260812-v5u6c1';
-const candidateCacheBuild = runtimeHash(root)===R13A10_RUNTIME_SHA256?R13A10_CACHE_TOKEN:runtimeHash(root)===R13A9R2_RUNTIME_SHA256?R13A9R2_CACHE_TOKEN:runtimeHash(root)===R13A8_RUNTIME_SHA256?R13A8_CACHE_TOKEN:runtimeHash(root)===R13A7_RUNTIME_SHA256?R13A7_CACHE_TOKEN:runtimeHash(root)===R13A6_RUNTIME_SHA256?R13A6_CACHE_TOKEN:runtimeHash(root)===R13A5_RUNTIME_SHA256?R13A5_CACHE_TOKEN:runtimeHash(root)===R13A4_RUNTIME_SHA256?'a9r18-r13a4-quickpay-evidence-20261214':(runtimeHash(root)===R13A2D_RUNTIME_SHA256||runtimeHash(root)===R13A3_RUNTIME_SHA256)?'a9r18-r13a2d-finance-verified-profile-guard-20261211':'a9r18-r13a2c-attendance-excel-reader-compat-20261211';
+const candidateCacheBuild = runtimeHash(root)===R13A11_RUNTIME_SHA256?R13A11_CACHE_TOKEN:runtimeHash(root)===R13A10_RUNTIME_SHA256?R13A10_CACHE_TOKEN:runtimeHash(root)===R13A9R2_RUNTIME_SHA256?R13A9R2_CACHE_TOKEN:runtimeHash(root)===R13A8_RUNTIME_SHA256?R13A8_CACHE_TOKEN:runtimeHash(root)===R13A7_RUNTIME_SHA256?R13A7_CACHE_TOKEN:runtimeHash(root)===R13A6_RUNTIME_SHA256?R13A6_CACHE_TOKEN:runtimeHash(root)===R13A5_RUNTIME_SHA256?R13A5_CACHE_TOKEN:runtimeHash(root)===R13A4_RUNTIME_SHA256?'a9r18-r13a4-quickpay-evidence-20261214':(runtimeHash(root)===R13A2D_RUNTIME_SHA256||runtimeHash(root)===R13A3_RUNTIME_SHA256)?'a9r18-r13a2d-finance-verified-profile-guard-20261211':'a9r18-r13a2c-attendance-excel-reader-compat-20261211';
 const candidateRuntime = isR13ACurrentCandidateRuntime(runtimeHash(root));
 const currentProfile = () => candidateRuntime ? verifyR13ACurrentCandidateTest(root, import.meta.url) : checkerRuntimeProfile(root);
 

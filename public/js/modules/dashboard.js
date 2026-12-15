@@ -25,7 +25,7 @@
  * ────────────────────────────────────────────────────────────────────────
  */
 
-import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 import { escapeHtml } from '../utils/helpers.js';
 import { accountingComponents, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
@@ -599,6 +599,13 @@ function _sparkReadMetrics() {
         dashboardSingleFlightCoalesced: 0,
         dashboardStaleResultDropped: 0,
         dashboardTransactionFallbackDocs: 0,
+        dashboardCanonicalRecoveryQueryGroups: 0,
+        dashboardLegacyRecoveryMonths: 0,
+        dashboardLegacyRecoveryQueryGroups: 0,
+        dashboardLegacyCountQueries: 0,
+        dashboardLegacyDocumentsRead: 0,
+        dashboardLegacySourceConflicts: 0,
+        dashboardLegacyMonthsBlocked: 0,
         dashboardCurrentMonthPayloadApplied: 0,
         dashboardDirtyRevision: 0,
         dashboardDirtyMarks: 0,
@@ -1786,6 +1793,15 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                 metrics.dashboardTransactionFallbackDocs += txMeta.rawDocsRead;
                 metrics.dashboardHistoryQueryGroups += txMeta.queryGroups;
                 metrics.dashboardHistoryEstimatedDocsRead += txMeta.rawDocsRead;
+                if (txMeta.recovery) {
+                    metrics.dashboardCanonicalRecoveryQueryGroups = Number(txMeta.recovery.canonicalRecoveryQueryGroups || 0);
+                    metrics.dashboardLegacyRecoveryMonths = (txMeta.recovery.legacyMonths || []).filter(month => txMeta.verifiedMonths?.includes(month)).length;
+                    metrics.dashboardLegacyRecoveryQueryGroups = Number(txMeta.recovery.legacyRecoveryQueryGroups || 0);
+                    metrics.dashboardLegacyCountQueries = Number(txMeta.recovery.legacyCountQueries || 0);
+                    metrics.dashboardLegacyDocumentsRead = Number(txMeta.recovery.legacyDocumentsRead || 0);
+                    metrics.dashboardLegacySourceConflicts = Number(txMeta.recovery.legacySourceConflicts || 0);
+                    metrics.dashboardLegacyMonthsBlocked = Number(txMeta.recovery.legacyMonthsBlocked?.length || 0);
+                }
                 window.recordFirestoreReadAttribution?.('dashboard.transactionFallbackDocs', txMeta.rawDocsRead, {
                     initial: true, reason: reason || 'dashboard-canonical-history',
                 });
@@ -2306,6 +2322,8 @@ export function initDashboard() {
             const projection = month === selectedMonth ? current : null;
             return {
                 month,
+                readMode: typeof window.getCanonicalTransactionReadMode === 'function'
+                    ? window.getCanonicalTransactionReadMode(_currentDashboardClubId(), month) : 'legacy',
                 strictProof: month === selectedMonth ? window.FinanceService?.getCurrentMonthProjection?.({month})?.complete === true : false,
                 dashboardProof: projection?.complete === true,
                 statsFinanceRejected: stat.financeRejected === true,
@@ -2323,9 +2341,57 @@ export function initDashboard() {
         return rows;
     };
 
+    window.debugDashboardMonthRecovery = function() {
+        const selectedMonth = _currentDashboardSelectedMonth();
+        const clubId = _currentDashboardClubId();
+        const months = _getDashboardMonthStrings(selectedMonth);
+        const snapshot = getDashboardCanonicalStatsSnapshot(selectedMonth);
+        const currentCoverage = window.__store?.transactionCoverage || {};
+        const canonicalTransactionReadMonths = Array.isArray(window.__receiptSettingsAuthority?.config?.canonicalTransactionReadMonths)
+            ? [...window.__receiptSettingsAuthority.config.canonicalTransactionReadMonths] : [];
+        const rows = months.map(month => {
+            const stat = snapshot?.monthStats?.[month] || {};
+            const readMode = typeof window.getCanonicalTransactionReadMode === 'function'
+                ? window.getCanonicalTransactionReadMode(clubId, month) : 'legacy';
+            const current = month === selectedMonth;
+            const projection = current ? window.FinanceService?.getDashboardMonthProjection?.({month}) : null;
+            return {
+                month,
+                readMode,
+                strictFinancialMarker: current ? !!window.FinanceService?.getVerifiedFinancialMonthStamp?.(month) : !!stat?.publishedFinance?.stamp,
+                strictProjectionComplete: current ? window.FinanceService?.getCurrentMonthProjection?.({month})?.complete === true : false,
+                statsDocPresent: stat.exists === true || stat.present === true || !!stat.fetchedAt,
+                statsFinanceRejected: stat.financeRejected === true,
+                statsCoverageIncome: stat?.coverage?.income === true,
+                statsCoverageExpense: stat?.coverage?.expense === true,
+                listenerSourceServerComplete: current ? currentCoverage.sourceServerComplete === true : null,
+                listenerSemanticComplete: current ? currentCoverage.complete === true : null,
+                dashboardDisplayProjectionComplete: projection?.complete === true,
+                dashboardDisplayProjectionCode: projection?.code || '',
+                historicalRecoveryAttempted: !current && !!stat?.source,
+                historicalRecoverySource: stat?.source || '',
+                historicalRecoveryComplete: !current && stat?.coverage?.income === true && stat?.coverage?.expense === true,
+                unsafeFinancialRows: current ? Number(projection?.unsafeFinancialRows || 0) : 0,
+            };
+        });
+        const result = { selectedMonth, canonicalTransactionReadMonths, months:rows, readMetrics:{ ..._sparkReadMetrics() } };
+        console.table(rows);
+        return result;
+    };
+
     window.debugDashboardFinancialIntegrity = function() {
         const coverage = window.__store?.transactionCoverage;
-        const rows = Array.isArray(coverage?.pageEvidence?.rows?.canonical) ? coverage.pageEvidence.rows.canonical : [];
+        let rows = [];
+        if (coverage?.readMode === 'canonical') {
+            rows = Array.isArray(coverage?.pageEvidence?.rows?.canonical) ? coverage.pageEvidence.rows.canonical : [];
+        } else if (typeof window.mergeLegacyTransactionEvidenceForMonth === 'function') {
+            rows = [...window.mergeLegacyTransactionEvidenceForMonth({
+                byDate:coverage?.pageEvidence?.rows?.byDate,
+                byTxMonth:coverage?.pageEvidence?.rows?.byTxMonth,
+                byPackageMonth:coverage?.pageEvidence?.rows?.byPackageMonth,
+                month:coverage?.month,
+            }).rows];
+        }
         const result = rows.filter(row => row?.financialIntegrityR14).map(row => {
             const projection = getDashboardDisplayAccountingProjection(row);
             return {

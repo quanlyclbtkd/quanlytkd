@@ -46,7 +46,7 @@ import {
     classifyProfileStatus,
 } from '../data/profileStatusConfig.js';
 import { getListenerMetrics } from '../utils/listeners.js';
-import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { requestExamPresentationRefresh } from "./exam.listeners.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 
 // ── Backward compat aliases (Phase 3.7B callers dùng tên cũ) ──────────────
 export { getActiveQueryValues as getActiveStatusValues };

@@ -34,7 +34,7 @@ async function mountRoster(f,{selectedBelt=belt}={}){
   Object.assign(document,{getElementById:id=>elements[id]||null,createElement:()=>new Element(),createDocumentFragment:()=>new Element(),querySelectorAll:checkboxes});
   window.BranchIdentity={normalize:v=>v};window.BELT_NEXT={[belt]:target,'Đai Đen':''};window.isNewlyUpgradedExamStudent=(_id,p)=>p?.justUpgraded===true;
   window.__store._globalSearchTerm='';window.showToast=()=>{};window.ExamCancellationView={renderAction(){},renderHistory(){},renderCancelAction(){}};
-  const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215');
+  const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215');
   const methods=['getExamQuarterView','getExamAutoSelectReadiness','getExamProfilePaymentPresentation','getExamProfilePaymentState',
     'getExamCancellationCheckpoint','examQuarterForMonth','examUnpaidLabel','examWriteHoldMessage','examCancellationHoldMessage'];
   const originals=new Map();

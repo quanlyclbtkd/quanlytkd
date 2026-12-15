@@ -490,6 +490,207 @@ export async function readFinancialMonthEvidence({ colRef, months, assertCurrent
         Object.assign(events,{paginationComplete:true,allPagesServerConfirmed:true});
         return result;
     };
+    // R13-A11 Dashboard-only recovery: each month follows its actual read mode.
+    // Strict report/certification behavior below remains unchanged when dashboardDisplayRecovery=false.
+    if (dashboardDisplayRecovery) {
+        const readModeFor = month => {
+            const mode = typeof window.getCanonicalTransactionReadMode === 'function'
+                ? String(window.getCanonicalTransactionReadMode(clubId, month) || 'legacy')
+                : 'legacy';
+            return mode === 'canonical' ? 'canonical' : 'legacy';
+        };
+        const readModes = Object.fromEntries(period.map(month => [month, readModeFor(month)]));
+        const canonicalMonths = period.filter(month => readModes[month] === 'canonical');
+        const legacyMonths = period.filter(month => readModes[month] === 'legacy');
+        const blockedDisplay = {};
+        const verifiedDisplay = new Set();
+        const transactionById = new Map();
+        const cashById = new Map();
+        const sourceRowsById = new Map();
+        const unsafeRows = [];
+        const recovery = {
+            readModes,
+            canonicalMonths:[...canonicalMonths],
+            legacyMonths:[...legacyMonths],
+            canonicalRecoveryQueryGroups:0,
+            legacyRecoveryQueryGroups:0,
+            legacyCountQueries:0,
+            legacyDocumentsRead:0,
+            legacySourceConflicts:0,
+            legacyMonthsBlocked:[],
+            boundedLegacyCount:null,
+            boundedLegacyUsed:false,
+            targetedLegacyUsed:false,
+        };
+        const rememberRows = (items, month) => {
+            for (const row of items || []) {
+                if (!row?.id) continue;
+                const signature = typeof window.transactionEvidenceSignature === 'function'
+                    ? window.transactionEvidenceSignature(row)
+                    : JSON.stringify(row);
+                const existing = sourceRowsById.get(row.id);
+                if (existing && existing.signature !== signature) {
+                    for (const affected of existing.months) blockedDisplay[affected] = 'finance/source-conflict';
+                    blockedDisplay[month] = 'finance/source-conflict';
+                    recovery.legacySourceConflicts++;
+                    continue;
+                }
+                if (existing) existing.months.add(month);
+                else sourceRowsById.set(row.id, { row, signature, months:new Set([month]) });
+            }
+        };
+        const applyProjection = (items, monthsForProjection, indexed) => {
+            const projected = projectMonthEvidence(items, monthsForProjection, indexed, { dashboardDisplayRecovery:true });
+            unsafeRows.push(...(projected.unsafeRows || []));
+            for (const month of projected.badMonths) blockedDisplay[month] = 'finance/report-reconciliation-required';
+            for (const month of monthsForProjection) if (!blockedDisplay[month]) verifiedDisplay.add(month);
+            for (const row of projected.transactions || []) if (row?.id && !transactionById.has(row.id)) transactionById.set(row.id, row);
+            for (const row of projected.cashTransactions || []) if (row?.id && !cashById.has(row.id)) cashById.set(row.id, row);
+        };
+
+        if (canonicalMonths.length) {
+            const filters = [canonicalMonths.length === 1
+                ? sdk.where('accountingMonths','array-contains',canonicalMonths[0])
+                : sdk.where('accountingMonths','array-contains-any',canonicalMonths)];
+            const source = 'dashboard-accounting-months', cap = CERTIFIED_PAGE_SIZE * maxPages;
+            try {
+                const count = await countFromServer(source, filters, cap);
+                recovery.canonicalRecoveryQueryGroups += 1;
+                if (count > cap) {
+                    for (const month of canonicalMonths) blockedDisplay[month] = 'finance/page-limit';
+                } else {
+                    const canonicalRows = await load(source, CERTIFIED_PAGE_SIZE, maxPages, filters, count);
+                    recovery.canonicalRecoveryQueryGroups += 1;
+                    await checked(source, 'page-scope', () => {
+                        if (canonicalRows.some(row => !Array.isArray(row.accountingMonths)
+                            || !canonicalMonths.some(month => row.accountingMonths.includes(month)))) {
+                            throw coverageError('Trang giao dịch Dashboard có phiếu ngoài kỳ đã yêu cầu.', 'finance/source-scope-mismatch');
+                        }
+                        if (canonicalMonths.some(month => readModeFor(month) !== 'canonical')) {
+                            throw coverageError('Nguồn giao dịch Dashboard đã đổi chế độ trong lúc đọc.', 'finance/coverage-changed');
+                        }
+                    });
+                    rememberRows(canonicalRows, canonicalMonths[0]);
+                    applyProjection(canonicalRows, canonicalMonths, true);
+                }
+            } catch (error) {
+                for (const month of canonicalMonths) blockedDisplay[month] = error?.code || 'finance/report-coverage-unverified';
+            }
+        }
+
+        if (legacyMonths.length) {
+            let boundedRows = null;
+            try {
+                const count = await countFromServer('bounded-legacy', [], LEGACY_EVIDENCE_CAP);
+                recovery.legacyCountQueries += 1;
+                recovery.boundedLegacyCount = count;
+                if (count <= LEGACY_EVIDENCE_CAP) {
+                    boundedRows = await load('bounded-legacy', LEGACY_EVIDENCE_CAP + 1, 1, [], count);
+                    recovery.boundedLegacyUsed = true;
+                    recovery.legacyDocumentsRead += boundedRows.length;
+                    rememberRows(boundedRows, legacyMonths[0]);
+                    applyProjection(boundedRows, legacyMonths, false);
+                }
+            } catch (error) {
+                // Whole-collection bounded verification is only a fast path for Dashboard.
+                // Targeted month reads below remain available unless context itself is stale.
+                if (error?.code === 'reports/stale-context' || error?.code === 'permission-denied') throw error;
+            }
+
+            if (!boundedRows) {
+                recovery.targetedLegacyUsed = true;
+                const cap = CERTIFIED_PAGE_SIZE * maxPages;
+                const legacySourceFilters = month => ({
+                    byDate: [sdk.where('date','>=',month + '-01'), sdk.where('date','<=',month + '-31'), sdk.orderBy('date','desc')],
+                    byTxMonth: [sdk.or(
+                        sdk.where('txMonth','==',month),
+                        sdk.where('paymentMonth','==',month),
+                        sdk.where('month','==',month)
+                    )],
+                    byPackageMonth: [sdk.or(
+                        sdk.where('packageMonths','array-contains',month),
+                        sdk.where('accountingMonths','array-contains',month)
+                    )],
+                });
+                for (const month of legacyMonths) {
+                    assertCurrent();
+                    if (readModeFor(month) !== 'legacy') {
+                        blockedDisplay[month] = 'finance/coverage-changed';
+                        continue;
+                    }
+                    const sourceArrays = { byDate:[], byTxMonth:[], byPackageMonth:[] };
+                    let monthFailure = '';
+                    for (const sourceName of ['byDate','byTxMonth','byPackageMonth']) {
+                        const source = `dashboard-legacy-${month}-${sourceName}`;
+                        const filters = legacySourceFilters(month)[sourceName];
+                        try {
+                            const count = await countFromServer(source, filters, cap);
+                            recovery.legacyCountQueries += 1;
+                            recovery.legacyRecoveryQueryGroups += 1;
+                            if (count > cap) {
+                                monthFailure = 'finance/page-limit';
+                                break;
+                            }
+                            const loaded = await load(source, CERTIFIED_PAGE_SIZE, maxPages, filters, count);
+                            recovery.legacyRecoveryQueryGroups += 1;
+                            recovery.legacyDocumentsRead += loaded.length;
+                            sourceArrays[sourceName] = loaded;
+                        } catch (error) {
+                            monthFailure = error?.code || 'finance/report-coverage-unverified';
+                            break;
+                        }
+                    }
+                    if (monthFailure) {
+                        blockedDisplay[month] = monthFailure;
+                        continue;
+                    }
+                    if (typeof window.mergeLegacyTransactionEvidenceForMonth !== 'function') {
+                        blockedDisplay[month] = 'finance/legacy-merge-unavailable';
+                        continue;
+                    }
+                    const merged = window.mergeLegacyTransactionEvidenceForMonth({ ...sourceArrays, month });
+                    if (merged.invalidRows?.length) {
+                        blockedDisplay[month] = 'finance/source-identity-invalid';
+                        continue;
+                    }
+                    if (merged.conflicts?.length) {
+                        blockedDisplay[month] = 'finance/source-conflict';
+                        recovery.legacySourceConflicts += merged.conflicts.length;
+                        continue;
+                    }
+                    rememberRows(merged.rows, month);
+                    if (blockedDisplay[month] === 'finance/source-conflict') continue;
+                    applyProjection([...merged.rows], [month], false);
+                }
+            }
+        }
+
+        for (const month of period) {
+            if (!verifiedDisplay.has(month) && !blockedDisplay[month]) blockedDisplay[month] = 'finance/report-coverage-unverified';
+        }
+        recovery.legacyMonthsBlocked = legacyMonths.filter(month => !!blockedDisplay[month]);
+        const verifiedMonths = period.filter(month => verifiedDisplay.has(month) && !blockedDisplay[month]);
+        const allSourceRows = Array.from(sourceRowsById.values()).map(item => item.row);
+        return {
+            transactions:Array.from(transactionById.values()),
+            cashTransactions:Array.from(cashById.values()),
+            sourceRows:allSourceRows,
+            monthStamps:Object.fromEntries(stamps),
+            verifiedMonths,
+            blocked:blockedDisplay,
+            unsafeRows,
+            source:'dashboard-mixed-mode-recovery',
+            sources,
+            recovery,
+            rawDocsRead:sources.reduce((sum, item)=>sum+item.documentCount,0),
+            distinctDocs:sourceRowsById.size,
+            pageCount:sources.reduce((sum,item)=>sum+item.pageCount,0),
+            pointReadCount,
+            countQueryCount,
+            serverComplete:verifiedMonths.length === period.length,
+        };
+    }
+
     const markerlessCanonical = dashboardDisplayRecovery && period.every(month =>
         typeof window.getCanonicalTransactionReadMode === 'function'
         && window.getCanonicalTransactionReadMode(clubId, month) === 'canonical');

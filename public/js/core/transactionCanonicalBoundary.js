@@ -77,6 +77,80 @@
         return Array.from(months).sort();
     }
 
+    function txMatchesSelectedMonth(tx, month) {
+        const m = normalizeMonth(month);
+        if (!m || !tx) return true;
+        if (Array.isArray(tx.accountingMonths) && tx.accountingMonths.includes(m)) return true;
+        if (normalizeMonth(tx.txMonth) === m || normalizeMonth(tx.month) === m) return true;
+        if (normalizeMonth(tx.paymentMonth) === m) return true;
+        if (Array.isArray(tx.packageMonths) && tx.packageMonths.some(function(value) { return normalizeMonth(value) === m; })) return true;
+        if (normalizeMonth(tx.date) === m) return true;
+        return false;
+    }
+
+    function stableTransactionSignature(value) {
+        return JSON.stringify(value, function(_key, item) {
+            if (!item || Object.getPrototypeOf(item) !== Object.prototype) return item;
+            return Object.fromEntries(Object.keys(item).sort().map(function(key) { return [key, item[key]]; }));
+        });
+    }
+
+    /**
+     * Shared legacy 3-source merge contract used by the live listener and
+     * Dashboard read-only recovery. It never reads Firestore and never mutates rows.
+     */
+    function mergeLegacyTransactionEvidenceForMonth(input) {
+        const source = input && typeof input === 'object' ? input : {};
+        const month = normalizeMonth(source.month);
+        const sourceRows = {
+            byDate: Array.isArray(source.byDate) ? source.byDate : [],
+            byTxMonth: Array.isArray(source.byTxMonth) ? source.byTxMonth : [],
+            byPackageMonth: Array.isArray(source.byPackageMonth) ? source.byPackageMonth : [],
+        };
+        const byId = new Map();
+        const conflicts = [];
+        const invalidRows = [];
+        let duplicateCount = 0;
+        for (const sourceName of ['byDate', 'byTxMonth', 'byPackageMonth']) {
+            for (const tx of sourceRows[sourceName]) {
+                const id = typeof tx?.id === 'string' ? tx.id.trim() : '';
+                if (!id) {
+                    invalidRows.push({ source: sourceName, reason: 'missing-id' });
+                    continue;
+                }
+                const signature = stableTransactionSignature(tx);
+                const current = byId.get(id);
+                if (!current) {
+                    byId.set(id, { row: tx, signature, sources: [sourceName] });
+                    continue;
+                }
+                duplicateCount++;
+                current.sources.push(sourceName);
+                if (current.signature !== signature) {
+                    conflicts.push({ id, sources: [...current.sources], reason: 'payload-signature-conflict' });
+                }
+            }
+        }
+        const merged = Array.from(byId.values()).map(function(entry) { return entry.row; })
+            .filter(function(tx) { return txMatchesSelectedMonth(tx, month); });
+        return Object.freeze({
+            ok: conflicts.length === 0 && invalidRows.length === 0,
+            month,
+            rows: Object.freeze(merged.slice()),
+            conflicts: Object.freeze(conflicts.map(function(item) { return Object.freeze({ ...item }); })),
+            invalidRows: Object.freeze(invalidRows.map(function(item) { return Object.freeze({ ...item }); })),
+            sourceCounts: Object.freeze({
+                byDate: sourceRows.byDate.length,
+                byTxMonth: sourceRows.byTxMonth.length,
+                byPackageMonth: sourceRows.byPackageMonth.length,
+            }),
+            rawCount: sourceRows.byDate.length + sourceRows.byTxMonth.length + sourceRows.byPackageMonth.length,
+            distinctCount: byId.size,
+            mergedCount: merged.length,
+            duplicateCount,
+        });
+    }
+
     function choosePrimaryMonth(data, months) {
         const tx = data && typeof data === 'object' ? data : {};
         const preferred = [
@@ -839,6 +913,9 @@
         schemaVersion: SCHEMA_VERSION,
         normalizeMonth: normalizeMonth,
         deriveAccountingMonths: deriveAccountingMonths,
+        txMatchesSelectedMonth: txMatchesSelectedMonth,
+        stableTransactionSignature: stableTransactionSignature,
+        mergeLegacyTransactionEvidenceForMonth: mergeLegacyTransactionEvidenceForMonth,
         canonicalizeCreate: canonicalizeCreate,
         canonicalizePatch: canonicalizePatch,
         recordRead: recordRead,
@@ -862,6 +939,9 @@
     };
 
     global.CanonicalTransactionBoundary = api;
+    global.txMatchesSelectedMonth = global.txMatchesSelectedMonth || txMatchesSelectedMonth;
+    global.transactionEvidenceSignature = stableTransactionSignature;
+    global.mergeLegacyTransactionEvidenceForMonth = mergeLegacyTransactionEvidenceForMonth;
     global.canonicalizeTransactionForWrite = canonicalizeCreate;
     global.canonicalizeTransactionPatch = canonicalizePatch;
     global.recordFirestoreReadAttribution = recordRead;

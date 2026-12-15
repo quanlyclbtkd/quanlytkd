@@ -27,12 +27,12 @@ import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
-    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+    readFinancialMonthEvidence, financialReadDiagnostic, readWithDeadline } from "../firebase/paginatedQuery.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 import { examCollectionStatus, examLegacyReviewForProfile } from "../core/examCollectionAuthority.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { EXAM_CANCELLED_MESSAGE, EXAM_CANCELLATION_FIELD, EXAM_CANCELLATION_TRIAL, EXAM_EXPORT_RELEASE,
     EXAM_EXPORT_CHECKPOINT_ID, EXAM_EXPORT_CHECKPOINT_SCHEMA, EXAM_LEGACY_CANCELLATION_REVISION, claimExamCancellation,
     matchingExamCancellation, receiptExamCancellation, validExamCancellationReason } from "../core/examCancellation.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { commitExamCancellation } from "./examCancellationTransaction.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 
 function _sdk()    { return window._fb_init || {}; }
 function _db()     { const db = (window.__store || {}).db; if (!db) throw new Error('[FinanceService] db chưa sẵn sàng'); return db; }
@@ -284,18 +284,59 @@ function _sameReceiptSet(listenerRows, serverRows) {
 
 function _dashboardDisplayCoverage(ctx) {
     const st = window.__store || {}, coverage = st.transactionCoverage || {}, evidence = coverage.pageEvidence;
-    if (!_evidenceContextCurrent(ctx) || ctx.readMode !== 'canonical') return { ok:false, reason:'context-stale' };
+    if (!_evidenceContextCurrent(ctx)) return { ok:false, reason:'context-stale' };
     const sourceServerComplete = coverage.sourceServerComplete === true
         || (coverage.sourceServerComplete == null && coverage.pageServerComplete === true);
     if (coverage.clubId !== ctx.clubId || coverage.month !== ctx.month || coverage.ready !== true
-        || sourceServerComplete !== true || coverage.hitLimit === true
-        || coverage.readMode !== 'canonical' || st._activeTxReadMode !== 'canonical'
-        || evidence?.epoch !== st._activeTxProjectionEpoch || evidence?.meta?.canonical?.trusted !== true
-        || !Array.isArray(evidence?.rows?.canonical)) return { ok:false, reason:'transaction-source-incomplete' };
-    const rows = evidence.rows.canonical;
-    if (Number(coverage.sourceCounts?.canonical ?? rows.length) !== rows.length
-        || Number(coverage.mergedCount ?? rows.length) !== rows.length) return { ok:false, reason:'transaction-source-mismatch' };
-    return { ok:true, coverage, evidence, rows };
+        || sourceServerComplete !== true || coverage.hitLimit === true || coverage.readMode !== ctx.readMode
+        || st._activeTxReadMode !== ctx.readMode || evidence?.epoch !== st._activeTxProjectionEpoch) {
+        return { ok:false, reason:'transaction-source-incomplete' };
+    }
+
+    if (ctx.readMode === 'canonical') {
+        if (evidence?.meta?.canonical?.trusted !== true || !Array.isArray(evidence?.rows?.canonical)) {
+            return { ok:false, reason:'transaction-source-incomplete' };
+        }
+        const rows = evidence.rows.canonical;
+        if (Number(coverage.sourceCounts?.canonical ?? rows.length) !== rows.length
+            || Number(coverage.mergedCount ?? rows.length) !== rows.length) {
+            return { ok:false, reason:'transaction-source-mismatch' };
+        }
+        return { ok:true, coverage, evidence, rows, readMode:'canonical' };
+    }
+
+    if (ctx.readMode !== 'legacy') return { ok:false, reason:'context-stale' };
+    const keys = ['byDate','byTxMonth','byPackageMonth'];
+    if (keys.some(key => evidence?.meta?.[key]?.trusted !== true || !Array.isArray(evidence?.rows?.[key]))) {
+        return { ok:false, reason:'transaction-source-incomplete' };
+    }
+    if (keys.some(key => Number(coverage.sourceCounts?.[key] ?? -1) !== evidence.rows[key].length)) {
+        return { ok:false, reason:'source-count-mismatch' };
+    }
+    if (typeof window.mergeLegacyTransactionEvidenceForMonth !== 'function') {
+        return { ok:false, reason:'legacy-merge-unavailable' };
+    }
+    const merged = window.mergeLegacyTransactionEvidenceForMonth({
+        byDate:evidence.rows.byDate,
+        byTxMonth:evidence.rows.byTxMonth,
+        byPackageMonth:evidence.rows.byPackageMonth,
+        month:ctx.month,
+    });
+    if (merged.invalidRows?.length) return { ok:false, reason:'source-identity-invalid', detail:merged };
+    if (merged.conflicts?.length) return { ok:false, reason:'source-conflict', detail:merged };
+    if (Number(coverage.mergedCount ?? -1) !== merged.rows.length) {
+        return { ok:false, reason:'projection-source-mismatch', detail:merged };
+    }
+    const liveRows = Array.isArray(st.transactions) ? st.transactions : [];
+    const signature = typeof window.transactionEvidenceSignature === 'function'
+        ? window.transactionEvidenceSignature
+        : _receiptSignature;
+    const live = new Map(liveRows.filter(row => row?.id).map(row => [row.id, signature(row)]));
+    const recovered = new Map(merged.rows.filter(row => row?.id).map(row => [row.id, signature(row)]));
+    if (live.size !== recovered.size || [...recovered].some(([id, sig]) => live.get(id) !== sig)) {
+        return { ok:false, reason:'projection-source-mismatch', detail:merged };
+    }
+    return { ok:true, coverage, evidence, rows:[...merged.rows], readMode:'legacy', legacyMerge:merged };
 }
 
 function _dashboardDisplayRows(rows, month) {

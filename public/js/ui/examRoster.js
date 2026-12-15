@@ -1,4 +1,4 @@
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 
 const PAGE_SIZE = 40;
 const EMPTY_PROFILES = Object.freeze({});

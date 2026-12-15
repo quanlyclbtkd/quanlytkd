@@ -4357,18 +4357,20 @@ window.invCustomCategories = [];
                 if (window.markListenerSnapshot) window.markListenerSnapshot(_txKey); return;
             }
             const previousExamRows = allTransactions;
+            // R13-A11: one shared legacy 3-source merge contract for live listener + Dashboard recovery.
+            const legacyMerge = typeof window.mergeLegacyTransactionEvidenceForMonth === 'function'
+                ? window.mergeLegacyTransactionEvidenceForMonth({
+                    byDate:_byDate, byTxMonth:_byTxMonth, byPackageMonth:_byPackageMonth, month:monthStr,
+                })
+                : null;
             const seen = new Set();
-            // Phase 4K-4F: merge 3 queries (date + txMonth + packageMonths)
-            allTransactions = [..._byDate, ..._byTxMonth, ..._byPackageMonth].filter(t => {
-                if (!t || !t.id) return false;
-                if (seen.has(t.id)) return false;
-                seen.add(t.id);
-                // Only include transactions matching selected month (covers packageMonths)
-                if (typeof window.txMatchesSelectedMonth === 'function') {
-                    return window.txMatchesSelectedMonth(t, monthStr);
-                }
-                return true;
-            });
+            allTransactions = legacyMerge
+                ? [...legacyMerge.rows]
+                : [..._byDate, ..._byTxMonth, ..._byPackageMonth].filter(t => {
+                    if (!t || !t.id || seen.has(t.id)) return false;
+                    seen.add(t.id);
+                    return typeof window.txMatchesSelectedMonth !== 'function' || window.txMatchesSelectedMonth(t, monthStr);
+                });
             allTransactions.sort((a,b) => { const ts = (b.timestamp||0) - (a.timestamp||0); if(ts !== 0) return ts; return (b.date||'') > (a.date||'') ? 1 : -1; });
             // Phase 4.0B-4E: Guard — không overwrite legacy-root data bằng primary rỗng
             const _txEmpty    = allTransactions.length === 0;
