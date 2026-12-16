@@ -29,10 +29,12 @@ export function attachTransactionPageProjection({ store, pgState, pageSize: PAGE
     function _matchesPage(tx) {
         const month = getMonth();
         const semanticMonths = month && getFinancialReceiptMonths(tx);
-        const matchesMonth = semanticMonths ? semanticMonths.includes(month)
+        const accountingMatch = semanticMonths ? semanticMonths.includes(month)
+            : typeof window.txMatchesAccountingMonth === 'function' ? window.txMatchesAccountingMonth(tx, month)
             : typeof window.txMatchesSelectedMonth === 'function' ? window.txMatchesSelectedMonth(tx, month)
             : !month || tx.txMonth === month || tx.month === month || tx.paymentMonth === month
                 || tx.accountingMonths?.includes(month) || tx.packageMonths?.includes(month) || String(tx.date || '').startsWith(month);
+        const matchesMonth = accountingMatch || String(tx.recordedMonth || '') === month;
         const search = getSearch();
         const normalize = value => typeof window.normalizeVNForSearch === 'function' ? window.normalizeVNForSearch(value) : String(value || '').toLowerCase();
         const blob = typeof window.getTransactionSearchBlob === 'function' ? window.getTransactionSearchBlob(tx) : [tx.description, tx.type, tx.branch, tx.txMonth, ...(tx.packageMonths || [])].join(' ');
@@ -45,7 +47,7 @@ export function attachTransactionPageProjection({ store, pgState, pageSize: PAGE
         if (mode === 'canonical') return ['canonical'];
         return [
             String(row.date || '').startsWith(month) ? 'byDate' : '',
-            (row.txMonth === month || row.month === month || row.paymentMonth === month) ? 'byTxMonth' : '',
+            (row.txMonth === month || row.month === month || row.paymentMonth === month || row.recordedMonth === month) ? 'byTxMonth' : '',
             (row.packageMonths?.includes(month) || row.accountingMonths?.includes(month)) ? 'byPackageMonth' : '',
         ].filter(Boolean);
     }

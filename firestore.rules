@@ -410,7 +410,7 @@ service cloud.firestore {
           || isAdminOrViewer(clubId)
           || (isCoach(clubId) && settingId == 'shifts');
         allow list: if isSuperAdmin() || isAdminOrViewer(clubId);
-        allow create, update, delete: if settingId != 'exam_export_checkpoint_r15'
+        allow create, update, delete: if !(settingId in ['exam_export_checkpoint_r15', 'inventory_stats'])
           && (isSuperAdmin() || isClubAdmin(clubId));
       }
 
@@ -914,20 +914,77 @@ service cloud.firestore {
           && parts.get('other', []) is list && parts.get('other', []).size() == 0
         );
       }
-      function pureTuitionReceiptR18(receipt) {
+      function legacyMayContainTuitionR21(parts) {
+        return !(parts is list) || parts.size() > 1
+          || (parts.size() == 1 && (!(parts[0] is map) || parts[0].get('kind', '') == 'tuition'));
+      }
+      function legacyTuitionPartR21(receipt) {
+        let components = receipt.get('components', []);
+        let fallback = receipt.get('paymentComponents', []);
+        return components is list && components.size() == 1 ? components[0]
+          : (fallback is list && fallback.size() == 1 ? fallback[0] : {});
+      }
+      function tuitionPartsPresentR21(receipt) {
+        let parts = receipt.get('paymentPartsR14', {});
         let months = receipt.get('packageMonths', []);
-        let type = receipt.get('type', '');
-        // Historical tuition receipts were not all stamped with exactly `Học phí`.
-        // For deletion/reversal, identify a tuition-only receipt by financial shape:
-        // ordinary finance, no Exam fields, positive amount, tuition month evidence,
-        // and no Inventory/Other typed component hidden inside a bundle.
-        return ordinaryFinance(receipt) && !examPaymentFields(receipt) && typedTuitionOnlyPartsR19(receipt)
-          && receipt.get('amount', 0) is int && receipt.get('amount', 0) > 0
-          && (type == 'Học phí'
-            || (months is list && months.size() > 0)
+        return receipt.get('type', '') == 'Học phí'
+          || receipt.get('tuitionClaimSchema', '') == 'tuition-claim-v1'
+          || (months is list && months.size() > 0)
+          || (parts is map && parts.get('tuition', []) is list && parts.get('tuition', []).size() > 0)
+          || (receipt.get('paymentKind', '') == 'bundle' && receipt.get('type', '') in ['Thu gộp', 'Thu nhập học', 'Thu gia đình'])
+          || (receipt.keys().hasAny(['components', 'paymentComponents'])
+            && (legacyMayContainTuitionR21(receipt.get('components', []))
+              || legacyMayContainTuitionR21(receipt.get('paymentComponents', []))));
+      }
+      function classifiedLegacyTuitionDeleteR21(receipt, amount) {
+        let components = receipt.get('components', []);
+        let payments = receipt.get('paymentComponents', []);
+        let part = legacyTuitionPartR21(receipt);
+        let months = part.get('packageMonths', []);
+        return components is list && payments is list && components.size() + payments.size() == 1
+          && part.get('kind', '') == 'tuition' && part.get('amount', 0) == amount
+          && !part.keys().hasAny(['relatedInvId', 'inventoryId', 'invId', 'paymentBundleId', 'paidTxId'])
+          && !receipt.keys().hasAny(['paymentPartsR14'])
+          && (validTuitionMonthR16(part.get('month', '')) || (months is list && months.size() > 0 && months.size() <= 12));
+      }
+      function tuitionDeleteShellR21(receipt) {
+        let months = receipt.get('packageMonths', []);
+        let date = receipt.get('date', '');
+        return tuitionPartsPresentR21(receipt) && typedTuitionOnlyPartsR19(receipt)
+          && ((months is list && months.size() > 0 && months.size() <= 12)
             || validTuitionMonthR16(receipt.get('paymentMonth', ''))
             || validTuitionMonthR16(receipt.get('txMonth', ''))
-            || validTuitionMonthR16(receipt.get('month', '')));
+            || validTuitionMonthR16(receipt.get('month', ''))
+            || (receipt.get('type', '') == 'Học phí' && date is string
+              && date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-[0-9]{2}$')));
+      }
+      function pureTuitionReceiptForDeleteR21(receipt, receiptId) {
+        let keys = receipt.keys();
+        let amount = receipt.get('amount', 0);
+        return amount is int && amount > 0
+          && !keys.hasAny(['examPeriod', 'examDisplayR14', 'financialIntegrityR14'])
+          && [receipt.get('relatedInvId', ''), receipt.get('inventoryId', ''), receipt.get('invId', ''),
+            receipt.get('paymentBundleId', ''), receipt.get('paidTxId', '')].hasOnly(['', null])
+          && (keys.hasAny(['financialClassificationR14'])
+            ? classifiedOrdinary(receipt, receiptId) : ordinaryFinance(receipt))
+          && (keys.hasAny(['components', 'paymentComponents'])
+            ? classifiedLegacyTuitionDeleteR21(receipt, amount) : tuitionDeleteShellR21(receipt));
+      }
+      function tuitionDeleteMonthsMatchR21(receipt, audit) {
+        let months = receipt.get('packageMonths', []);
+        return months is list && (months.size() > 0
+          ? months == audit.receiptMonthsRaw || months.toSet() == audit.receiptMonths.toSet()
+          : (receipt.keys().hasAny(['components', 'paymentComponents'])
+            ? tuitionDeleteComponentMonthsR21(legacyTuitionPartR21(receipt), audit)
+            : audit.receiptMonths.size() == 1 && audit.receiptMonthsRaw.size() == 1
+              && [receipt.get('paymentMonth', ''), receipt.get('txMonth', ''), receipt.get('month', '')]
+                .removeAll(['', null]).hasAny([audit.receiptMonths[0], audit.receiptMonthsRaw[0]])));
+      }
+      function tuitionDeleteComponentMonthsR21(part, audit) {
+        let months = part.get('packageMonths', []);
+        return months is list && (months.size() > 0
+          ? months.toSet() == audit.receiptMonths.toSet()
+          : audit.receiptMonths.size() == 1 && part.get('month', '') == audit.receiptMonths[0]);
       }
       function validTuitionDeleteAuditR18(data, receiptId) {
         let receiptPath = examReceipt(receiptId);
@@ -935,20 +992,10 @@ service cloud.firestore {
         let profilePath = /databases/$(database)/documents/clubs/$(clubId)/profiles/$(data.profileDocId);
         let beforeProfile = get(profilePath).data;
         let afterProfile = getAfter(profilePath).data;
-        let packageMonths = receipt.get('packageMonths', []);
-        let receiptMonthsMatch = (packageMonths is list && packageMonths.toSet() == data.receiptMonths.toSet())
-          || (data.receiptMonths.size() == 1
-            && (receipt.get('paymentMonth', '') == data.receiptMonths[0]
-              || receipt.get('txMonth', '') == data.receiptMonths[0]
-              || receipt.get('month', '') == data.receiptMonths[0]));
-        let receiptMonthsRawMatch = (packageMonths is list && packageMonths.size() > 0 && packageMonths == data.receiptMonthsRaw)
-          || (packageMonths is list && packageMonths.size() == 0 && data.receiptMonthsRaw.size() == 1
-            && (receipt.get('paymentMonth', null) == data.receiptMonthsRaw[0]
-              || receipt.get('txMonth', null) == data.receiptMonthsRaw[0]
-              || receipt.get('month', null) == data.receiptMonthsRaw[0]));
         let actualClaimSchema = receipt.get('tuitionClaimSchema', '');
         let paidUntilPresent = beforeProfile.keys().hasAny(['paidUntil']);
         let paidMonthsPresent = beforeProfile.keys().hasAny(['paidMonths']);
+        let receiptProfile = receipt.get('profileId', '');
         // Normal club admins are the common path for tuition deletion. Check
         // that authority first so Rules can short-circuit without probing the
         // separate SuperAdmin principal document on every valid admin delete.
@@ -963,11 +1010,9 @@ service cloud.firestore {
           && data.receiptMonths is list && data.receiptMonths.size() > 0 && data.receiptMonths.size() <= 12
           && data.receiptMonths.toSet().size() == data.receiptMonths.size()
           && data.receiptMonthsRaw is list && data.receiptMonthsRaw.size() > 0 && data.receiptMonthsRaw.size() <= 12
-          && data.removedMonths is list && data.expectedPaidMonths is list && data.nextPaidMonths is list
-          && data.removedMonths.toSet().difference(data.receiptMonths.toSet()).size() == 0
+          && data.removedMonths.toSet().hasOnly(data.receiptMonths)
           && data.nextPaidMonths.toSet() == data.expectedPaidMonths.toSet().difference(data.removedMonths.toSet())
           && data.expectedPaidUntil is string && data.nextPaidUntil is string
-          && data.expectedPaidUntilPresent is bool && data.expectedPaidMonthsPresent is bool
           && data.expectedMutationRevision is string && validExamKey(data.mutationRevision)
           && data.claimSchema in ['', 'tuition-claim-v1'] && data.claimSchema == actualClaimSchema
           // R12.1-B v10: 4 tail claim checks live on audit-create. Combined with the head checks
@@ -975,14 +1020,13 @@ service cloud.firestore {
           // be absent after the atomic batch.
           && tuitionClaimsGoneTailR20(data)
           && data.actorUid == request.auth.uid && data.at == request.time
-          && !existsAfter(receiptPath) && pureTuitionReceiptR18(receipt)
+          && !existsAfter(receiptPath) && pureTuitionReceiptForDeleteR21(receipt, receiptId)
           // R12.1-B: if a receipt carries a stable profileId, the immutable audit
           // must preserve that exact identity. Legacy receipts without profileId
           // continue to prove ownership through the profile document key/name.
-          && (receipt.get('profileId', '') == '' || receipt.get('profileId', '') == data.profileId)
-          && (receipt.get('profileId', '') == data.profileId || receipt.get('studentName', '') == data.profileDocId
-            || receipt.get('description', '') == data.profileDocId)
-          && (receiptMonthsMatch || receiptMonthsRawMatch)
+          && (receiptProfile == data.profileId || (receiptProfile == ''
+            && (receipt.get('studentName', '') == data.profileDocId || receipt.get('description', '') == data.profileDocId)))
+          && tuitionDeleteMonthsMatchR21(receipt, data)
           // Exact CAS preserves the server value and its type. Historical
           // profiles may store paidUntil/paidMonths in legacy representations;
           // R9 coerced them to String/[], causing permission-denied for only
@@ -992,9 +1036,9 @@ service cloud.firestore {
           && data.expectedPaidMonthsPresent == paidMonthsPresent
           && (!paidMonthsPresent || beforeProfile.get('paidMonths', null) == data.expectedPaidMonthsRaw)
           && beforeProfile.get('tuitionMutationRevision', '') == data.expectedMutationRevision
-          && afterProfile.get('paidUntil', '') == data.nextPaidUntil
-          && afterProfile.get('paidMonths', []) == data.nextPaidMonths
-          && afterProfile.get('tuitionMutationRevision', '') == data.mutationRevision
+          && afterProfile.paidUntil == data.nextPaidUntil
+          && afterProfile.paidMonths == data.nextPaidMonths
+          && afterProfile.tuitionMutationRevision == data.mutationRevision
           && afterProfile.diff(beforeProfile).affectedKeys().hasOnly(['paidUntil','paidMonths','tuitionMutationRevision']);
       }
       function tuitionDeleteCompanionR18(receiptId) {
@@ -1005,7 +1049,7 @@ service cloud.firestore {
         // receipt/profile/claim lookups and could exceed Firestore's 10/20
         // document-access-call limits for batched writes.
         return nextAudit.get('schema', '') == 'tuition-delete-audit-v4'
-          && nextAudit.get('receiptId', '') == receiptId
+          && nextAudit.get('receiptId', '') == receiptId && nextAudit.get('at', null) == request.time
           // R12.1-B v10: 8 head claim checks live on transaction-delete. This makes omission of
           // any deterministic tuition claim fail the whole batch atomically.
           && tuitionClaimsGoneHeadR20(nextAudit);
@@ -1059,9 +1103,10 @@ service cloud.firestore {
           // must reverse the profile/claim state with the CAS audit. R8 only
           // protected type == 'Học phí', so a legacy tuition receipt could be
           // deleted through the generic ordinary-finance branch and leave debt stale.
-          && (pureTuitionReceiptR18(resource.data)
+          && (pureTuitionReceiptForDeleteR21(resource.data, transactionId)
             ? tuitionDeleteCompanionR18(transactionId)
-            : (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data)));
+            : !tuitionPartsPresentR21(resource.data)
+              && (classifiedOrdinary(resource.data, transactionId) || ordinaryFinance(resource.data)));
       }
 
       match /examObligations/{period}/cancellations/{receiptId} {
@@ -1146,9 +1191,119 @@ service cloud.firestore {
         allow delete: if deleteCancelledClaimR15(period, profileId);
       }
 
+      function inventoryStatsPathR21() {
+        return /databases/$(database)/documents/clubs/$(clubId)/settings/inventory_stats;
+      }
+      function inventoryRevisionR21(data) {
+        let revision = data.get('inventoryHistoryRevision', '');
+        return revision is string && revision.matches('^[a-zA-Z0-9_-]{20,36}$');
+      }
+      function inventoryCompanionR21(inventoryId) {
+        let statsPath = inventoryStatsPathR21();
+        let before = get(statsPath);
+        let after = getAfter(statsPath);
+        return after != null && after.data.get('stockMutationItemId', '') == inventoryId
+          && inventoryRevisionR21(after.data)
+          && (before == null || before.data.get('inventoryHistoryRevision', '') != after.data.inventoryHistoryRevision);
+      }
+      function inventoryShapeUnchangedR21() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+          ['type', 'transactionType', 'category', 'itemCategory', 'size', 'itemSize',
+            'uniformSize', 'variant', 'qty', 'quantity']);
+      }
+      function inventoryTextR21(value, fallback) {
+        return value in [null, '', false, 0] ? fallback : value;
+      }
+      function inventorySkuR21(data) {
+        let category = inventoryTextR21(data.get('category', ''), data.get('itemCategory', 'Võ phục'));
+        let size = inventoryTextR21(data.get('size', ''), inventoryTextR21(data.get('itemSize', ''),
+          inventoryTextR21(data.get('uniformSize', ''), data.get('variant', ''))));
+        let label = string(inventoryTextR21(category, 'Võ phục')).trim();
+        return string(size).trim() == '' || size == null ? ''
+          : (label == '' ? 'Võ phục' : label) + '|||' + string(size).trim();
+      }
+      function inventoryQuantityR21(data) {
+        let qty = data.get('qty', data.get('quantity', 1));
+        return qty is number ? qty : (qty is string && qty.trim().matches('^[0-9]{1,16}$') ? int(qty.trim()) : 0);
+      }
+      function inventoryInR21(data) {
+        let type = inventoryTextR21(data.get('type', ''), data.get('transactionType', ''));
+        return type is string && (type.trim().lower() == 'import'
+          || type.lower().matches('.*nh[aàáạảãâầấậẩẫăằắặẳẵ]p.*'));
+      }
+      function inventoryLedgerKeysR21(sku) {
+        return [sku + '_balance', sku + '_in', sku + '_out'];
+      }
+      function inventoryCountersMatchR21(before, after, sku, inDelta, outDelta) {
+        let balanceKey = sku + '_balance';
+        let balance = before.get(balanceKey, 0);
+        let next = after.get(balanceKey, 0);
+        let delta = inDelta - outDelta;
+        return balance is number && next is number
+          && next == balance + delta && (delta >= 0 || next >= 0)
+          && after.get(sku + '_in', 0) == before.get(sku + '_in', 0) + inDelta
+          && after.get(sku + '_out', 0) == before.get(sku + '_out', 0) + outDelta;
+      }
+      function inventoryLedgerTransitionR21(before, after, oldDoc, newDoc) {
+        let oldRow = oldDoc == null ? {} : oldDoc.data;
+        let newRow = newDoc == null ? {} : newDoc.data;
+        let oldSku = oldDoc == null ? '' : inventorySkuR21(oldRow);
+        let newSku = newDoc == null ? '' : inventorySkuR21(newRow);
+        let oldQty = oldDoc == null ? 0 : inventoryQuantityR21(oldRow);
+        let newQty = newDoc == null ? 0 : inventoryQuantityR21(newRow);
+        let oldIn = inventoryInR21(oldRow) ? oldQty : 0;
+        let newIn = inventoryInR21(newRow) ? newQty : 0;
+        let allowed = ['inventoryHistoryRevision', 'stockMutationItemId']
+          .concat(oldSku == '' ? [] : inventoryLedgerKeysR21(oldSku))
+          .concat(newSku == '' ? [] : inventoryLedgerKeysR21(newSku));
+        return (oldDoc != null || newDoc != null)
+          && (oldDoc == null || (oldSku != '' && oldQty > 0 && oldQty <= 9007199254740991))
+          && (newDoc == null || (newSku != '' && newQty > 0 && newQty <= 9007199254740991))
+          && after.diff(before).affectedKeys().hasOnly(allowed)
+          && (oldSku == newSku
+            ? inventoryCountersMatchR21(before, after, newSku, newIn - oldIn, (newQty - newIn) - (oldQty - oldIn))
+            : (oldSku == '' || inventoryCountersMatchR21(before, after, oldSku, -oldIn, oldIn - oldQty))
+              && (newSku == '' || inventoryCountersMatchR21(before, after, newSku, newIn, newQty - newIn))
+              && (oldSku == '' || newSku == ''
+                || (after.get(oldSku + '_balance', 0) >= 0 && after.get(newSku + '_balance', 0) >= 0)));
+      }
+      function inventoryLedgerCompanionR21(before, after) {
+        let itemId = after.get('stockMutationItemId', '');
+        let itemPath = /databases/$(database)/documents/clubs/$(clubId)/inventory/$(itemId);
+        return validExamKey(itemId) && inventoryRevisionR21(after)
+          && before.get('inventoryHistoryRevision', '') != after.inventoryHistoryRevision
+          && inventoryLedgerTransitionR21(before, after, get(itemPath), getAfter(itemPath));
+      }
+      function inventoryRebuildR21(before, after) {
+        return after.get('_schemaVersion', '') == '4K-6V2C'
+          && after.keys().hasAll(['stockRebuildPreviousRevision'])
+          && !after.keys().hasAny(['stockMutationItemId'])
+          && inventoryRevisionR21(after)
+          && after.stockRebuildPreviousRevision == before.get('inventoryHistoryRevision', '')
+          && after.inventoryHistoryRevision != after.stockRebuildPreviousRevision
+          && isSuperAdmin();
+      }
+      match /settings/inventory_stats {
+        allow create: if ((isClubAdmin(clubId) || isSuperAdmin())
+            && inventoryLedgerCompanionR21({}, request.resource.data))
+          || (request.resource.data.keys().hasOnly(['inventoryHistoryRevision'])
+            && inventoryRevisionR21(request.resource.data) && isSuperAdmin()
+            && !exists(clubPathR14()) && existsAfter(clubPathR14()))
+          || inventoryRebuildR21({}, request.resource.data);
+        allow update: if ((isClubAdmin(clubId) || isSuperAdmin())
+            && inventoryLedgerCompanionR21(resource.data, request.resource.data))
+          || inventoryRebuildR21(resource.data, request.resource.data);
+        allow delete: if isSuperAdmin() && !existsAfter(clubPathR14());
+      }
       match /inventory/{inventoryId} {
         allow get, list: if isSuperAdmin() || isAdminOrViewer(clubId);
-        allow create, update, delete: if isSuperAdmin() || isClubAdmin(clubId);
+        allow create: if (isClubAdmin(clubId) || isSuperAdmin())
+          && request.resource.data.get('type', '') in ['Nhập kho', 'Xuất bán']
+          && request.resource.data.get('qty', 0) is int
+          && inventoryCompanionR21(inventoryId);
+        allow update: if (isClubAdmin(clubId) || isSuperAdmin())
+          && (inventoryShapeUnchangedR21() || inventoryCompanionR21(inventoryId));
+        allow delete: if (isClubAdmin(clubId) || isSuperAdmin()) && inventoryCompanionR21(inventoryId);
       }
 
       match /stats/{statsId} {

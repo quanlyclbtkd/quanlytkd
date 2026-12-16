@@ -10,6 +10,11 @@
  * ─────────────────────────────────────────────────────────────────
  */
 
+function receiptComponents(tx) {
+    if (Array.isArray(tx.components) && tx.components.length) return tx.components;
+    return Array.isArray(tx.paymentComponents) ? tx.paymentComponents : [];
+}
+
 // ── 1. extractTuitionMonthsFromTransaction ───────────────────────────────────
 
 /**
@@ -39,13 +44,15 @@ function extractTuitionMonthsFromTransaction(tx) {
 
     // month / txMonth trực tiếp
     if (isTuitionType || paymentKind === 'bundle') {
-        if (tx.month)   addIfValid(tx.month);
-        if (tx.txMonth) addIfValid(tx.txMonth);
+        if (set.size === 0) addIfValid(tx.paymentMonth);
+        if (set.size === 0) addIfValid(tx.month);
+        if (set.size === 0) addIfValid(tx.txMonth);
     }
 
     // components array — kind === 'tuition'
-    if (Array.isArray(tx.components)) {
-        tx.components.forEach(function(c) {
+    const parts = receiptComponents(tx);
+    if (parts.length) {
+        parts.forEach(function(c) {
             if (!c || c.kind !== 'tuition') return;
             if (Array.isArray(c.packageMonths)) {
                 c.packageMonths.forEach(addIfValid);
@@ -79,8 +86,9 @@ function extractExamComponentsFromTransaction(tx) {
         });
     }
 
-    if (Array.isArray(tx.components)) {
-        tx.components.forEach(function(c) {
+    const parts = receiptComponents(tx);
+    if (parts.length) {
+        parts.forEach(function(c) {
             if (c && c.kind === 'exam') {
                 items.push({
                     kind: 'exam',
@@ -108,8 +116,9 @@ function extractInventoryComponentsFromTransaction(tx) {
         return obj.relatedInvId || obj.inventoryId || obj.invId || '';
     };
 
-    if (Array.isArray(tx.components)) {
-        tx.components.forEach(function(c) {
+    const parts = receiptComponents(tx);
+    if (parts.length) {
+        parts.forEach(function(c) {
             if (!c) return;
             const kind = String(c.kind || c.domain || '').trim();
             if (kind === 'inventory' || kind === 'inventoryDebt') {
@@ -149,8 +158,9 @@ function extractInventoryRefsFromTransaction(tx) {
         refs.push(id);
     }
     fields.forEach(function(k) { add(tx[k]); });
-    if (Array.isArray(tx.components)) {
-        tx.components.forEach(function(c) {
+    const parts = receiptComponents(tx);
+    if (parts.length) {
+        parts.forEach(function(c) {
             if (!c || typeof c !== 'object') return;
             var kind = String(c.kind || c.domain || '').trim();
             if (kind !== 'inventory' && kind !== 'inventoryDebt') return;
@@ -194,10 +204,9 @@ function analyzeTransactionDeleteImpact(tx, options) {
     var branch = String(tx.branch || tx.branchId || '').trim();
     var amount = Number(tx.amount || 0);
 
-    var hasComponents = Array.isArray(tx.components) && tx.components.length > 0;
-    var componentKinds = hasComponents
-        ? tx.components.map(function(c) { return c && c.kind ? c.kind : 'unknown'; })
-        : [];
+    var components = receiptComponents(tx);
+    var hasComponents = components.length > 0;
+    var componentKinds = components.map(function(c) { return c && c.kind ? c.kind : 'unknown'; });
 
     var tuitionMonths = extractTuitionMonthsFromTransaction(tx);
     var examItems     = extractExamComponentsFromTransaction(tx);

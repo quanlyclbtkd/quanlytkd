@@ -30,4 +30,4 @@
  */
 
 // Re-export tất cả từ file gốc để backward-compatible
-export { initStudents, initStudentPagination } from "../students.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+export { initStudents, initStudentPagination } from "../students.js?v=a9r18-r13a14r3-admission-history-completion-20261216";

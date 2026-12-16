@@ -15,14 +15,14 @@ import { usesQuarterReadOnlyContract, restoreR3Runtime } from './exam-quarter-r4
 import { examGuardedCollection } from './exam-collection-r9/pin.mjs';
 import { restoreR8Runtime } from './exam-collection-r9/scope.mjs';
 import { runtimeHash } from './v11r2/cutover.mjs';
-import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256 } from './r13a-current-test/r13a2c-candidate-authority.mjs';
+import { R13A2D_RUNTIME_SHA256, R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,R13A14R2_RUNTIME_SHA256,R13A14R3_RUNTIME_SHA256,R13A15_RUNTIME_SHA256,R13A16_RUNTIME_SHA256,verifyR13ACurrentCandidateTest } from './r13a-current-test/r13a2c-candidate-authority.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 
 const root = process.cwd();
-const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256].includes(runtimeHash(root));
+const currentA2D = [R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,R13A14R2_RUNTIME_SHA256,R13A14R3_RUNTIME_SHA256,R13A15_RUNTIME_SHA256,R13A16_RUNTIME_SHA256].includes(runtimeHash(root));
 let pass = 0, fail = 0;
 const ok = (name, cond, detail='') => { if (cond) { pass++; console.log('✅ '+name); } else { fail++; console.error('❌ '+name+(detail?' — '+detail:'')); } };
 const run = (label, rel) => {
@@ -66,7 +66,10 @@ const exactTrialRules = trialRequested() && (() => {
     reconstructG1File(root, 'firestore.rules', profile);
     return rerunHistoricalGate(profile, 'tools/check-finance-delete-context-tail-r1-2a1.mjs');
 })();
-ok('P13 Rules match exact protected contract for this runtime', currentA2D ? sha('firestore.rules')==='8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd' : (exactTrialRules || (rulesBeforeQuarterSeal === protectedRulesSHA
+const currentRulesSHA = runtimeHash(root) === R13A16_RUNTIME_SHA256
+    ? verifyR13ACurrentCandidateTest(root, import.meta.url).identity.rulesSHA256
+    : '8b558facb817ebd5328d2727c69a7910150fbea148f23f1c872a11e70ec38afd';
+ok('P13 Rules match exact protected contract for this runtime', currentA2D ? sha('firestore.rules')===currentRulesSHA : (exactTrialRules || (rulesBeforeQuarterSeal === protectedRulesSHA
     && (!r4Rules || readOnlyRulesHash === examQuarterR4.rulesSHA256))));
 ok('P14 Indexes unchanged from protected R1.2A hash',sha('firestore.indexes.json')==='72ac0a7baf139b2ad52934be5efaf62c81dab8345be3d91ddf35700c949914f2');
 ok('P15 new phase gate is included in default check',String(pkg.scripts?.check||'').includes('check:finance-delete-context-tail-r1-2a1'));

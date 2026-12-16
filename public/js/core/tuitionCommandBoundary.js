@@ -11,7 +11,7 @@
  *   - no inventory, family-pay, multi-item, admission or exam-fee ownership;
  *   - one single-flight key, one local commit and one invalidation map per success.
  */
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import { accountingComponents } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { getLocalToday, normalizeYYYYMM, formatMonthCompact } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
@@ -535,6 +535,7 @@ function _removeLocalTransaction(txId) {
     if (window.__store) {
       // Canonical transactions assignment is the single semantic-epoch owner.
       window.__store.transactions = filter(window.__store.transactions);
+      window.__store.transactionDisplayRows = filter(window.__store.transactionDisplayRows);
       window.__store.allTransactions = filter(window.__store.allTransactions);
     }
   } catch (_) {}
@@ -662,6 +663,9 @@ export const TuitionCommandBoundary = Object.freeze({
       _audit('tuition.quickPay', 'before', auditPayload, auditIntent);
       const today = getLocalToday();
       const txDate = lastMonth < today.substring(0, 7) ? `${lastMonth}-01` : today;
+      const recordedAt = Date.now();
+      const recordedDate = today;
+      const recordedMonth = today.substring(0, 7);
       const txPayload = {
         branch: normalizedBranch,
         type: 'Học phí',
@@ -672,7 +676,10 @@ export const TuitionCommandBoundary = Object.freeze({
         date: txDate,
         txMonth: lastMonth,
         packageMonths: paidMonths,
-        timestamp: Date.now(),
+        recordedDate,
+        recordedMonth,
+        recordedAt,
+        timestamp: recordedAt,
       };
       let txId = '';
       const syncOperationId = _beginDebtSyncOperation('tuition.collect', profileId || name, true);
@@ -715,7 +722,7 @@ export const TuitionCommandBoundary = Object.freeze({
           paidMonths,
           paidUntil,
           txMonth: lastMonth,
-          txDate,
+          txDate, recordedDate, recordedMonth, recordedAt,
           monthLabel: formatMonthCompact(paidMonths.join(',')),
           tuitionLatency: {...latency, primaryAckAt, totalCommandMs:performance.now()-commandStartedAt},
         };
@@ -789,6 +796,7 @@ export const TuitionCommandBoundary = Object.freeze({
       if (!auditIntent) return { ok: false, cancelled: true, reason: 'financial-write-guard' };
       _audit('transaction.delete', 'before', auditPayload, auditIntent);
       let transactionDeleted = false;
+      let deleteDiagnostic;
       let completedReplayInvalidated = 0;
       const contextStaleSuccess = ({ profileReconcileVerified = false, reconciliationNeeded = true } = {}) => {
         _audit('transaction.delete', 'after', {
@@ -872,6 +880,21 @@ export const TuitionCommandBoundary = Object.freeze({
               .filter(value => value !== undefined && value !== null && value !== '');
         const paidUntilPresent = Object.hasOwn(latestProfile, 'paidUntil');
         const paidMonthsPresent = Object.hasOwn(latestProfile, 'paidMonths');
+        deleteDiagnostic = Object.freeze({
+          receiptId: id,
+          receiptShape: exactServerReceipt.financialSchemaR14 === 'typed-payment-parts-v2' ? 'typed' : (analyzed.hasComponents ? 'legacy-components' : 'legacy'),
+          classifiedNonExam: exactServerReceipt.financialClassificationR14?.status === 'VERIFIED_NON_EXAM',
+          claimSchema: exactServerReceipt.tuitionClaimSchema === 'tuition-claim-v1' ? 'tuition-claim-v1' : '',
+          receiptMonths: Object.freeze(deletedMonths.slice()),
+          rawReceiptMonths: Object.freeze(rawReceiptMonths.filter(value => typeof value === 'string'
+            && /^\d{4}-\d{1,2}(?:-\d{2})?$/.test(value))),
+          profileDocId: studentName ? '[ẩn]' : '',
+          profileId: deleteProfileId ? '[ẩn]' : '',
+          paidUntilPresent,
+          paidMonthsPresent,
+          mutationRevisionPresent: Object.hasOwn(latestProfile, 'tuitionMutationRevision'),
+          deleteClassifier: 'pure-tuition',
+        });
         const atomic = await service.deleteTuitionReceiptAtomic?.({
           txId: id,
           studentName,
@@ -913,6 +936,8 @@ export const TuitionCommandBoundary = Object.freeze({
           completedReplayInvalidated,
         };
       } catch (error) {
+        if (error?.code === 'permission-denied' && deleteDiagnostic)
+          console.warn('[tuition.deleteTransaction] Rules rejected reversal', deleteDiagnostic);
         if (transactionDeleted && (error?.code === 'finance/write-context-stale' || !contextCurrent())) {
           return contextStaleSuccess();
         }

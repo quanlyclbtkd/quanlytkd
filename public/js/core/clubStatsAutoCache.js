@@ -7,7 +7,7 @@
 // - SuperAdmin then reads O(1) club root cache fields without runAggregationQuery storms.
 
 import { getFinancialBookingMonth } from "./examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 
 const FINANCE_CACHE_PROOF = 'server-count-and-rows-v1';
 function hasVerifiedFinanceCacheCoverage(coverage, month) {

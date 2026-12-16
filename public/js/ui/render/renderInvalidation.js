@@ -71,9 +71,9 @@ import {
     invalidateTabRenders,
 } from './renderRegistry.js';
 
-import { invalidateFinanceRender, isFinanceSemanticSourceFresh } from "./computation/financeRenderer.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { invalidateFinanceRender, isFinanceSemanticSourceFresh } from "./computation/financeRenderer.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 import { invalidateStudentsRender, isStudentsSemanticSourceFresh }  from "./computation/studentsRenderer.js?v=a9r18-r15-1-session-ready-20261207";
-import { invalidateInventoryRender } from "./computation/inventoryRenderer.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { invalidateInventoryRender } from "./computation/inventoryRenderer.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import {
     invalidateDashboardCache,
     markDashboardCacheDirty,
@@ -87,7 +87,7 @@ import {
     requestListsComputation,
     refreshDashboardComputation,
     getComputationDomainForList,
-} from "./listComputationRefresh.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+} from "./listComputationRefresh.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 
 // ── Dev helper ────────────────────────────────────────────────────────────────
 function _isDev() {

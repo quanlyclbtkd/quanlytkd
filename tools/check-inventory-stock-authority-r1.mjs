@@ -18,7 +18,17 @@ await check('C09 stock decrease on historical negative DENY',async()=>{const s=n
 await check('C10 Inventory form insufficient stock leaves no Finance/history writes',async()=>{const s=new Store(5),c=await client(root,s);await c.form({qty:6})();remember('FORM_CREATE_OUTBOUND',s,[c]);assert.equal(s.balance(),5);assert.equal(commits(s).length,0);assert.equal(s.rows('transactions').length,0);});
 await check('C11 Inventory form double tap one logical commit',async()=>{const s=new Store(5),c=await client(root,s),submit=c.form({qty:1});await Promise.all([submit(),submit()]);assert.equal(s.balance(),4);assert.equal(commits(s).length,1);assert.equal(s.rows('inventory').length,1);assert.equal(s.rows('transactions').length,1);});
 for(const [id,qa,qb,expectedSuccess,expectedBalance]of [['R01',4,4,1,1],['R02',3,2,2,0],['R03',3,3,1,2]]){
- await check(id+' independent clients share initial version and retry/revalidate',async()=>{const s=new Store(5),a=await client(root,s,'A'),b=await client(root,s,'B'),readGate=barrier(2),batchGate=barrier(2);s.afterRead=async e=>{if(e.path===statsPath&&e.attempt===1)await readGate();};s.beforeCommit=async e=>{if(e.attempt===0)await batchGate();};const results=await Promise.allSettled([a.svc.addItem(row('Xuất bán',qa)),b.svc.addItem(row('Xuất bán',qb))]);remember(id,s,[a,b]);assert.equal(results.filter(x=>x.status==='fulfilled').length,expectedSuccess);assert.equal(s.balance(),expectedBalance);assert.equal(s.rows('inventory').length,expectedSuccess);const initial=s.events.filter(x=>x.kind==='tx-read'&&x.path===statsPath&&x.attempt===1);assert.equal(initial.length,2);assert.equal(initial[0].version,initial[1].version);assert(s.events.some(x=>x.kind==='conflict'));assert(s.events.some(x=>x.kind==='tx-read'&&x.attempt===2&&x.path===statsPath));});
+ await check(id + ' concurrent batches revalidate the latest stock on the server', async () => {
+  const s = new Store(5), a = await client(root, s, 'A'), b = await client(root, s, 'B');
+  s.beforeCommit = barrier(2);
+  const results = await Promise.allSettled([a.svc.addItem(row('Xuất bán', qa)), b.svc.addItem(row('Xuất bán', qb))]);
+  remember(id, s, [a, b]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, expectedSuccess);
+  assert.equal(s.balance(), expectedBalance);
+  assert.equal(s.rows('inventory').length, expectedSuccess);
+  assert.equal(s.events.filter(event => event.kind === 'tx-read').length, 0);
+  assert.equal(s.events.filter(event => event.kind === 'rules-denial').length, 2 - expectedSuccess);
+ });
 }
 await check('R04 concurrent inbound and too-large outbound is serializable and never negative',async()=>{const s=new Store(5),a=await client(root,s,'A'),b=await client(root,s,'B');await Promise.allSettled([a.svc.addItem(row('Nhập kho',5)),b.svc.addItem(row('Xuất bán',7))]);remember('R04',s,[a,b]);assert([3,10].includes(s.balance()));assert(s.balance()>=0);});
 await check('R04B inbound ACK before outbound read allows exactly covered sale',async()=>{const s=new Store(5),a=await client(root,s,'A'),b=await client(root,s,'B');await a.svc.addItem(row('Nhập kho',5));await b.svc.addItem(row('Xuất bán',7));assert.equal(s.balance(),3);});
@@ -34,20 +44,48 @@ await check('E10 stale edit cannot apply cached reverse delta to a newer item',a
 for(const [id,balance,ok]of [['A01',1,true],['A02',0,false]]){
  await check(id+' actual Admission profile/Finance/uniform one atomic outcome',async()=>{const s=new Store(balance),c=await client(root,s);await c.admission('New Student')();remember(id,s,[c]);assert.equal(s.balance(),ok?0:0);assert.equal(s.rows('profiles').length,ok?1:0);assert.equal(s.rows('inventory').length,ok?1:0);assert.equal(s.rows('transactions').length,ok?1:0);assert.equal(commits(s).length,ok?1:0);if(!ok)assert(!c.events.some(x=>x.kind==='inventory-project'||x.kind==='finance-project'));});
 }
-await check('A03 concurrent actual admissions consume last uniform only once',async()=>{const s=new Store(1),a=await client(root,s,'A'),b=await client(root,s,'B'),g=barrier(2),bg=barrier(2);s.afterRead=async e=>{if(e.path===statsPath&&e.attempt===1)await g();};s.beforeCommit=async e=>{if(e.attempt===0)await bg();};await Promise.all([a.admission('Student A')(),b.admission('Student B')()]);remember('A03',s,[a,b]);assert.equal(s.balance(),0);assert.equal(s.rows('profiles').length,1);assert.equal(s.rows('inventory').length,1);assert.equal(s.rows('transactions').length,1);assert(s.events.some(x=>x.kind==='conflict'));});
+await check('A03 concurrent actual admissions consume last uniform only once', async () => {
+ const s = new Store(1), a = await client(root, s, 'A'), b = await client(root, s, 'B');
+ s.beforeCommit = barrier(2);
+ await Promise.all([a.admission('Student A')(), b.admission('Student B')()]);
+ remember('A03', s, [a, b]);
+ assert.equal(s.balance(), 0);
+ assert.equal(s.rows('profiles').length, 1);
+ assert.equal(s.rows('inventory').length, 1);
+ assert.equal(s.rows('transactions').length, 1);
+ assert(s.events.some(event => event.kind === 'rules-denial'));
+});
 await check('A04 admission rejected primary has zero persisted profile/bundle/item',async()=>{const s=new Store(1),c=await client(root,s);s.rejectCommit=()=>true;await c.admission('New')();assert.equal(s.balance(),1);assert.equal(s.rows('profiles').length,0);assert.equal(s.rows('transactions').length,0);assert.equal(s.rows('inventory').length,0);});
 await check('M01 actual MultiItem sufficient stock commits one bundle',async()=>{const s=new Store(5),c=await client(root,s);await c.multi({qty:3,tuition:true,debt:true})();remember('M01',s,[c]);assert.equal(s.balance(),2);assert.equal(s.rows('transactions').length,1);assert.equal(s.data('clubs/A/profiles/Student').paidUntil,'2026-11');assert.equal(s.data('clubs/A/inventory/debt').unpaid,false);assert.equal(commits(s).length,1);});
 await check('M02 M04 stale-high UI cannot partially commit tuition, bundle or debt',async()=>{const s=new Store(1),c=await client(root,s);c.w.__store.inventoryStats={[base+'_balance']:5};await c.multi({qty:3,tuition:true,debt:true})();remember('M02_M04',s,[c]);assert.equal(s.balance(),1);assert.equal(s.rows('transactions').length,0);assert.equal(s.data('clubs/A/profiles/Student').paidUntil,'2026-10');assert.equal(s.data('clubs/A/inventory/debt').unpaid,true);assert.equal(commits(s).length,0);assert(!c.events.some(x=>x.kind==='inventory-project'||x.kind==='finance-project'||x.kind==='profile-project'));});
-await check('M03 actual MultiItem and Inventory form contend on same stock version',async()=>{const s=new Store(5),a=await client(root,s,'A'),b=await client(root,s,'B'),g=barrier(2),bg=barrier(2);s.afterRead=async e=>{if(e.path===statsPath&&e.attempt===1)await g();};s.beforeCommit=async e=>{if(e.attempt===0)await bg();};await Promise.all([a.multi({qty:4})(),b.form({qty:4})()]);remember('M03',s,[a,b]);assert.equal(s.balance(),1);assert.equal(s.rows('transactions').length,1);assert.equal(s.rows('inventory').length,1);assert(s.events.some(x=>x.kind==='conflict'));});
+await check('M03 actual MultiItem and Inventory form compete for the same stock', async () => {
+ const s = new Store(5), a = await client(root, s, 'A'), b = await client(root, s, 'B');
+ s.beforeCommit = barrier(2);
+ await Promise.all([a.multi({ qty: 4 })(), b.form({ qty: 4 })()]);
+ remember('M03', s, [a, b]);
+ assert.equal(s.balance(), 1);
+ assert.equal(s.rows('transactions').length, 1);
+ assert.equal(s.rows('inventory').length, 1);
+ assert(s.events.some(event => event.kind === 'rules-denial'));
+});
 await check('FALLBACK legacy form cannot bypass canonical stock/Finance atomicity',async()=>{const s=new Store(5),c=await client(root,s);await c.legacyForm()();remember('REACHABLE_FALLBACK',s,[c]);assert.equal(s.balance(),5);assert.equal(commits(s).length,0);});
 await check('CTX no projection from committed A into newly active B',async()=>{const s=new Store(5),c=await client(root,s);s.afterAck=async()=>{c.w.__store.clubId='B';c.w.__verifiedAuthContextState.generation++;};await c.svc.addItem(row());assert.equal(s.balance(),4);assert(!c.events.some(x=>x.kind==='inventory-project'||x.kind==='notify'));});
 await check('E11 outbound SKU move checks the negatively affected destination',async()=>{const s=new Store(5),c=await client(root,s),previous=row('Xuất bán',2);s.seed('clubs/A/inventory/item',previous);const st=s.data(statsPath);st['Áo thun|||M_balance']=1;s.seed(statsPath,st);assert(await denied(()=>c.svc.updateItem('item',{category:'Áo thun',size:'M'},{previous})));assert.equal(s.balance(),5);assert.equal(s.balance('Áo thun|||M'),1);assert.equal(s.data('clubs/A/inventory/item').category,'Võ phục');remember('E11_SKU_MOVE_DENY',s,[c]);});
 await check('E12 covered SKU move updates both canonical ledger keys exactly',async()=>{const s=new Store(5),c=await client(root,s),previous=row('Xuất bán',2);s.seed('clubs/A/inventory/item',previous);const st=s.data(statsPath);st['Áo thun|||M_balance']=3;s.seed(statsPath,st);await c.svc.updateItem('item',{category:'Áo thun',size:'M'},{previous});assert.equal(s.balance(),7);assert.equal(s.balance('Áo thun|||M'),1);});
-await check('R06 disjoint SKUs may contend on one stats doc but both revalidate and commit',async()=>{const s=new Store(5),a=await client(root,s,'A'),b=await client(root,s,'B'),st=s.data(statsPath),g=barrier(2),bg=barrier(2);st['Áo thun|||M_balance']=5;s.seed(statsPath,st);s.afterRead=async e=>{if(e.path===statsPath&&e.attempt===1)await g();};s.beforeCommit=async e=>{if(e.attempt===0)await bg();};await Promise.all([a.svc.addItem(row('Xuất bán',4)),b.svc.addItem({...row('Xuất bán',4),category:'Áo thun',size:'M'})]);assert.equal(s.balance(),1);assert.equal(s.balance('Áo thun|||M'),1);assert(s.events.some(x=>x.kind==='conflict'));remember('R06_DIFFERENT_SKUS_CONTENTION',s,[a,b]);});
+await check('R06 concurrent sales on disjoint SKUs preserve both balances', async () => {
+ const s = new Store(5), a = await client(root, s, 'A'), b = await client(root, s, 'B');
+ s.seed(statsPath, { ...s.data(statsPath), 'Áo thun|||M_balance': 5 });
+ s.beforeCommit = barrier(2);
+ await Promise.all([a.svc.addItem(row('Xuất bán', 4)), b.svc.addItem({ ...row('Xuất bán', 4), category: 'Áo thun', size: 'M' })]);
+ assert.equal(s.balance(), 1);
+ assert.equal(s.balance('Áo thun|||M'), 1);
+ assert.equal(s.events.filter(event => event.kind === 'tx-read').length, 0);
+ remember('R06_DIFFERENT_SKUS_CONTENTION', s, [a, b]);
+});
 await check('P01 unresolved primary ACK produces no early Inventory/Finance projection',async()=>{const s=new Store(5),c=await client(root,s);let release;const gate=new Promise(r=>release=r);s.afterAck=()=>gate;const promise=c.svc.commitPreparedAddItem({prepared:c.svc.prepareAddItemMutation(row()),financeTx:c.w.FinanceService.prepareTransactionMutation({amount:100})});await c.turn();assert.equal(c.events.filter(x=>x.kind.endsWith('-project')).length,0);release();await promise;assert.equal(c.events.filter(x=>x.kind.endsWith('-project')).length,2);});
 await check('P02 SDK rejection yields no writes/projection and a human unconfirmed error',async()=>{const s=new Store(5),c=await client(root,s);s.rejectCommit=()=>true;let error;try{await c.svc.addItem(row());}catch(e){error=e;}assert.equal(error?.code,'INVENTORY_WRITE_UNCONFIRMED');assert.equal(commits(s).length,0);assert.equal(c.events.filter(x=>x.kind.endsWith('-project')).length,0);assert(!error.message.includes('injected'));});
-await check('CTX02 Admission draft edit during new stock read aborts entire uncommitted envelope',async()=>{const s=new Store(1),c=await client(root,s);s.afterRead=async()=>{c.elements.get('add_phone').value='draft changed during stock read';};await c.admission('New')();assert.equal(commits(s).length,0);assert.equal(s.balance(),1);assert.equal(s.rows('profiles').length,0);assert.equal(s.rows('transactions').length,0);});
-await check('CTX03 MultiItem session invalidated during stock read has zero business writes',async()=>{const s=new Store(5),c=await client(root,s);s.afterRead=async()=>{c.w.__verifiedAuthContextState.generation++;};await c.multi({qty:1,tuition:true,debt:true})();assert.equal(commits(s).length,0);assert.equal(s.balance(),5);assert.equal(s.data('clubs/A/inventory/debt').unpaid,true);});
+await check('CTX02 Admission draft edit during registration preflight aborts entire uncommitted envelope',async()=>{const s=new Store(1),c=await client(root,s);c.w._ensureClubShiftsLoaded=async()=>{c.elements.get('add_phone').value='edited after approval';};await c.admission('New')();assert.equal(commits(s).length,0);assert.equal(s.balance(),1);assert.equal(s.rows('profiles').length,0);assert.equal(s.rows('transactions').length,0);});
+await check('CTX03 MultiItem session invalidated during tuition evidence has zero business writes',async()=>{const s=new Store(5),c=await client(root,s);c.beforeTuitionEvidence(()=>{c.w.__verifiedAuthContextState.generation++;});await c.multi({qty:1,tuition:true,debt:true})();assert.equal(commits(s).length,0);assert.equal(s.balance(),5);assert.equal(s.data('clubs/A/inventory/debt').unpaid,true);});
 await check('C12 invalid authoritative numeric field never becomes local unpaid/zero evidence',async()=>{const s=new Store(5),c=await client(root,s);s.seed(statsPath,{[base+'_balance']:'5'});assert(await denied(()=>c.svc.addItem(row())));assert.equal(s.balance(),'5');assert.equal(commits(s).length,0);});
 for (const [id,balance] of [['C13',0],['C14',1]]) {
  await check(id+' actual zero-price gift preserves stock authority and one atomic Finance effect',async()=>{const s=new Store(balance),c=await client(root,s),submit=c.form();c.elements.get('inv_totalActual').value='0';await submit();remember(id,s,[c]);assert.equal(s.balance(),balance===1?0:balance);assert.equal(commits(s).length,balance===1?1:0);assert.equal(s.rows('transactions').length,balance===1?1:0);if(balance===1)assert.equal(s.rows('transactions')[0][1].amount,0);});

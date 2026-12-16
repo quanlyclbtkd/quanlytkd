@@ -17,13 +17,13 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { InventoryService } from "./inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { InventoryService } from "./inventory.service.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 
 import { examPeriodLabel, examPeriodSearchTerms, isExamPeriod, quarterFromMonth, resolveExamPeriod } from "../core/examPeriod.js?v=a9r18-exam-financial-authority-r14-r3-20261203";
 import { buildExamQuarterLedger, hasExamPayment } from "../core/examQuarterLedger.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 import { accountingComponents, decodeFinancialDocument, encodeFinancialDocument, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth, ordinaryFinancialAmountPatch } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 import { examParticipantKey } from '../core/examParticipantIdentity.js?v=a9r18-exam-financial-authority-r14-r3-20261203';
 
 import { fetchAllMatchingDocs, isServerConfirmedSnapshot, getVerifiedFinancialMonthStamp, getFinancialReceiptMonths, readConfirmedServerSnapshot,
@@ -261,6 +261,31 @@ async function _readDirectTuitionEvidence(scope, { step, transport, queryKey, re
     }
 }
 
+function _accountingMonthsForRows(rows) {
+    const out = new Set();
+    for (const row of Array.isArray(rows) ? rows : []) {
+        if (!row) continue;
+        const derived = window.CanonicalTransactionBoundary?.deriveAccountingMonths?.(row) || [];
+        for (const month of derived) if (/^\d{4}-\d{2}$/.test(String(month || ''))) out.add(String(month));
+    }
+    return [...out].sort();
+}
+
+function _invalidateAccountingMonths(months, reason = 'finance-accounting-mutation') {
+    const affected = [...new Set((Array.isArray(months) ? months : []).map(_normalizeMonth).filter(Boolean))];
+    if (!affected.length) return affected;
+    const current = _evidenceContext().month;
+    if (current && affected.includes(current)) {
+        _monthProjectionMutation++;
+        _verifiedMonthProjection = null;
+        _dashboardMonthProjection = null;
+    }
+    if (typeof window._moduleDashboard?.markStatsDirty === 'function') {
+        affected.forEach(month => window._moduleDashboard.markStatsDirty(month, reason, 'finance'));
+    }
+    return affected;
+}
+
 function _projectCommitted(rows, removedIds, scope, reason) {
     if (scope !== _projectionScope()) return;
     // Projection failures are secondary to the already confirmed financial write.
@@ -272,6 +297,7 @@ function _projectCommitted(rows, removedIds, scope, reason) {
         const st = window.__store || {};
         const removed = new Set(removedIds.map(String));
         if (Array.isArray(st.transactions)) st.transactions = st.transactions.filter(tx => !removed.has(String(tx.id)));
+        if (Array.isArray(st.transactionDisplayRows)) st.transactionDisplayRows = st.transactionDisplayRows.filter(tx => !removed.has(String(tx.id)));
         try { st.pagination?.transactions?.reconcile?.({ removedIds }); }
         catch (error) { console.warn('[FinanceService] committed delete projection failed:', error); }
         window.invalidateList?.('tx.txList', reason);
@@ -1450,10 +1476,10 @@ export const FinanceService = {
         const { doc, deleteDoc } = _sdk();
         const clubId = expectedContext?.clubId || _clubId();
         const scope = _projectionScope();
+        const localBefore = window.getLocalFinanceTransactionById?.(id) || null;
         const finishEdit = _trackReceiptEdit(id);
         let committed = false;
         try {
-            this.invalidateMonthProjection();
             await deleteDoc(doc(_db(), 'clubs', clubId, 'transactions', id));
             committed = true;
         } catch (error) {
@@ -1462,6 +1488,7 @@ export const FinanceService = {
             }
             throw error;
         } finally { finishEdit(committed); }
+        _invalidateAccountingMonths(_accountingMonthsForRows([localBefore]), 'finance-delete');
         try { _projectCommitted([], [id], scope, 'finance-delete'); }
         catch (error) { console.warn('[FinanceService] committed delete projection failed:', error); }
     },
@@ -1583,6 +1610,10 @@ export const FinanceService = {
         _monthProjectionMutation++;
         _verifiedMonthProjection = null;
         _dashboardMonthProjection = null;
+    },
+
+    invalidateAccountingMonths(months, reason = 'finance-accounting-mutation') {
+        return _invalidateAccountingMonths(months, reason);
     },
 
     getDashboardMonthProjection({ month } = {}) {
@@ -2940,7 +2971,6 @@ export const FinanceService = {
             for (const plan of tuitionClaimPlans) this.stageTuitionClaims(writer, plan.receiptEntry.ref, plan.guard, Number(plan.receiptEntry.payload?.amount || 0));
         };
 
-        if (transactions.length) this.invalidateMonthProjection();
         try {
             // R6: payment commits intentionally avoid client-side Firestore transactions.
             // The previous transaction guard issued batchGet before every commit; on the
@@ -2963,6 +2993,7 @@ export const FinanceService = {
             }
         }
         const runtimeRows = prepared.map(entry => ({ ...entry.finalPayload, id:entry.ref.id }));
+        _invalidateAccountingMonths(_accountingMonthsForRows(runtimeRows), 'finance-service-atomic-plan');
         _projectCommitted(runtimeRows, [], scope, 'finance-service-atomic-plan');
         for (const entry of examPrepared) this.refreshExamAfterCollection(entry.input.examIntent);
         return { committed: operationCount, txIds, primaryCommitted: true, commitClubId: clubId,
@@ -3201,6 +3232,7 @@ export const FinanceService = {
         assertCurrent();
         await batch.commit();
         assertCurrent();
+        _invalidateAccountingMonths(receiptMonths, 'tuition-delete-atomic-reversal');
         return {
             ok:true, transactionDeleted:true, primaryCommitted:true, txId:id,
             paidUntil:resultUntil, paidMonths:finalMonths, removedMonths:removeMonths,

@@ -1,3 +1,4 @@
+import { runtimeDependencyUrl } from '../r13a-current-test/runtime-dependency-url.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { setupQuarter } from '../r151-exam/quarter-fixture.mjs';
@@ -34,7 +35,7 @@ async function mountRoster(f,{selectedBelt=belt}={}){
   Object.assign(document,{getElementById:id=>elements[id]||null,createElement:()=>new Element(),createDocumentFragment:()=>new Element(),querySelectorAll:checkboxes});
   window.BranchIdentity={normalize:v=>v};window.BELT_NEXT={[belt]:target,'Đai Đen':''};window.isNewlyUpgradedExamStudent=(_id,p)=>p?.justUpgraded===true;
   window.__store._globalSearchTerm='';window.showToast=()=>{};window.ExamCancellationView={renderAction(){},renderHistory(){},renderCancelAction(){}};
-  const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215');
+  const {FinanceService:live}=await import(runtimeDependencyUrl(process.cwd(),'js/ui/examRoster.js','js/services/finance.service.js'));
   const methods=['getExamQuarterView','getExamAutoSelectReadiness','getExamProfilePaymentPresentation','getExamProfilePaymentState',
     'getExamCancellationCheckpoint','examQuarterForMonth','examUnpaidLabel','examWriteHoldMessage','examCancellationHoldMessage'];
   const originals=new Map();

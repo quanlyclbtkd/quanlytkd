@@ -364,11 +364,11 @@ async function paymentCase(auth,[kind,components,amount],baseline) {
         : tx[1].components;
     assert.deepEqual(persistedComponents.map(item=>item.kind),components);
     const transport=h.eventsOf('native-submit')[0].transport;
-    assert.equal(transport,components.includes('inventory')?'transaction':'batch');
-    if(transport==='transaction') {
-        assert.equal(h.store.events.filter(e=>e.kind==='tx-read').length,1);
-        assert.equal(h.store.balance(),8);
-    } else assert.equal(h.store.balance(),9);
+    const movesStock=components.includes('inventory');
+    const expectedTransport=movesStock&&!auth.serverStockAuthority?'transaction':'batch';
+    assert.equal(transport,expectedTransport);
+    assert.equal(h.store.events.filter(e=>e.kind==='tx-read').length,Number(expectedTransport==='transaction'));
+    assert.equal(h.store.balance(),movesStock?8:9);
     if(components.includes('inventoryDebt')) {
         const debt=h.store.data('clubs/A/inventory/debt-1');
         assert.equal(debt.unpaid,false);

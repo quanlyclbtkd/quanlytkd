@@ -40,7 +40,7 @@
 
 import { getLocalToday } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { escapeHtml } from '../utils/helpers.js';
-import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 
 // ════════════════════════════════════════════════════════════════
 // BRIDGE HELPERS — đọc state từ window.__store tại call-time
@@ -822,8 +822,8 @@ export function initInventory() {
     // Phase 4K-6V2C — One-time exact stock reconciliation
     // ════════════════════════════════════════════════════════════
     window.rebuildInventoryStatsFromHistory = async () => {
-        if (window.userRole !== 'admin' && window.userRole !== 'super_admin') {
-            return alert('Chỉ Admin mới có quyền đối soát tồn kho!');
+        if (window.userRole !== 'super_admin') {
+            return alert('Chỉ SuperAdmin có quyền xây lại số tồn từ lịch sử Kho.');
         }
         const ok = confirm(
             'ĐỐI SOÁT TỒN KHO sẽ đọc toàn bộ giao dịch Kho đúng 1 lần, sau đó xây lại Bảng Tồn Kho.\n\n' +

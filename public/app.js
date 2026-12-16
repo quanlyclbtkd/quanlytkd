@@ -4255,10 +4255,13 @@ window.invCustomCategories = [];
                 mergedCount: 0,
                 reason: 'listener-context-reset',
             });
+            window.__store.transactionDisplayRows = [];
         }
 
         // The existing month source covers the ledger month and the tuition month.
-        let _byDate = [], _byTxMonth = [], _byPackageMonth = []; // Phase 4K-4F: packageMonths array-contains query
+        let _byDate = [], _byTxMonth = [], _byPackageMonth = []; // raw query sources
+        let _rawTransactions = [], _displayTransactions = [];
+        let _lastAccountingPageEvidence = null, _lastAccountingEvidenceSignature = ''; // R13-A15 display-only snapshots must not invalidate finance proof
         const _txSourceSnapshotSeen = { byDate: false, byTxMonth: false, byPackageMonth: false, canonical: false, principal: _txPrincipal() }; window.__store._activeTxProjectionEpoch = _txSourceSnapshotSeen;
         const _txSourceServerVerified = { byDate: false, byTxMonth: false, byPackageMonth: false, canonical: false };
         const _recordTxSourceSnapshot = (sourceKey, snap) => {
@@ -4292,6 +4295,8 @@ window.invCustomCategories = [];
         const _fingerprintMergedTransactions = (items) => JSON.stringify((items || []).map(tx => tx || null));
         let _txHydrationReconciled = false;
         let _lastCommittedTxFingerprint = '';
+        let _lastCommittedRawFingerprint = '';
+        let _lastCommittedRawRows = [];
         let _dashboardInvalidateTimer = null;
         const _isCurrentTxListenerContext = () => {
             const st = window.__store || {};
@@ -4301,29 +4306,45 @@ window.invCustomCategories = [];
         };
         const _publishTransactionCoverage = (reason, observation) => {
             if (!_isCurrentTxListenerContext()) return null;
-            const sourceCounts = _desiredTxReadMode === 'canonical'
-                ? { canonical: _byDate.length }
+            const accountingMatch = tx => typeof window['txMatchesAccountingMonth'] === 'function'
+                ? window['txMatchesAccountingMonth'](tx, monthStr)
+                : (typeof window.txMatchesSelectedMonth !== 'function' || window.txMatchesSelectedMonth(tx, monthStr));
+            const rawRows = _desiredTxReadMode === 'canonical'
+                ? { canonical:_byDate }
+                : { byDate:_byDate, byTxMonth:_byTxMonth, byPackageMonth:_byPackageMonth };
+            const accountingRowsBySource = _desiredTxReadMode === 'canonical'
+                ? { canonical:_byDate.filter(accountingMatch) }
                 : {
-                    byDate: _byDate.length,
-                    byTxMonth: _byTxMonth.length,
-                    byPackageMonth: _byPackageMonth.length,
+                    byDate:_byDate.filter(accountingMatch),
+                    byTxMonth:_byTxMonth.filter(accountingMatch),
+                    byPackageMonth:_byPackageMonth.filter(accountingMatch),
                 };
+            const rawSourceCounts = Object.fromEntries(Object.entries(rawRows).map(([key, rows]) => [key, rows.length]));
+            const sourceCounts = Object.fromEntries(Object.entries(accountingRowsBySource).map(([key, rows]) => [key, rows.length]));
+            const required = _desiredTxReadMode === 'canonical' ? ['canonical'] : ['byDate','byTxMonth','byPackageMonth'];
+            const rawHitLimit = required.some(key => _txSourceSnapshotSeen[key] === true && Number(rawSourceCounts[key] || 0) >= _txListLim);
             const coverage = _buildTransactionCoverage({
                 clubId: _cid,
                 month: monthStr,
                 readMode: _desiredTxReadMode,
                 limit: _txListLim,
                 sourceSeen: _txSourceSnapshotSeen,
-                sourceCounts: sourceCounts,
+                sourceCounts,
                 mergedCount: allTransactions.length,
                 reason: reason || 'transactions-snapshot',
             });
+            coverage.rawSourceCounts = rawSourceCounts;
+            coverage.rawHitLimit = rawHitLimit;
+            coverage.hitLimit = rawHitLimit;
+            coverage.complete = coverage.ready === true && !rawHitLimit;
+            coverage.rawSourceCount = Object.values(rawSourceCounts).reduce((a,b)=>a+Number(b||0),0);
+            coverage.rawMergedCount = _rawTransactions.length;
+            coverage.accountingRowCount = allTransactions.length;
+            coverage.displayRowCount = _displayTransactions.length;
             const serverSourcesTrusted = _desiredTxReadMode === 'canonical' ? _txSourceServerVerified.canonical?.trusted === true
                 : ['byDate', 'byTxMonth', 'byPackageMonth'].every(key => _txSourceServerVerified[key]?.trusted === true);
-            // R13-A10: source transport completeness is independent from financial semantics.
-            // Dashboard display recovery may use this read-only proof, while strict finance
-            // authority continues to use coverage.complete/pageServerComplete below.
-            coverage.sourceServerComplete = coverage.complete === true && serverSourcesTrusted;
+            coverage.sourceServerComplete = coverage.ready === true && !rawHitLimit && serverSourcesTrusted;
+            coverage.displaySourceServerComplete = coverage.sourceServerComplete;
             const integrityIssues = allTransactions.filter(tx => tx?.financialIntegrityR14)
                 .map(tx => ({ id: tx.id, ...tx.financialIntegrityR14 }));
             if (integrityIssues.length) {
@@ -4331,7 +4352,26 @@ window.invCustomCategories = [];
                 coverage.reason = 'financial-integrity-review';
                 coverage.financialIntegrityIssues = integrityIssues;
             }
-            coverage.pageEvidence = { epoch: _txSourceSnapshotSeen, mode: _desiredTxReadMode, meta: { ..._txSourceServerVerified }, rows: { byDate: _byDate, byTxMonth: _byTxMonth, byPackageMonth: _byPackageMonth, canonical: _byDate }, limit: _txListLim };
+            // Finance authority only sees accounting-filtered source rows. The raw
+            // query evidence is kept separately for transaction-list presentation.
+            const financeMeta = Object.fromEntries(Object.entries(_txSourceServerVerified).map(([key, meta]) => [key, {
+                trusted:meta?.trusted === true,
+                financialMonthStamp:meta?.financialMonthStamp || '',
+            }]));
+            const signature = JSON.stringify([
+                _desiredTxReadMode, rawHitLimit,
+                Object.entries(accountingRowsBySource).map(([key, rows]) => [key, rows.map(row => window.transactionEvidenceSignature?.(row) || JSON.stringify(row))]),
+                financeMeta,
+            ]);
+            if (!_lastAccountingPageEvidence || signature !== _lastAccountingEvidenceSignature) {
+                _lastAccountingEvidenceSignature = signature;
+                _lastAccountingPageEvidence = { epoch:_txSourceSnapshotSeen, mode:_desiredTxReadMode, meta:financeMeta,
+                    rows:{ byDate:accountingRowsBySource.byDate || [], byTxMonth:accountingRowsBySource.byTxMonth || [],
+                        byPackageMonth:accountingRowsBySource.byPackageMonth || [], canonical:accountingRowsBySource.canonical || [] }, limit:_txListLim };
+            }
+            coverage.pageEvidence = _lastAccountingPageEvidence;
+            coverage.displayPageEvidence = { epoch:_txSourceSnapshotSeen, mode:_desiredTxReadMode, meta:{ ..._txSourceServerVerified },
+                rows:{ byDate:_byDate, byTxMonth:_byTxMonth, byPackageMonth:_byPackageMonth, canonical:_byDate }, limit:_txListLim };
             coverage.pageServerComplete = coverage.complete === true && coverage.sourceServerComplete === true;
             window.__store.transactionCoverage = coverage;
             window.syncClubStatsCache?.notifyFinanceCoverage?.(coverage, observation);
@@ -4351,27 +4391,34 @@ window.invCustomCategories = [];
                 _publishTransactionCoverage('transactions-metadata', snapshotMeta.observation);
                 try {
                     const page = window.__store?.pagination?.transactions, revision = page?.projectionRevision;
-                    page?.reconcile?.({ rows: allTransactions, month: monthStr, complete: window.__store.transactionCoverage?.pageServerComplete === true, source: 'snapshot', evidence: window.__store.transactionCoverage?.pageEvidence, metadataOnly: true });
+                    page?.reconcile?.({ rows: _displayTransactions, month: monthStr, complete: window.__store.transactionCoverage?.displaySourceServerComplete === true, source: 'snapshot', evidence: window.__store.transactionCoverage?.displayPageEvidence, metadataOnly: true });
                     if (page?.projectionRevision !== revision && window.invalidateFinance) window.invalidateFinance('transactions-reconciliation');
                 } catch (error) { console.warn('[finance] metadata projection failed; ledger preserved:', error); }
                 if (window.markListenerSnapshot) window.markListenerSnapshot(_txKey); return;
             }
             const previousExamRows = allTransactions;
-            // R13-A11: one shared legacy 3-source merge contract for live listener + Dashboard recovery.
-            const legacyMerge = typeof window.mergeLegacyTransactionEvidenceForMonth === 'function'
+            // R13-A15: raw query rows are split into accounting authority and tx-list presentation.
+            const legacyMerge = _desiredTxReadMode === 'legacy' && typeof window.mergeLegacyTransactionEvidenceForMonth === 'function'
                 ? window.mergeLegacyTransactionEvidenceForMonth({
                     byDate:_byDate, byTxMonth:_byTxMonth, byPackageMonth:_byPackageMonth, month:monthStr,
                 })
                 : null;
             const seen = new Set();
-            allTransactions = legacyMerge
-                ? [...legacyMerge.rows]
+            _rawTransactions = legacyMerge?.rawRows
+                ? [...legacyMerge.rawRows]
                 : [..._byDate, ..._byTxMonth, ..._byPackageMonth].filter(t => {
                     if (!t || !t.id || seen.has(t.id)) return false;
-                    seen.add(t.id);
-                    return typeof window.txMatchesSelectedMonth !== 'function' || window.txMatchesSelectedMonth(t, monthStr);
+                    seen.add(t.id); return true;
                 });
-            allTransactions.sort((a,b) => { const ts = (b.timestamp||0) - (a.timestamp||0); if(ts !== 0) return ts; return (b.date||'') > (a.date||'') ? 1 : -1; });
+            const accountingMatch = t => typeof window['txMatchesAccountingMonth'] === 'function'
+                ? window['txMatchesAccountingMonth'](t, monthStr)
+                : (typeof window.txMatchesSelectedMonth !== 'function' || window.txMatchesSelectedMonth(t, monthStr));
+            const displayMatch = t => typeof window['txMatchesTransactionListMonth'] === 'function'
+                ? window['txMatchesTransactionListMonth'](t, monthStr) : accountingMatch(t);
+            allTransactions = legacyMerge?.accountingRows ? [...legacyMerge.accountingRows] : _rawTransactions.filter(accountingMatch);
+            _displayTransactions = legacyMerge?.displayRows ? [...legacyMerge.displayRows] : _rawTransactions.filter(displayMatch);
+            const sortRows = rows => rows.sort((a,b) => { const ts = Number(b.recordedAt||b.timestamp||0) - Number(a.recordedAt||a.timestamp||0); if(ts !== 0) return ts; return (b.recordedDate||b.date||'') > (a.recordedDate||a.date||'') ? 1 : -1; });
+            sortRows(allTransactions); sortRows(_displayTransactions); sortRows(_rawTransactions);
             // Phase 4.0B-4E: Guard — không overwrite legacy-root data bằng primary rỗng
             const _txEmpty    = allTransactions.length === 0;
             const _storeHasTx = window.__store && Array.isArray(window.__store.transactions) && window.__store.transactions.length > 0;
@@ -4379,21 +4426,24 @@ window.invCustomCategories = [];
                 console.warn('[DataSourceLock] Skip primary empty overwrite (transactions) — legacy-root active');
                 return;
             }
-            if (window.__store) window.__store.transactions = allTransactions; // [Phase 2e] sync cho finance.js
+            if (window.__store) { window.__store.transactions = allTransactions; window.__store.transactionDisplayRows = _displayTransactions; } // R13-A15 split accounting/presentation
             _publishTransactionCoverage(snapshotMeta.initial === true
                 ? 'transactions-initial-hydration'
                 : 'transactions-live-snapshot', snapshotMeta.observation);
             try {
                 const page = window.__store?.pagination?.transactions;
-                page?.reconcile?.({ rows: allTransactions, month: monthStr, complete: window.__store.transactionCoverage?.pageServerComplete === true, source: 'snapshot', evidence: window.__store.transactionCoverage?.pageEvidence });
+                page?.reconcile?.({ rows: _displayTransactions, month: monthStr, complete: window.__store.transactionCoverage?.displaySourceServerComplete === true, source: 'snapshot', evidence: window.__store.transactionCoverage?.displayPageEvidence });
             } catch (error) { console.warn('[finance] page projection failed; ledger snapshot preserved:', error); }
             // V5U6C2: the full initial source set establishes a hydration baseline.
             // Only a later merged-RAM change is a live mutation. The fingerprint
             // coalesces one legacy transaction delivered by 2/3 source callbacks.
             const _committedTxFingerprint = _fingerprintMergedTransactions(allTransactions);
+            const _committedRawFingerprint = _fingerprintMergedTransactions(_rawTransactions);
             if (!_txHydrationReconciled && _isTxInitialHydrationComplete()) {
                 _txHydrationReconciled = true;
                 _lastCommittedTxFingerprint = _committedTxFingerprint;
+                _lastCommittedRawFingerprint = _committedRawFingerprint;
+                _lastCommittedRawRows = _rawTransactions.slice();
                 if (typeof window._moduleDashboard?.reconcileHydrationEvidence === 'function') {
                     window._moduleDashboard.reconcileHydrationEvidence({
                         domain: 'finance',
@@ -4411,17 +4461,32 @@ window.invCustomCategories = [];
                 // event for the active Exam tab. Reuse its single quarter owner; no
                 // transaction listener or per-profile reader is added.
                 window.ensureExamQuarterEvidence?.('exam-initial-hydration-ready', { resetRetry:true });
-            } else if (
-                _txHydrationReconciled &&
-                snapshotMeta.initial === false &&
-                _committedTxFingerprint !== _lastCommittedTxFingerprint
-            ) {
-                _lastCommittedTxFingerprint = _committedTxFingerprint;
-                if (window.FinanceService?.examEvidenceAffectedBy?.(previousExamRows, allTransactions)) {
-                    window.requestExamQuarterRefresh?.('exam-remote-receipt-change', { refresh: true, afterPending: true });
+            } else if (_txHydrationReconciled && snapshotMeta.initial === false) {
+                const accountingChanged = _committedTxFingerprint !== _lastCommittedTxFingerprint;
+                const rawChanged = _committedRawFingerprint !== _lastCommittedRawFingerprint;
+                if (accountingChanged) {
+                    _lastCommittedTxFingerprint = _committedTxFingerprint;
+                    if (window.FinanceService?.examEvidenceAffectedBy?.(previousExamRows, allTransactions)) {
+                        window.requestExamQuarterRefresh?.('exam-remote-receipt-change', { refresh: true, afterPending: true });
+                    }
                 }
-                if (typeof window._moduleDashboard?.markStatsDirty === 'function') {
-                    window._moduleDashboard.markStatsDirty(monthStr, 'transactions-live-mutation', 'finance');
+                if (rawChanged) {
+                    const signature = row => window.transactionEvidenceSignature?.(row) || JSON.stringify(row || {});
+                    const before = new Map(_lastCommittedRawRows.filter(row=>row?.id).map(row=>[String(row.id), signature(row)]));
+                    const after = new Map(_rawTransactions.filter(row=>row?.id).map(row=>[String(row.id), signature(row)]));
+                    const changedRows = [];
+                    const byId = new Map([..._lastCommittedRawRows, ..._rawTransactions].filter(row=>row?.id).map(row=>[String(row.id),row]));
+                    new Set([...before.keys(), ...after.keys()]).forEach(id => { if (before.get(id) !== after.get(id)) changedRows.push(byId.get(id)); });
+                    _lastCommittedRawFingerprint = _committedRawFingerprint;
+                    _lastCommittedRawRows = _rawTransactions.slice();
+                    if (typeof window._moduleDashboard?.markStatsDirty === 'function') {
+                        const affected = new Set();
+                        changedRows.filter(Boolean).forEach(row => {
+                            const months = window.CanonicalTransactionBoundary?.deriveAccountingMonths?.(row) || [];
+                            months.forEach(month => affected.add(month));
+                        });
+                        affected.forEach(month => window._moduleDashboard.markStatsDirty(month, 'transactions-live-accounting-mutation', 'finance'));
+                    }
                 }
             }
             if (_desiredTxReadMode === 'legacy' && typeof window.recordTransactionQueryOverlap === 'function') {
@@ -4479,13 +4544,17 @@ window.invCustomCategories = [];
             where("txMonth", "==", monthStr),
             where("paymentMonth", "==", monthStr),
             where("month", "==", monthStr),
+            where("recordedMonth", "==", monthStr),
         ), limit(_txListLim));
         // Phase 4K-4F: 3rd query — giao dịch gói nhiều tháng có tháng giữa (2026-07 trong gói 06-08)
         // Không orderBy để tránh cần composite index — client sort sau khi merge
         const qByPackageMonth = query(colRef, window._fb_init.or(where("packageMonths", "array-contains", monthStr),
             where("accountingMonths", "array-contains", monthStr)), limit(_txListLim));
         // Phase 4K-6V3B/C: activated only after in-memory backfill + ID/count/amount parity.
-        const qCanonical = query(colRef, where("accountingMonths", "array-contains", monthStr), limit(_txListLim));
+        const qCanonical = query(colRef, window._fb_init.or(
+            where("accountingMonths", "array-contains", monthStr),
+            where("recordedMonth", "==", monthStr)
+        ), limit(_txListLim));
 
         const _attachTxSnapshots = () => {
             if (_desiredTxReadMode === 'canonical') {
@@ -6691,10 +6760,15 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
             changed.push('Học phí');
         }
 
-        const joinRaw = _getImportCell(row, ['Ngày nhập học (YYYY-MM-DD)', 'Ngày nhập học', 'Ngày vào học', 'Join Date', 'createdAt']);
+        const joinRaw = _getImportCell(row, ['Ngày nhập học (YYYY-MM-DD)', 'Ngày nhập học', 'Ngày vào học', 'Join Date']);
         const joinDate = _formatImportDateCell(joinRaw, 'date');
-        if (joinDate && !existingProfile?.createdAt) {
-            payload.createdAt = joinDate;
+        const existingAdmission = existingProfile?.admissionDate || existingProfile?.joinDate || existingProfile?.joinedAt || '';
+        if (joinDate && !existingAdmission) {
+            payload.admissionDate = joinDate;
+            payload.admissionMonth = String(joinDate).slice(0, 7);
+            payload.admissionDateSource = 'excel-explicit';
+            payload.joinDate = joinDate;
+            payload.joinedAt = joinDate;
             changed.push('Ngày nhập học');
         }
 
@@ -6848,7 +6922,8 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                     let phone    = _getImportCell(row, ['SĐT', 'Số điện thoại', 'Điện thoại', 'Phone']);
                     let dob      = _formatImportDateCell(_getImportCell(row, ['Ngày sinh', 'Ngày sinh (DD/MM/YYYY)', 'DOB']), 'dob');
                     let fee      = _parseImportMoney(_getImportCell(row, ['Học phí (VNĐ)', 'Học phí', 'Tuition', 'tuitionFee'])) || 0;
-                    let joinDate = _formatImportDateCell(_getImportCell(row, ['Ngày nhập học (YYYY-MM-DD)', 'Ngày nhập học', 'Ngày vào học', 'Join Date']), 'date') || getLocalToday();
+                    const explicitJoinDate = _formatImportDateCell(_getImportCell(row, ['Ngày nhập học (YYYY-MM-DD)', 'Ngày nhập học', 'Ngày vào học', 'Join Date']), 'date');
+                    const technicalCreatedAt = new Date().toISOString();
 
                     let paidUntilInput = _getImportCell(row, ['Đã đóng tới tháng (MM-YYYY)', 'Đã đóng tới tháng (YYYY-MM)', 'Đã đóng tới tháng']);
                     let paidUntil = '';
@@ -6857,7 +6932,7 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                         const _mmYYYY = _pStr.match(/^(\d{1,2})-(\d{4})$/);
                         paidUntil = _mmYYYY ? (_mmYYYY[2] + '-' + _mmYYYY[1].padStart(2, '0')) : _pStr;
                     } else {
-                        paidUntil = String(joinDate).substring(0, 7);
+                        paidUntil = explicitJoinDate ? String(explicitJoinDate).substring(0, 7) : '';
                     }
 
                     const docRef = doc(db, 'clubs', currentClubId, 'profiles', name);
@@ -6870,9 +6945,21 @@ Các giao dịch đã nhập với danh mục này vẫn giữ nguyên, chỉ x�
                         phone: _excelCellToString(phone),
                         dob: String(dob || '').trim(),
                         tuitionFee: fee,
-                        createdAt: String(joinDate).trim(),
+                        createdAt: technicalCreatedAt,
+                        importedAt: technicalCreatedAt,
                         paidUntil,
-                        notes: 'Nhập từ Excel'
+                        notes: 'Nhập từ Excel',
+                        ...(explicitJoinDate ? {
+                            admissionDate: explicitJoinDate,
+                            admissionMonth: String(explicitJoinDate).slice(0, 7),
+                            admissionDateSource: 'excel-explicit',
+                            joinDate: explicitJoinDate,
+                            joinedAt: explicitJoinDate,
+                            admissionDateUnresolved: false,
+                        } : {
+                            admissionDateSource: 'excel-missing',
+                            admissionDateUnresolved: true,
+                        })
                     });
                     batchOps++;
                     importedCount++;

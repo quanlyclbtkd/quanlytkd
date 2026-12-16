@@ -19,8 +19,8 @@ const profiles={
  A:{status:'active',joinDate:'10/07/2026'},
  B:{status:'active',joinedAt:'2026-08-01'},
  C:{status:'active',admissionDate:new Date('2026-08-17T00:00:00')},
- D:{status:'active',createdAt:{toMillis:()=>Date.parse('2026-10-05T00:00:00Z')}},
- E:{status:'active',timestamp:Date.parse('2026-12-01T00:00:00Z')},
+ D:{status:'active',dateJoin:'2026-10-05'},
+ E:{status:'active',enrollDate:'2026-12-01'},
  Q:{status:'quit',joinDate:'2026-01-01',quitDate:'15/08/2026'},
  R:{status:'quit',joinDate:'2026-02-01',stoppedAt:{toMillis:()=>Date.parse('2026-09-10T00:00:00Z')}},
  S:{status:'quit',joinDate:'2026-03-01',ngayNghi:'2026-12-20'},
@@ -34,7 +34,7 @@ assert.equal(proj.months['2026-08'].quitMembers,1);assert.equal(proj.months['202
 assert.equal(proj.undatedJoinProfiles,0);assert.equal(proj.undatedQuitProfiles,0);pass('06 dated fixture is complete');
 assert.equal(mh.getStudentQuitMonth({quitAt:Date.parse('2026-10-02')}),'2026-10');assert.equal(mh.getStudentQuitMonth({leftDate:'02/11/2026'}),'2026-11');assert.equal(mh.getStudentQuitMonth({inactiveDate:new Date('2026-12-02')}),'2026-12');pass('07 quit date normalization supports legacy formats');
 const merged=dash.mergeDashboardMemberHistoryProjection({'2026-08':{newMembers:3,quitMembers:0,coverage:{newMembers:true,quitMembers:false}}},['2026-08'],{fullProfileAuthority:true,months:{'2026-08':{newMembers:2,quitMembers:1,newComplete:true,quitComplete:true}}});
-assert.equal(merged['2026-08'].newMembers,3);assert.equal(merged['2026-08'].newMembersSource,'stats-doc');assert.equal(merged['2026-08'].quitMembers,1);assert.equal(merged['2026-08'].quitMembersSource,'profiles-ram');pass('08 stats field priority over profile fallback');
+assert.equal(merged['2026-08'].newMembers,2);assert.equal(merged['2026-08'].newMembersSource,'admission-profile-authority');assert.equal(merged['2026-08'].newMembersStatsCrossCheck,'STATS_MISMATCH');assert.equal(merged['2026-08'].quitMembers,1);assert.equal(merged['2026-08'].quitMembersSource,'profiles-ram');pass('08 admission authority owns new count; stats cross-check only');
 const missingQuit={...profiles,T:{status:'quit',joinDate:'2026-05-01'}};proj=mh.buildDashboardMemberHistory({profiles:missingQuit,months,classifyStatus:window.classifyProfileStatus});assert.equal(proj.undatedQuitProfiles,1);assert.equal(proj.months['2026-08'].quitComplete,false);pass('09 missing quit date remains UNKNOWN');
 const missingJoin={...profiles,U:{status:'active'}};proj=mh.buildDashboardMemberHistory({profiles:missingJoin,months,classifyStatus:window.classifyProfileStatus});assert.equal(proj.undatedJoinProfiles,1);assert.equal(proj.months['2026-08'].newComplete,false);pass('10 missing join date remains UNKNOWN');
 window.__store.profiles=profiles;window.getProfilesListenerMetrics=()=>({fullAuthorityComplete:true,authorityServerConfirmed:true,authorityFreshness:'fresh',authorityHasPendingWrites:false,authorityClubId:'club',activeOwnerUid:'admin'});proj=dash.getDashboardMemberHistoryProjection(months);assert.equal(proj.fullProfileAuthority,true);assert.equal(proj.months['2026-08'].newMembers,2);pass('11 full profile authority enables RAM projection');

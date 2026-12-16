@@ -22,7 +22,7 @@ import {runtimeHash} from './v11r2/cutover.mjs';
 import { MULTIITEM_SINGLE_FLIGHT_LOCK_OWNERSHIP_R1_SOURCE, QR_GENERIC_NON_TUITION_REPORT_MEMO_R1_SOURCE, QR_REPORT_RELEASE_CLOSURE_R1_1_SOURCE, verifySourceIdentity } from './v11r2/source-identity.mjs';
 import { APP_SHA256 } from './qr-report-release-closure-r1-1/release-policy.mjs';
 import { revertAuthorizedLockHunks } from './multiitem-single-flight-lock-ownership-r1/policy.mjs';
-import {R13A2B_RUNTIME_SHA256,R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,verifyCurrentQrMultiitemTest} from './r13a-current-test/qr-multiitem-authority.mjs';
+import {R13A2B_RUNTIME_SHA256,R13A2C_RUNTIME_SHA256,R13A2D_RUNTIME_SHA256,R13A3_RUNTIME_SHA256,R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,R13A14R2_RUNTIME_SHA256,R13A14R3_RUNTIME_SHA256,R13A15_RUNTIME_SHA256,R13A16_RUNTIME_SHA256,verifyCurrentQrMultiitemTest} from './r13a-current-test/qr-multiitem-authority.mjs';
 const root=process.cwd();
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 const app=fs.readFileSync(path.join(root,'app.js'),'utf8');
@@ -55,10 +55,10 @@ export function verifyQrMultiitemMemoR1_2DAppWaiver(targetRoot=root){
  try{
   const source=fs.readFileSync(path.join(targetRoot,'app.js'),'utf8');
   const exactRuntime=runtimeHash(targetRoot);
-  if (exactRuntime===R13A2B_RUNTIME_SHA256 || exactRuntime===R13A2C_RUNTIME_SHA256 || (exactRuntime===R13A2D_RUNTIME_SHA256||(exactRuntime===R13A3_RUNTIME_SHA256||exactRuntime===R13A4_RUNTIME_SHA256||exactRuntime===R13A5_RUNTIME_SHA256||exactRuntime===R13A6_RUNTIME_SHA256||exactRuntime===R13A7_RUNTIME_SHA256||exactRuntime===R13A8_RUNTIME_SHA256||exactRuntime===R13A9R2_RUNTIME_SHA256||exactRuntime===R13A10_RUNTIME_SHA256||exactRuntime===R13A11_RUNTIME_SHA256||exactRuntime===R13A12_RUNTIME_SHA256||exactRuntime===R13A13R2_RUNTIME_SHA256))) {
+  if (exactRuntime===R13A2B_RUNTIME_SHA256 || exactRuntime===R13A2C_RUNTIME_SHA256 || (exactRuntime===R13A2D_RUNTIME_SHA256||(exactRuntime===R13A3_RUNTIME_SHA256||exactRuntime===R13A4_RUNTIME_SHA256||exactRuntime===R13A5_RUNTIME_SHA256||exactRuntime===R13A6_RUNTIME_SHA256||exactRuntime===R13A7_RUNTIME_SHA256||exactRuntime===R13A8_RUNTIME_SHA256||exactRuntime===R13A9R2_RUNTIME_SHA256||exactRuntime===R13A10_RUNTIME_SHA256||exactRuntime===R13A11_RUNTIME_SHA256||exactRuntime===R13A12_RUNTIME_SHA256||(exactRuntime===R13A13R2_RUNTIME_SHA256||(exactRuntime===R13A14R2_RUNTIME_SHA256||exactRuntime===R13A14R3_RUNTIME_SHA256||(exactRuntime===R13A15_RUNTIME_SHA256||exactRuntime===R13A16_RUNTIME_SHA256)))))) {
     const authority=verifyCurrentQrMultiitemTest(targetRoot, import.meta.url);
     if (runtimeHash(path.join(targetRoot,'public'))!==exactRuntime) return {ok:false,reason:'R13A_CURRENT_PUBLIC_RUNTIME_MISMATCH'};
-    const expectedApp = [R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256].includes(exactRuntime) ? authority.identity.appSHA256
+    const expectedApp = [R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,R13A14R2_RUNTIME_SHA256,R13A14R3_RUNTIME_SHA256,R13A15_RUNTIME_SHA256,R13A16_RUNTIME_SHA256].includes(exactRuntime) ? authority.identity.appSHA256
       : '7f49fe5a24d810cee0b7a93240d780820d1dd134510d498b84dbcb928a3f9057';
     if (sha(source)!==expectedApp) return {ok:false,reason:'R13A_CURRENT_APP_SHA_MISMATCH'};
     const slice=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);if(i<0||j<=i)throw Error('R13A2B_QR_GUARD_BOUNDARY_MISSING');return source.slice(i,j);};

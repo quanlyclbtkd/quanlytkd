@@ -30,8 +30,8 @@
 import { getLocalToday, formatDate, formatMonth, formatMonthCompact, addMonthsToYYYYMM } from "../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { escapeHtml } from '../utils/helpers.js';
 import { StudentService } from "../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { InventoryService } from "../services/inventory.service.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
+import { FinanceService } from "../services/finance.service.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import { trainingBranch, trainingDaysValid, isShiftEligibleForBranch, resolveTrainingShift, inspectTrainingRegistration, registrationMessage, assertTrainingRegistration, auditTrainingRegistrations } from "../core/trainingRegistration.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 
 const _registrationForms = new Map();
@@ -620,10 +620,13 @@ export function initStudents() {
                 nickname:        _addNickVal,
                 trainingDays,
                 trainingShiftId: document.getElementById('add_shift') ? document.getElementById('add_shift').value : '',
-                admissionDate:   joinDate,
-                joinDate:        joinDate,
-                joinedAt:        joinDate,
-                createdAt:       joinDate,
+                admissionDate:       joinDate,
+                admissionMonth:      String(joinDate || '').slice(0, 7),
+                admissionDateSource: 'manual-admission',
+                joinDate:            joinDate,
+                joinedAt:            joinDate,
+                createdAt:           joinDate,
+                createdAtIsAdmission:true,
                 paidUntil:       newPaidUntil,
                 paidMonths,
                 ...(hasTuitionPayment ? {
@@ -1329,7 +1332,7 @@ export function initStudentPagination() {
         prepareNextPage, preparePreviousPage,
         renderPaginationControls, PAGE_SIZE,
     }) => {
-        import("./students.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215").then(() => {}); // no-op — chỉ để IDE không warn
+        import("./students.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216").then(() => {}); // no-op — chỉ để IDE không warn
         import("../services/students.service.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208").then(({ StudentService }) => {
 
             const store = window.__store;

@@ -36,9 +36,9 @@ import {
     updateSummaryNumbers,
     getDashboardCanonicalStatsSnapshot,
     getDashboardFinanceDisplay,
-} from "../modules/dashboard.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+} from "../modules/dashboard.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 
-import { store } from '../store.js';
+import { store } from "../store.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 import { escapeHtml } from '../utils/helpers.js';
 import {
     formatDate,
@@ -57,7 +57,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     getFinanceCachedHtml,
-} from "./render/computation/financeRenderer.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+} from "./render/computation/financeRenderer.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
@@ -68,7 +68,7 @@ import {
     getCachedLiveInvMap,
     getInventoryCachedHtml,
     getCachedUnpaidInvCount,
-} from "./render/computation/inventoryRenderer.js?v=a9r18-r15-1-inventory-sync-20261206";
+} from "./render/computation/inventoryRenderer.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 
 // Phase 3.5B: Dashboard computation cache
 import { cacheDashboardData, composeDashboardBranchStats } from './render/computation/dashboardRenderer.js?v=a9r18-bstats-r1-1-20261031';
@@ -332,7 +332,7 @@ function renderApp() {
     computeAndCacheFinance(allTransactions, {
         curTabId: _curTabId, selBranch, search, isSingleBranch,
         isAdmin: ['admin','owner'].includes(String(window.userRole || '').toLowerCase()), invCats, bCount,
-    });
+    }, { displayTransactions: window.__store?.transactionDisplayRows || allTransactions });
     const _finSummary    = getFinanceSummary() || {};
     const txCoverage = window.__store?.transactionCoverage;
     const financeNeedsReview = _finSummary.financialIntegrityComplete === false

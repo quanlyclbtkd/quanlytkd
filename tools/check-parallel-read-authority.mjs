@@ -70,7 +70,7 @@ try {
   c('Legacy historical API is RAM-only', !/\bgetDoc(?:s)?\s*\(/.test(dash.slice(legacyStart, legacyEnd)));
   c('Current-month compatibility API is RAM-only', !dash.slice(tryStart, tryEnd).includes('fetchMonthStats('));
   c('Canonical Dashboard scheduler/loader remain the single normal authority', dash.includes('scheduleDashboardHistoryFetch') && dash.includes('fetchHistoricalDashboardFallback'));
-  c('Dashboard mutation intent routes through existing module namespace', app.includes("window._moduleDashboard.markStatsDirty(monthStr, 'transactions-live-mutation', 'finance')") && prof.includes("window._moduleDashboard.markStatsDirty('', 'profiles-live-mutation', 'members')"));
+  c('Dashboard mutation intent routes through existing module namespace', (app.includes("window._moduleDashboard.markStatsDirty(monthStr, 'transactions-live-mutation', 'finance')") || (app.includes("transactions-live-accounting-mutation") && app.includes("window._moduleDashboard.markStatsDirty(month"))) && prof.includes("window._moduleDashboard.markStatsDirty('', 'profiles-live-mutation', 'members')"));
   const reconcileStart = dash.indexOf('export function reconcileDashboardHydrationEvidence');
   const reconcileEnd = dash.indexOf('function _shouldApplyCanonicalCurrentMonth', reconcileStart);
   const reconcileBlock = dash.slice(reconcileStart, reconcileEnd);

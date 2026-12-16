@@ -15,7 +15,7 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-import { store } from '../store.js';
+import { store } from "../store.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 
 const firebaseConfig = {
     apiKey:            'AIzaSyBfxbFrMabJHbARXpAqStIrSFlSAcCxgGY',

@@ -7,6 +7,8 @@ import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
 import {loadPlaywright,browserExecutable} from '../test-runtime.mjs';
 import {verifyRuntimeProfile} from '../v11r2/runtime-profile.mjs';
+import {runtimeHash} from '../v11r2/cutover.mjs';
+import {R13A16_RUNTIME_SHA256, R13A16_MANIFEST, verifyR13A16CandidateTest} from '../r13a-current-test/r13a16-candidate-authority.mjs';
 import {verifyR8_2ReportClosureTestAuthority} from '../r15-cancellation/test-authority.mjs';
 
 const PROJECT='demo-a9r18-inventory-r11',CLUB='CLUB_A',OTHER='CLUB_B',SKU='Võ phục|||170';
@@ -21,6 +23,14 @@ const stats=(balance,size='170')=>({['Võ phục|||'+size+'_balance']:balance,['
 const hasCause=(result,code)=>{for(let e=result.error;e;e=e.cause)if(e.code===code)return true;return false;};
 
 function freeze(root){
+  if (runtimeHash(root) === R13A16_RUNTIME_SHA256) {
+    const entry = new URL('../check-inventory-stock-emulator-r1-1.mjs', import.meta.url);
+    const { identity } = verifyR13A16CandidateTest(root, entry);
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, R13A16_MANIFEST), 'utf8'));
+    return { pin: identity.id, runtimeSHA256: identity.runtimeSHA256, hashes: manifest.files,
+      mirroredPairs: Object.keys(manifest.files).filter(file => file.startsWith('public/')).length,
+      mismatches: 0, typedFinancialReceipts: true, serverStockAuthority: true, releaseAuthorized: false };
+  }
   if (localTrial) {
     assert.equal(process.env.GCLOUD_PROJECT, PROJECT);
     assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8180');
@@ -68,6 +78,7 @@ export async function runAcceptance(){
     try{baselineFreeze=freeze(root);report.freezeBefore=baselineFreeze;}catch(error){report.classification='SOURCE_FREEZE_VIOLATION';throw error;}
     report.r1Before=r1(root,output,'BEFORE');
     if(report.r1Before.exitCode!==0||report.r1Before.passed!==49||report.r1Before.failed!==0)throw Object.assign(Error('R1_BASELINE_GATE_NOT_GREEN'),{code:'TEST_DEPENDENCY_MISSING'});
+    const stockRules = baselineFreeze.serverStockAuthority;
     const config=JSON.parse(fs.readFileSync(path.join(root,'firebase.json'),'utf8'));
     assert.deepEqual(config.emulators.firestore,{host:'127.0.0.1',port:8180});
     const endpoint=process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8180';
@@ -149,12 +160,22 @@ export async function runAcceptance(){
       });
       await page.exposeFunction('__r11AckHook',async event=>{if(event.hold&&activeAckBarrier){activeAckBarrier.enteredResolve(event);await activeAckBarrier.releasePromise;}});
       await page.goto(origin);
-      const identity=await page.evaluate(async args=>(await import('/tools/inventory-stock-r1-1/browser-client.mjs')).installInventoryClient(args),{projectId:PROJECT,port:8180,clientId,uid,role,clubId,typedFinancialReceipts:baselineFreeze.typedFinancialReceipts===true});
+      const identity=await page.evaluate(async args=>(await import('/tools/inventory-stock-r1-1/browser-client.mjs')).installInventoryClient(args),{projectId:PROJECT,port:8180,clientId,uid,role,clubId,typedFinancialReceipts:baselineFreeze.typedFinancialReceipts===true,serverStockAuthority:stockRules===true});
       clients[clientId]=page;report.clients.push(identity);
     }
     report.environment.observedBrowserSdk=report.clients.every(c=>c.sdkVersion==='10.7.1')?'10.7.1':null;
     report.twoClientsIsolated={contexts:6,adminClients:['A','A2'],independentApps:report.clients.filter(c=>['A','A2'].includes(c.clientId)).map(c=>c.appName),separateBrowserContexts:true,sharedOnly:'demo Emulator backend / CLUB_A / SKU'};
-    const run=async(client,args)=>{const result=await clients[client].evaluate(args=>window.__r11.run(args),args);current.operations.push({client,...result});return result;};
+    const run = async (client, args) => {
+      const first = report.network.requests.length;
+      const result = await clients[client].evaluate(args => window.__r11.run(args), args);
+      if (stockRules && ['addItem', 'envelope'].includes(args.method)) {
+        assert.equal(result.runTransactionCalls, 0);
+        assert.equal(result.reads.length, 0);
+        assert(!report.network.requests.slice(first).some(event => event.clientId === client && event.url.includes('documents:batchGet')));
+      }
+      current.operations.push({client, ...result});
+      return result;
+    };
     const snap=client=>clients[client].evaluate(()=>window.__r11.snapshot().operation);
     async function check(id,description,fn){
       current={id,description,status:'RUNNING',operations:[],before:null,after:null};report.results.push(current);
@@ -167,13 +188,22 @@ export async function runAcceptance(){
     const same=(before,after)=>assert.deepEqual(after,before);
     const success=result=>assert.equal(result.ok,true,json(result.error));
     const denied=(result,code)=>{assert.equal(result.ok,false);assert.equal(result.error.code,code);assert.equal(result.projections.length,0);};
+    const deniedStockCreate = (result, oldCode) => {
+      denied(result, stockRules ? 'INVENTORY_STOCK_REJECTED' : oldCode);
+      if (stockRules) assert(hasCause(result, 'permission-denied'));
+    };
     function barrier(name,path){let release;const promise=new Promise(r=>release=r),arrivals=[];return{name,path,arrivals,release,arrive:async event=>{arrivals.push(event);if(arrivals.length===2)release();await promise;}};}
     async function concurrent(id,quantities,sizes=['170','170'],deleteArgs=null){
       await seed({balance:5,extraStats:sizes[0]!==sizes[1]?stats(5,'160'):{}});current.before=await docs();
-      activeReadBarrier=barrier(id,`clubs/${CLUB}/settings/inventory_stats`);
+      if (!stockRules) activeReadBarrier=barrier(id,`clubs/${CLUB}/settings/inventory_stats`);
       const operations=await Promise.all(['A','A2'].map((client,i)=>run(client,{name:id,method:'addItem',item:item('Xuất bán',quantities[i],sizes[i])})));
-      current.barrierArrivals=activeReadBarrier.arrivals;assert.equal(activeReadBarrier.arrivals.length,2);assert(activeReadBarrier.arrivals.every(e=>e.data[SKU+'_balance']===5));
-      current.after=await docs();assert(operations.some(o=>o.callbackAttempts>=2),'SDK did not retry');
+      if (!stockRules) {
+        current.barrierArrivals=activeReadBarrier.arrivals;
+        assert.equal(activeReadBarrier.arrivals.length,2);
+        assert(activeReadBarrier.arrivals.every(e=>e.data[SKU+'_balance']===5));
+        assert(operations.some(o=>o.callbackAttempts>=2),'SDK did not retry');
+      }
+      current.after=await docs();
       return operations;
     }
 
@@ -189,20 +219,46 @@ export async function runAcceptance(){
       });
     }
     for(const [id,qty,ok,next] of [['C01',4,true,1],['C02',5,true,0],['C03',6,false,5]]){
-      await check(id,'Actual addItem outbound '+qty+' from5',async()=>{await seed();current.before=await docs();const r=await run('A',{name:id,method:'addItem',item:item('Xuất bán',qty)});current.after=await docs();if(ok)success(r);else denied(r,'INVENTORY_INSUFFICIENT_STOCK');assert.equal(current.after.stats[SKU+'_balance'],next);assert.equal(Object.keys(current.after.inventory).length,ok?1:0);if(!ok)same(current.before,current.after);});
+      await check(id,'Actual addItem outbound '+qty+' from5',async()=>{await seed();current.before=await docs();const r=await run('A',{name:id,method:'addItem',item:item('Xuất bán',qty)});current.after=await docs();if(ok)success(r);else deniedStockCreate(r,'INVENTORY_INSUFFICIENT_STOCK');assert.equal(current.after.stats[SKU+'_balance'],next);assert.equal(Object.keys(current.after.inventory).length,ok?1:0);if(!ok)same(current.before,current.after);});
     }
     await check('C04','Missing and non-finite stock remain unverified with zero writes',async()=>{
       current.subcases=[];
       for(const value of [null,NaN]){
         await seed({missingBalance:value===null,extraStats:value===null?{}:{[SKU+'_balance']:value}});const before=await docs();
-        const r=await run('A',{name:'C04',method:'addItem',item:item()});const after=await docs();denied(r,'INVENTORY_STOCK_UNVERIFIED');same(before,after);current.subcases.push({kind:value===null?'missing':'NaN',before,after});
+        const r=await run('A',{name:'C04',method:'addItem',item:item()});const after=await docs();deniedStockCreate(r,'INVENTORY_STOCK_UNVERIFIED');same(before,after);current.subcases.push({kind:value===null?'missing':'NaN',before,after});
       }
     });
     for(const [id,qty,okCount,next] of [['R01',[4,4],1,1],['R02',[3,2],2,0],['R03',[3,3],1,2]]){
-      await check(id,'Genuine conflict, automatic SDK retry '+qty.join('+')+' from5',async()=>{const ops=await concurrent(id,qty);assert.equal(ops.filter(r=>r.ok).length,okCount);assert.equal(current.after.stats[SKU+'_balance'],next);assert.equal(Object.keys(current.after.inventory).length,okCount);if(okCount===1)denied(ops.find(r=>!r.ok),'INVENTORY_INSUFFICIENT_STOCK');const retry=ops.find(r=>r.callbackAttempts>=2);assert.equal(retry.runTransactionCalls,1);assert(retry.reads.some(r=>r.attempt>=2&&r.status==='RETURNED'&&r.data[SKU+'_balance']<5));});
+      await check(id, (stockRules ? 'Concurrent atomic batches ' : 'Genuine conflict, automatic SDK retry ') + qty.join('+') + ' from 5', async () => {
+        const ops = await concurrent(id, qty);
+        assert.equal(ops.filter(result => result.ok).length, okCount);
+        assert.equal(current.after.stats[SKU + '_balance'], next);
+        assert.equal(Object.keys(current.after.inventory).length, okCount);
+        if (okCount === 1) deniedStockCreate(ops.find(result => !result.ok), 'INVENTORY_INSUFFICIENT_STOCK');
+        if (!stockRules) {
+          const retry = ops.find(result => result.callbackAttempts >= 2);
+          assert.equal(retry.runTransactionCalls, 1);
+          assert(retry.reads.some(read => read.attempt >= 2 && read.status === 'RETURNED' && read.data[SKU + '_balance'] < 5));
+        }
+      });
     }
-    await check('R04','Automatic callback retry and updated server read evidence (R01)',async()=>{
-      const prior=report.results.find(r=>r.id==='R01');current.evidenceRef='R01';const op=prior.operations.find(r=>r.callbackAttempts>=2);assert(op);assert.equal(op.runTransactionCalls,1);assert(op.reads.find(r=>r.attempt===1).data[SKU+'_balance']===5);assert(op.reads.some(r=>r.attempt>=2&&r.data[SKU+'_balance']===1));current.actualAttempts=op.callbackAttempts;current.authorityReads=op.reads;
+    await check('R04', stockRules ? 'The losing client is denied with no stock pre-read (R01)' : 'Automatic callback retry and updated server read evidence (R01)', async () => {
+      const prior = report.results.find(result => result.id === 'R01');
+      current.evidenceRef = 'R01';
+      if (stockRules) {
+        const loser = prior.operations.find(result => !result.ok);
+        assert(hasCause(loser, 'permission-denied'));
+        assert.equal(loser.reads.length, 0);
+        assert.equal(prior.after.stats[SKU + '_balance'], 1);
+        return;
+      }
+      const op = prior.operations.find(result => result.callbackAttempts >= 2);
+      assert(op);
+      assert.equal(op.runTransactionCalls, 1);
+      assert(op.reads.find(read => read.attempt === 1).data[SKU + '_balance'] === 5);
+      assert(op.reads.some(read => read.attempt >= 2 && read.data[SKU + '_balance'] === 1));
+      current.actualAttempts = op.callbackAttempts;
+      current.authorityReads = op.reads;
     });
     await check('R05','Shared stats doc contention across SKU160 and170',async()=>{const ops=await concurrent('R05',[4,4],['160','170']);ops.forEach(success);assert.equal(current.after.stats['Võ phục|||160_balance'],1);assert.equal(current.after.stats[SKU+'_balance'],1);});
 
@@ -249,9 +305,9 @@ export async function runAcceptance(){
       assert.equal(current.after.stats[SKU+'_balance'],5);assert.equal(current.after.stats[SKU+'_in'],5);assert.equal(current.after.stats[SKU+'_out'],0);assert.deepEqual(Object.keys(current.after.inventory),['inbound']);assert.equal(current.after.inventory.inbound.qty,5);assert(!current.after.transactions.related);
     });
     for(const [id,balance,allowed] of [['X01',1,true],['X02',0,false]]){
-      await check(id,'Real Profile+Inventory+Stats+Transaction atomic envelope',async()=>{await seed({balance});current.before=await docs();const r=await run('A',{name:id,method:'envelope',item:item()});current.after=await docs();if(allowed){success(r);assert.equal(current.after.stats[SKU+'_balance'],0);assert.equal(current.after.profiles.P_TEST.notes,'accepted transport fixture');assert(current.after.inventory[r.preparedItemId]);assert.equal(current.after.transactions['tx-envelope'].relatedInvId,r.preparedItemId);}else{denied(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);}assert.equal(r.runTransactionCalls,1);});
+      await check(id,'Real Profile+Inventory+Stats+Transaction atomic envelope',async()=>{await seed({balance});current.before=await docs();const r=await run('A',{name:id,method:'envelope',item:item()});current.after=await docs();if(allowed){success(r);assert.equal(current.after.stats[SKU+'_balance'],0);assert.equal(current.after.profiles.P_TEST.notes,'accepted transport fixture');assert(current.after.inventory[r.preparedItemId]);assert.equal(current.after.transactions['tx-envelope'].relatedInvId,r.preparedItemId);}else{deniedStockCreate(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);}assert.equal(r.runTransactionCalls,stockRules?0:1);});
     }
-    await check('P01','Rejected actual transaction has zero success projections',async()=>{await seed();current.before=await docs();const r=await run('A',{name:'P01',method:'addItem',item:item('Xuất bán',6)});current.after=await docs();denied(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);});
+    await check('P01','Rejected actual write has zero success projections',async()=>{await seed();current.before=await docs();const r=await run('A',{name:'P01',method:'addItem',item:item('Xuất bán',6)});current.after=await docs();deniedStockCreate(r,'INVENTORY_INSUFFICIENT_STOCK');same(current.before,current.after);});
     await check('P02','No local projection while real ACK is held before caller release',async()=>{
       await seed();current.before=await docs();let enteredResolve,releaseResolve;const entered=new Promise(r=>enteredResolve=r),releasePromise=new Promise(r=>releaseResolve=r);activeAckBarrier={enteredResolve,releaseResolve,releasePromise};
       const promise=run('A',{name:'P02',method:'addItem',item:item(),control:{holdAfterAck:true}});await entered;

@@ -143,14 +143,6 @@ function _assertCurrentInventoryItem(previous, current) {
     if (previous && _itemMutationSignature(previous) !== _itemMutationSignature(current))
         throw _stockError('INVENTORY_ITEM_STALE', 'Phiếu Kho đã thay đổi. Vui lòng mở lại phiếu trước khi sửa hoặc xóa.');
 }
-// Snapshot plain payloads at queue time, preserving SDK FieldValue/Reference instances.
-function _copyMutationValue(value) {
-    if (Array.isArray(value)) return value.map(_copyMutationValue);
-    if (value && (Object.getPrototypeOf(value) === null || Object.getPrototypeOf(value)?.constructor?.name === 'Object'))
-        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, _copyMutationValue(item)]));
-    return value;
-}
-
 function _mergeRuntimeInventory(item, reason) {
     if (!item || !item.id) return;
     if (typeof window.mergeInventoryIntoRuntimeStore === 'function') {
@@ -308,40 +300,48 @@ export const InventoryService = {
         }
     },
 
-    /**
-     * Caller-owned atomic envelope: caller queues its existing Profile/Finance/
-     * Inventory plan. Only transport/stock validation lives here, never Finance
-     * payload policy. No separate Inventory commit precedes the caller's writes.
-     */
-    createStockMutationBatch({ mutations, writeClubId = _clubId(), projectionScope = _projectionScope(), beforeCommit, transactionGuard } = {}) {
-        const { writeBatch, runTransaction } = _sdk(), db = _db(), owner = this;
-        const stockMutations = _copyMutationValue(mutations || []), operations = [];
-        const needsStockRead = [..._ledgerDeltas(stockMutations).values()].some(delta => delta.balance < 0);
-        const needsTransaction = needsStockRead || typeof transactionGuard === 'function';
-        let started = false;
-        const assertCurrent = () => { _assertMutationScope(projectionScope); beforeCommit?.(); };
-        const apply = writer => { for (const [method, args] of operations) writer[method](...args); };
-        const writer = {
-            set(...args) { if (started) throw Error('Inventory atomic plan already submitted'); operations.push(['set', _copyMutationValue(args)]); return writer; },
-            update(...args) { if (started) throw Error('Inventory atomic plan already submitted'); operations.push(['update', _copyMutationValue(args)]); return writer; },
-            delete(...args) { if (started) throw Error('Inventory atomic plan already submitted'); operations.push(['delete', _copyMutationValue(args)]); return writer; },
+    /** Commit the caller's Profile, Finance and Inventory writes under the same Rules evaluation. */
+    createStockMutationBatch({ mutations, writeClubId = _clubId(), projectionScope = _projectionScope(), beforeCommit } = {}) {
+        const { writeBatch } = _sdk();
+        const batch = writeBatch(_db());
+        const deltas = _ledgerDeltas(mutations);
+        const decreasesStock = [...deltas.values()].some(delta => delta.balance < 0);
+        return {
+            set(ref, data, options) {
+                if (options) batch.set(ref, data, options);
+                else batch.set(ref, data);
+                return this;
+            },
+            update(ref, data) { batch.update(ref, data); return this; },
+            delete(ref) { batch.delete(ref); return this; },
             async commit() {
-                if (started) throw Error('Inventory atomic plan already submitted'); started = true;
-                assertCurrent();
-                if (needsTransaction) {
-                    if (typeof runTransaction !== 'function') throw _stockError('INVENTORY_TRANSACTION_UNAVAILABLE', 'Chưa tải được chức năng lưu giao dịch an toàn. Vui lòng tải lại.');
-                    await _runStockTransaction(runTransaction, db, async transaction => {
-                        assertCurrent();
-                        if (needsStockRead) await owner.validateStockTransaction(transaction, stockMutations, writeClubId);
-                        if (typeof transactionGuard === 'function') await transactionGuard(transaction);
-                        assertCurrent(); apply(transaction);
+                _assertMutationScope(projectionScope);
+                if (_clubId() !== writeClubId) throw _stockError('finance/write-context-stale', 'CLB đã thay đổi. Kho chưa được ghi.');
+                beforeCommit?.();
+                if (deltas.size && globalThis.navigator?.onLine === false) {
+                    throw _stockError('INVENTORY_WRITE_UNCONFIRMED', 'Đang ngoại tuyến. Dữ liệu Kho chưa được ghi.', {
+                        cause: { code: 'unavailable' },
                     });
-                } else {
-                    const batch = writeBatch(db); apply(batch); await batch.commit();
+                }
+                try {
+                    await batch.commit();
+                } catch (error) {
+                    if (!deltas.size) throw error;
+                    if (error?.code === 'permission-denied') {
+                        const auth = window.__verifiedAuthContextState || {};
+                        const role = auth.role || window.userRole;
+                        if (decreasesStock && auth.ready === true && auth.clubId === writeClubId
+                            && _projectionScopeCurrent(projectionScope) && ['admin', 'owner', 'super_admin'].includes(role)) {
+                            throw _stockError('INVENTORY_STOCK_REJECTED',
+                                'Tồn kho vừa thay đổi hoặc không còn đủ số lượng. Chưa có dữ liệu nào được ghi. Vui lòng kiểm tra tồn kho hiện tại.',
+                                { cause: error });
+                        }
+                        throw error;
+                    }
+                    throw _stockError('INVENTORY_WRITE_UNCONFIRMED', 'Chưa xác nhận được thao tác Kho. Vui lòng kiểm tra dữ liệu trước khi thử lại.', { cause: error });
                 }
             },
         };
-        return writer;
     },
 
     // ── CATEGORIES ───────────────────────────────────────────────
@@ -405,6 +405,14 @@ export const InventoryService = {
         }
         const payload = { ...(data || {}) };
         _assertInventoryQuantity(payload);
+        const sku = _inventoryBase(payload);
+        if (!sku) throw _stockError('INVENTORY_INVALID_SKU', 'Vui lòng chọn kích cỡ hàng Kho.');
+        Object.assign(payload, {
+            category: sku.category,
+            size: sku.size,
+            type: _isInventoryIn(payload) ? 'Nhập kho' : 'Xuất bán',
+            qty: _inventoryQty(payload),
+        });
         if (!payload.timestamp) payload.timestamp = Date.now();
         if (!payload.date) payload.date = typeof window.getLocalToday === 'function' ? window.getLocalToday() : new Date().toISOString().slice(0, 10);
         if (payload.type === 'Xuất bán' && payload.desc && typeof window.resolveInventoryDebtIdentity === 'function') {
@@ -417,6 +425,7 @@ export const InventoryService = {
         const statsRef = doc(_db(), 'clubs', writeClubId, 'settings', 'inventory_stats');
         const summaryPatch = _buildLedgerIncrementPatch([{ item: payload, direction: 1 }], increment);
         summaryPatch.inventoryHistoryRevision = doc(invRef).id;
+        summaryPatch.stockMutationItemId = itemRef.id;
         return { itemRef, statsRef, payload, summaryPatch, runtimeItem: { id: itemRef.id, ...payload }, writeClubId, projectionScope };
     },
 
@@ -524,6 +533,7 @@ export const InventoryService = {
             transaction.update(itemRef, data || {});
             if (Object.keys(summaryPatch).length || currentNext.date !== previous.date) {
                 summaryPatch.inventoryHistoryRevision = doc(itemRef.parent).id;
+                summaryPatch.stockMutationItemId = itemRef.id;
                 transaction.set(doc(db, 'clubs', writeClubId, 'settings', 'inventory_stats'), summaryPatch, { merge: true });
             }
             if (relatedPatch) transaction.update(doc(db, 'clubs', writeClubId, 'transactions', options.relatedTransaction.id), relatedPatch);
@@ -556,6 +566,7 @@ export const InventoryService = {
             _assertMutationScope(projectionScope);
             const summaryPatch = _buildLedgerIncrementPatch(mutations, increment);
             summaryPatch.inventoryHistoryRevision = doc(itemRef.parent).id;
+            summaryPatch.stockMutationItemId = itemRef.id;
             transaction.delete(itemRef);
             transaction.set(doc(db, 'clubs', writeClubId, 'settings', 'inventory_stats'), summaryPatch, { merge: true });
             const relatedTxId = String(options.relatedTxId || '').trim();
@@ -577,7 +588,17 @@ export const InventoryService = {
         const { collection, getDocs, doc, setDoc, writeBatch } = _sdk();
         const db = _db();
         const clubId = _clubId();
-        const snap = await getDocs(collection(db, 'clubs', clubId, 'inventory'));
+        const scope = _projectionScope();
+        if (window.userRole !== 'super_admin') {
+            throw _stockError('permission-denied', 'Chỉ SuperAdmin có quyền xây lại số tồn từ lịch sử Kho.');
+        }
+        const previousRevision = window.__store?.inventoryStats?.inventoryHistoryRevision || '';
+        const inventory = collection(db, 'clubs', clubId, 'inventory');
+        const snap = await getDocs(inventory);
+        _assertMutationScope(scope);
+        if (snap.metadata?.fromCache !== false || snap.metadata.hasPendingWrites !== false) {
+            throw _stockError('INVENTORY_STOCK_UNVERIFIED', 'Lịch sử Kho chưa được xác minh trên máy chủ.');
+        }
         const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
         // orderBy(field) excludes documents missing that field. Repair legacy
@@ -592,6 +613,7 @@ export const InventoryService = {
         }
         const BATCH_SIZE = 400;
         for (let i = 0; i < repairs.length; i += BATCH_SIZE) {
+            _assertMutationScope(scope);
             const batch = writeBatch(db);
             repairs.slice(i, i + BATCH_SIZE).forEach(({ id, patch }) => {
                 batch.update(doc(db, 'clubs', clubId, 'inventory', id), patch);
@@ -601,6 +623,9 @@ export const InventoryService = {
 
         const summary = _buildLiteralSummary(items);
         summary._legacyTemporalRepairs = repairs.length;
+        summary.stockRebuildPreviousRevision = previousRevision;
+        summary.inventoryHistoryRevision = doc(inventory).id;
+        _assertMutationScope(scope);
         await setDoc(doc(db, 'clubs', clubId, 'settings', 'inventory_stats'), summary);
         return {
             itemCount: items.length,

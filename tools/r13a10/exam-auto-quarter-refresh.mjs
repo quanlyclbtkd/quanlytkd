@@ -1,3 +1,4 @@
+import { runtimeDependencyUrl } from '../r13a-current-test/runtime-dependency-url.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +17,7 @@ window.renderExamList=()=>{};window.updateNextBeltPreview=()=>{};
 let metrics={authorityClubId:'club-r13a10',activeOwnerUid:'admin-r13a10',authoritySnapshotVersion:1,authoritySessionEpoch:1,authorityFreshness:'fresh',authorityHasPendingWrites:false};
 window.getProfilesListenerMetrics=()=>metrics;
 
-const financeUrl=pathToFileURL(path.join(root,'js/services/finance.service.js')).href+'?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215';
+const financeUrl=runtimeDependencyUrl(root,'js/listeners/exam.listeners.js','js/services/finance.service.js');
 const {FinanceService}=await import(financeUrl);
 const originals=new Map();
 for(const key of ['getExamQuarterView','getExamProfilePaymentPresentation','getExamAutoSelectDiagnostics','loadExamQuarterEvidence','refreshExamQuarterProfileProjection']) originals.set(key,FinanceService[key]);

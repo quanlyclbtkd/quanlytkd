@@ -54,7 +54,7 @@ import { runTabRenders, cleanupTabRenders, flushDirtyRenders } from './render/re
 // Phase 3.6: Listener Ownership Isolation — tab-scoped mount/cleanup
 import { cleanupListenersByTabId } from '../utils/listeners.js';
 import { mountAttendanceListeners, cleanupAttendanceListeners } from "../listeners/attendance.listeners.js?v=qr-v11r6-a9r16a-r3r1-reviewed-history-20261026";
-import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { mountExamListeners, cleanupExamListeners } from "../listeners/exam.listeners.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 
 // ────────────────────────────────────────────────────────────────
 // PHASE 2C IMPLEMENTATION

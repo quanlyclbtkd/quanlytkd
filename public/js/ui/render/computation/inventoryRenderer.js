@@ -28,7 +28,7 @@
 
 import { formatDate } from "../../../utils/format.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h";
 import { rankStudentNameSearchResults } from '../../../core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
-import { TransactionDeleteIntegrity } from '../../../core/transactionDeleteIntegrity.js';
+import { TransactionDeleteIntegrity } from "../../../core/transactionDeleteIntegrity.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import { escapeHtml } from '../../../utils/helpers.js';
 
 // ── Phase 4K-2B: Fallback inv blob builder (used when getInventorySearchBlob unavailable) ──

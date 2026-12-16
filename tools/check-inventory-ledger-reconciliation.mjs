@@ -40,7 +40,10 @@ check('Add-student inventory write batches history and inventory_stats', student
 check('Add-student module no longer performs a second stock decrement', !studentModule.includes('decrementInventoryStock(uniformSize)'));
 check('Runtime write-through avoids an immediate history read', app.includes('options && options.writeThrough === true') && app.includes('mergeInventoryIntoRuntimeStore'));
 check('Manual reconciliation is explicit, not a recurring listener', invModule.includes('window.rebuildInventoryStatsFromHistory') && index.includes('btnRebuildInventoryStats'));
-check('Reconciliation reads the inventory collection exactly once', (service.match(/getDocs\(collection\(db, 'clubs', clubId, 'inventory'\)\)/g) || []).length === 1);
+const rebuildSource = service.slice(service.indexOf('    async rebuildInventoryStats() {'), service.indexOf('    async markPaid('));
+check('Reconciliation reads the inventory collection exactly once',
+  rebuildSource.includes("const inventory = collection(db, 'clubs', clubId, 'inventory')")
+  && (rebuildSource.match(/getDocs\(inventory\)/g) || []).length === 1);
 check('Reconciliation repairs legacy rows missing date/timestamp', service.includes('function _canonicalTemporalPatch') && service.includes('_legacyTemporalRepairs'));
 check('Legacy unknown dates are retained at the end instead of being excluded', service.includes("return '1970-01-01'") && service.includes('legacyDateUnknown'));
 check('Temporal repairs are chunked below Firestore batch limit', service.includes('const BATCH_SIZE = 400'));
@@ -118,6 +121,7 @@ globalThis.window = {
     async getDocs() {
       getDocsCalls++;
       return {
+        metadata: { fromCache: false, hasPendingWrites: false },
         docs: Array.from(inventory.entries()).map(([id, data]) => ({ id, data: () => ({ ...data }) }))
       };
     },
@@ -145,6 +149,7 @@ try {
   check('Dynamic: delete reverses stock and removes history row', !inventory.has(outputId) && stats['Võ phục|||Size 1m9_balance'] === 10 && stats['Võ phục|||Size 1m9_out'] === 0);
 
   inventory.set('legacy-no-date', { category: 'Áo thun', size: 'XL', type: 'Nhập kho', qty: 4 });
+  window.userRole = 'super_admin';
   const rebuilt = await InventoryService.rebuildInventoryStats();
   check('Dynamic: rebuild performs one full collection read', getDocsCalls === 1);
   check('Dynamic: rebuild repairs missing temporal fields', inventory.get('legacy-no-date')?.date === '1970-01-01' && inventory.get('legacy-no-date')?.timestamp === 0);

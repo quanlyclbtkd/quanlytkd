@@ -22,7 +22,7 @@ const canonicalStart = dashboard.indexOf('export async function fetchHistoricalD
 const canonicalEnd = dashboard.indexOf('export function scheduleDashboardHistoryFetch', canonicalStart);
 const canonicalBlock = dashboard.slice(canonicalStart, canonicalEnd);
 
-check('cache schema uses the revised historical finance contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*8\b/.test(dashboard));
+check('cache schema uses the revised historical finance contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*9\b/.test(dashboard));
 check('hydration state extends the existing freshness owner', dashboard.includes('hydration: {') && dashboard.includes('finance: new Map()') && dashboard.includes('members: new Map()'));
 check('hydration reconciliation performs no Firestore read', reconcileStart >= 0 && !/\bgetDoc(?:s)?\s*\(/.test(reconcileBlock));
 check('hydration API stays on the existing _moduleDashboard namespace', dashboard.includes('reconcileHydrationEvidence: reconcileDashboardHydrationEvidence') && !dashboard.includes('window.reconcileDashboardHydrationEvidence ='));
@@ -36,9 +36,9 @@ check('transaction source recorder returns initial/source metadata', /return \{ 
 check('canonical transaction snapshot is hydration before mutation', app.includes("_desiredTxReadMode === 'canonical'") && app.includes('_txSourceSnapshotSeen.canonical') && app.includes("'transactions-canonical-initial-hydration'"));
 check('legacy hydration requires all three initial sources', app.includes('_txSourceSnapshotSeen.byDate && _txSourceSnapshotSeen.byTxMonth && _txSourceSnapshotSeen.byPackageMonth'));
 check('legacy callbacks pass source metadata into one merge owner', ['_mergeAndRender(meta); }).\n', "_recordTxSourceSnapshot('byDate'", "_recordTxSourceSnapshot('byTxMonth'", "_recordTxSourceSnapshot('byPackageMonth'"].slice(1).every(token => app.includes(token)) && (app.match(/_mergeAndRender\(meta\)/g) || []).length === 4);
-check('live transaction dirty requires post-hydration fingerprint change', app.includes('snapshotMeta.initial === false') && app.includes('_committedTxFingerprint !== _lastCommittedTxFingerprint') && app.includes("'transactions-live-mutation', 'finance'"));
+check('live transaction dirty requires post-hydration raw fingerprint change and accounting-month routing', app.includes('snapshotMeta.initial === false') && app.includes('_committedRawFingerprint !== _lastCommittedRawFingerprint') && app.includes("'transactions-live-accounting-mutation', 'finance'"));
 check('legacy duplicate callbacks coalesce at the transaction owner', app.includes('_fingerprintMergedTransactions') && app.includes('_lastCommittedTxFingerprint = _committedTxFingerprint'));
-check('transaction dirty becomes visible before delayed Dashboard invalidation', app.indexOf("markStatsDirty(monthStr, 'transactions-live-mutation', 'finance')") < app.indexOf("_invalidateDashboardCoalesced('transactions-snapshot')"));
+check('transaction dirty becomes visible before delayed Dashboard invalidation', (() => { const dirty = app.indexOf("'transactions-live-accounting-mutation', 'finance'"); const delayed = app.indexOf("_invalidateDashboardCoalesced('transactions-snapshot')"); return dirty >= 0 && delayed > dirty && app.slice(Math.max(0, dirty - 220), dirty + 120).includes('affected.forEach(month => window._moduleDashboard.markStatsDirty(month'); })());
 check('profile snapshot #1 records member hydration evidence from full Admin authority', profiles.includes('_state.activeSnapshotCount === 1') && profiles.includes("domain: 'members'") && profiles.includes("'full-profiles-authoritative-initial-hydration'"));
 check('profile live dirty requires real docChanges', profiles.includes("change.type === 'added'") && profiles.includes("change.type === 'modified'") && profiles.includes("change.type === 'removed'") && profiles.includes("'profiles-live-mutation', 'members'"));
 check('Coach is excluded from both profile reconciliation and dirty marks', /if \(!isCoach && _state\.activeSnapshotCount === 1/.test(profiles) && /else if \(!isCoach && _state\.activeSnapshotCount > 1/.test(profiles));

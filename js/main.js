@@ -100,8 +100,8 @@
 import { hasExamAndOrdinaryCharges } from "./core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
 import { SuperAdminQuotaGuard }               from './core/superAdminQuotaGuard.js';
 import { initProductionAuthorityPolicy }       from './core/productionAuthorityPolicy.js?v=production-authority-closure-20260814-v5u6e';
-import { initClubStatsAutoCache }              from "./core/clubStatsAutoCache.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
-import { initSuperAdminServerRefresh }         from "./core/superAdminServerRefresh.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { initClubStatsAutoCache }              from "./core/clubStatsAutoCache.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
+import { initSuperAdminServerRefresh }         from "./core/superAdminServerRefresh.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 import { initProductionStabilityGate }         from './core/productionStabilityGate.js?v=production-authority-closure-20260814-v5u6e';
 import { initStudentSearchIndex }             from './core/studentSearchIndex.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1';
 import { initListenerOwnershipBoundary }      from './core/listenerOwnershipBoundary.js';
@@ -114,21 +114,21 @@ import { InlineHandlerAudit }                from './core/inlineHandlerAudit.js'
 import { EventActionBridge, initEventActionBridge } from './ui/eventActionBridge.js';
 import { initLegacyUiShell }                  from './ui/legacyUiShell.js?v=a9r18-exam-mobile-profile-fix-453a4b75ad23';
 import { registerReportExportFacade }         from "./modules/reports/reportExportFacade.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
-import { store, resetStore, installSemanticSourceEpochBridge } from './store.js';
-import { initFirebase }                        from "./firebase/config.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
+import { store, resetStore, installSemanticSourceEpochBridge } from "./store.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
+import { initFirebase }                        from "./firebase/config.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 import { showToast, registerToastGlobal }      from './ui/toast.js';
 import { registerModalGlobals }                from './ui/modal.js';
-import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
-import { initRender }                          from "./ui/render.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { switchTab, registerTabGlobals }       from "./ui/tabs.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
+import { initRender }                          from "./ui/render.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 // V5U6D compatibility marker: ./ui/render.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 // Phase 3.4: Render Isolation Architecture — island initialisers + legacy shims
-import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { initFinanceIslands, registerFinanceLegacyGlobals }     from "./ui/render/renderFinance.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 import { initStudentIslands, registerStudentsLegacyGlobals }     from "./ui/render/renderStudents.js?v=a9r18-r15-1-session-ready-20261207";
-import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { initInventoryIslands, registerInventoryLegacyGlobals }  from "./ui/render/renderInventory.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import { initAttendanceIslands }                                  from './ui/render/renderAttendance.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d';
 import { initDashboardIslands }                                   from './ui/render/renderDashboard.js?v=a9r18-bstats-r1-1-20261031';
 // Phase 3.5B: Render Invalidation & Lifecycle Stabilization
-import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+import { registerInvalidationLegacyGlobals }                     from "./ui/render/renderInvalidation.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import { registerLoadingGlobals, showLoading, hideLoading, forceHideLoading } from './ui/loading.js';
 import {
     getLocalToday, formatDate, formatMonth,
@@ -223,7 +223,7 @@ try {
 }
 
 // ── Phase 4K-4G: Monthly revenue allocation + active student sort ─────────────
-import { initMonthlyHelpers } from "./utils/monthlyHelpers.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { initMonthlyHelpers } from "./utils/monthlyHelpers.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 import { TAB_LISTS, DEFAULT_CLUB_CONFIG }      from './utils/constants.js';
 import {
     getActiveKeys,
@@ -250,9 +250,9 @@ import { SecurityPosture }   from './core/securityPosture.js';
 import { ActionGuard }        from './core/actionGuard.js';
 import { initCanonicalDomainCommandBoundary } from './core/canonicalDomainCommandBoundary.js?v=tuition-command-cutover-20260730-v5u2';
 import { initStudentStatusCommandBoundary } from "./core/studentStatusCommandBoundary.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
-import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { initTuitionCommandBoundary } from "./core/tuitionCommandBoundary.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 // Phase 4K-6E: Transaction Delete Integrity
-import { TransactionDeleteIntegrity } from './core/transactionDeleteIntegrity.js';
+import { TransactionDeleteIntegrity } from "./core/transactionDeleteIntegrity.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 // Phase 4K-6F: Legacy App Kernel Audit + Diagnostics Extraction
 import { LegacyAppAudit }      from './core/legacyAppAudit.js';
 import { initLegacyDiagnostics } from './diagnostics/legacyDiagnostics.js';
@@ -295,7 +295,7 @@ import {
     getQuitStatusValues,
     getProfilesListenerMetrics,
     ensureAllProfilesForExport,
-} from "./listeners/profiles.listeners.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+} from "./listeners/profiles.listeners.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 // Compatibility marker: ./listeners/profiles.listeners.js?v=attendance-daily-single-refresh-authority-20260813-v5u6d
 
 // H8R2.1 cache compatibility: ./listeners/profiles.listeners.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./modules/attendance.js?v=long-term-production-stability-20260917-v5u6h8r2 ; ./core/studentStatusCommandBoundary.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1 ; ./modules/inventory.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
@@ -353,7 +353,7 @@ import {
 } from "./firebase/paginatedQuery.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 
 // ── Phase 2d–3.2A: Business modules (eager — cần khi login) ────
-import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { initStudents, initStudentPagination }        from "./modules/students.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 // V5U6G compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // Compatibility marker: ./modules/students.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // PHẦN 1 FIX + Phase 4K-2: Unified Search Controller — real cache + SearchBlob + stale guard
@@ -363,15 +363,15 @@ import {
     getSearchRuntimeState,
     invalidateSearchCache,
     debugSearchPerformance,
-} from './modules/searchRuntime.js?v=student-given-name-priority-20260811-v5u3';
+} from "./modules/searchRuntime.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 // Compatibility marker: ./modules/finance.js?v=production-security-trust-boundary-release-assurance-20260816-v5u6h
-import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
-import { initInventory }                              from "./modules/inventory.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+import { initFinance, initTransactionPagination, registerFinanceUiGlobals } from "./modules/finance.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
+import { initInventory }                              from "./modules/inventory.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 // Compatibility marker: from './modules/attendance.js'
 import { initAttendance }                             from "./modules/attendance.js?v=a9r18-r15-1-finance-delete-rules-r11-20261208";
 // Compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
 // V5U6G1 compatibility marker: ./modules/attendance.js?v=profile-display-name-safe-edit-20260916-v5u6h8r1
-import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { initDashboard }                              from "./modules/dashboard.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 // V5U6C1 compatibility markers retained for lineage-only regression gates:
 // ./ui/render.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
 // ./listeners/profiles.listeners.js?v=dashboard-mutation-aware-cache-freshness-20260812-v5u6c1
@@ -582,7 +582,7 @@ async function lazyLoad(key, importer, initFn) {
 const LAZY_TAB_MODULES = {
     superadmin: {
         key:    'module-superadmin',
-        import: () => import("./modules/superadmin.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215"),
+        import: () => import("./modules/superadmin.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216"),
         init:   'initSuperAdmin',
     },
 };
@@ -623,6 +623,7 @@ function _findTransactionById(txId) {
     if (!id) return null;
     const st = window.__store || {};
     const sources = [
+        st.transactionDisplayRows,
         st.transactions,
         st.allTransactions,
         window.allTransactions,
@@ -636,6 +637,7 @@ function _findTransactionById(txId) {
     }
     return null;
 }
+window.getLocalFinanceTransactionById = _findTransactionById;
 
 /**
  * _installTuitionActionBridges — mount window.printTuitionReceiptByTxId và
@@ -675,7 +677,7 @@ function _installTuitionActionBridges() {
         }
         const name      = (tx.description ? tx.description.trim() : '') || opts.studentName || '';
         const amount    = Number(tx.amount) || 0;
-        const date      = tx.date || '';
+        const date      = tx.recordedDate || tx.date || '';
         const branch    = tx.branch || 'CS1';
         // Phase 4K-5E: Bundle — đọc components để tạo breakdown đầy đủ khi in lại
         let type, txMonths, examTitle, breakdown;
@@ -2475,7 +2477,7 @@ function _loadLegacyApp() {
     if (window.__appLoaded) return Promise.resolve();
     return new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = "app.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
+        script.src = "app.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
         script.onload  = () => resolve();
         script.onerror = (err) => reject(new Error('[main.js] Không load được app.js: ' + err));
         document.head.appendChild(script);
@@ -4773,19 +4775,20 @@ window.debugRuntimeSmokeTest = async function(term) {
  * window.txMatchesSelectedMonth(tx, month) — kiểm tra transaction có thuộc tháng đang xem.
  * Hỗ trợ cả giao dịch cũ (chỉ có txMonth/date) và mới (paymentMonth/packageMonths).
  */
-window.txMatchesSelectedMonth = function(tx, month) {
+window.txMatchesAccountingMonth = window.CanonicalTransactionBoundary?.txMatchesAccountingMonth || function(tx, month) {
     const m = String(month || '').trim();
     if (!m || !tx) return true;
-
     if (Array.isArray(tx.accountingMonths) && tx.accountingMonths.includes(m)) return true;
-    if (tx.txMonth === m || tx.month === m) return true;
-    if (tx.paymentMonth === m) return true;
-
+    if (tx.txMonth === m || tx.month === m || tx.paymentMonth === m) return true;
     if (Array.isArray(tx.packageMonths) && tx.packageMonths.includes(m)) return true;
-
     if (tx.date && String(tx.date).startsWith(m)) return true;
-
     return false;
+};
+window.txMatchesSelectedMonth = window.txMatchesAccountingMonth;
+window.txMatchesTransactionListMonth = window.CanonicalTransactionBoundary?.txMatchesTransactionListMonth || function(tx, month) {
+    const m = String(month || '').trim();
+    if (!m || !tx) return true;
+    return window.txMatchesAccountingMonth(tx, m) || String(tx.recordedMonth || '').trim() === m;
 };
 
 // ════════════════════════════════════════════════════════════════
@@ -4925,31 +4928,39 @@ window.mergeTransactionIntoRuntimeStore = function(tx, reason) {
     const st = window.__store;
 
     if (!Array.isArray(st.transactions)) st.transactions = [];
+    if (!Array.isArray(st.transactionDisplayRows)) st.transactionDisplayRows = [];
+    const selectedMonth =
+        (document.getElementById('filterMonth') && document.getElementById('filterMonth').value) ||
+        st.selectedMonth || '';
+    const accountingMatch = !selectedMonth || (window.txMatchesAccountingMonth?.(tx, selectedMonth) ?? true);
+    const displayMatch = !selectedMonth || (window.txMatchesTransactionListMonth?.(tx, selectedMonth) ?? accountingMatch);
 
-    // Upsert vào store (tránh duplicate)
-    const map = new Map();
-    st.transactions.forEach(t => {
-        const id = String(t.id || t.txId || '').trim();
-        if (id) map.set(id, t);
-    });
-    map.set(String(tx.id), tx);
-    st.transactions = Array.from(map.values());
+    // Accounting authority never receives a recorded-month-only receipt.
+    if (accountingMatch) {
+        const map = new Map();
+        st.transactions.forEach(t => {
+            const id = String(t.id || t.txId || '').trim();
+            if (id) map.set(id, t);
+        });
+        map.set(String(tx.id), tx);
+        st.transactions = Array.from(map.values());
+    }
+    if (displayMatch) {
+        const displayMap = new Map();
+        st.transactionDisplayRows.forEach(t => {
+            const id = String(t.id || t.txId || '').trim();
+            if (id) displayMap.set(id, t);
+        });
+        displayMap.set(String(tx.id), tx);
+        st.transactionDisplayRows = Array.from(displayMap.values());
+    }
 
     // Upsert vào pagination currentItems nếu thuộc tháng đang xem
     if (typeof st.pagination?.transactions?.reconcile === 'function') {
         try { st.pagination.transactions.reconcile({ rows: [tx] }); }
         catch (error) { console.warn('[finance] committed row preserved; page projection failed:', error); }
     } else if (st.pagination && st.pagination.transactions && Array.isArray(st.pagination.transactions.currentItems)) {
-        const selectedMonth =
-            (document.getElementById('filterMonth') && document.getElementById('filterMonth').value) ||
-            st.selectedMonth || '';
-
-        const matchSelectedMonth =
-            !selectedMonth ||
-            tx.txMonth === selectedMonth ||
-            tx.paymentMonth === selectedMonth ||
-            (Array.isArray(tx.packageMonths) && tx.packageMonths.includes(selectedMonth)) ||
-            (tx.date && String(tx.date).startsWith(selectedMonth));
+        const matchSelectedMonth = displayMatch;
 
         if (matchSelectedMonth) {
             const pgMap = new Map();

@@ -17,7 +17,7 @@
  */
 
 import { registerRender } from './renderRegistry.js';
-import { getInventoryCachedHtml } from "./computation/inventoryRenderer.js?v=a9r18-r15-1-inventory-sync-20261206";
+import { getInventoryCachedHtml } from "./computation/inventoryRenderer.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 
 // ─── Core DOM helper ────────────────────────────────────────────────────────
 

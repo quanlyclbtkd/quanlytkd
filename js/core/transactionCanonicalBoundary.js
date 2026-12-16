@@ -77,7 +77,7 @@
         return Array.from(months).sort();
     }
 
-    function txMatchesSelectedMonth(tx, month) {
+    function txMatchesAccountingMonth(tx, month) {
         const m = normalizeMonth(month);
         if (!m || !tx) return true;
         if (Array.isArray(tx.accountingMonths) && tx.accountingMonths.includes(m)) return true;
@@ -87,6 +87,17 @@
         if (normalizeMonth(tx.date) === m) return true;
         return false;
     }
+
+    // R13-A15: presentation time is independent from accounting time. Existing
+    // callers of txMatchesSelectedMonth keep accounting semantics; only the
+    // transaction-list presentation opts into recordedMonth discovery.
+    function txMatchesTransactionListMonth(tx, month) {
+        const m = normalizeMonth(month);
+        if (!m || !tx) return true;
+        return txMatchesAccountingMonth(tx, m) || normalizeMonth(tx.recordedMonth) === m;
+    }
+
+    const txMatchesSelectedMonth = txMatchesAccountingMonth;
 
     function stableTransactionSignature(value) {
         return JSON.stringify(value, function(_key, item) {
@@ -131,12 +142,17 @@
                 }
             }
         }
-        const merged = Array.from(byId.values()).map(function(entry) { return entry.row; })
-            .filter(function(tx) { return txMatchesSelectedMonth(tx, month); });
+        const rawRows = Array.from(byId.values()).map(function(entry) { return entry.row; });
+        const accountingRows = rawRows.filter(function(tx) { return txMatchesAccountingMonth(tx, month); });
+        const displayRows = rawRows.filter(function(tx) { return txMatchesTransactionListMonth(tx, month); });
         return Object.freeze({
             ok: conflicts.length === 0 && invalidRows.length === 0,
             month,
-            rows: Object.freeze(merged.slice()),
+            // Backward-compatible authority: rows remains accounting-only.
+            rows: Object.freeze(accountingRows.slice()),
+            accountingRows: Object.freeze(accountingRows.slice()),
+            displayRows: Object.freeze(displayRows.slice()),
+            rawRows: Object.freeze(rawRows.slice()),
             conflicts: Object.freeze(conflicts.map(function(item) { return Object.freeze({ ...item }); })),
             invalidRows: Object.freeze(invalidRows.map(function(item) { return Object.freeze({ ...item }); })),
             sourceCounts: Object.freeze({
@@ -146,7 +162,8 @@
             }),
             rawCount: sourceRows.byDate.length + sourceRows.byTxMonth.length + sourceRows.byPackageMonth.length,
             distinctCount: byId.size,
-            mergedCount: merged.length,
+            mergedCount: accountingRows.length,
+            displayCount: displayRows.length,
             duplicateCount,
         });
     }
@@ -914,6 +931,8 @@
         normalizeMonth: normalizeMonth,
         deriveAccountingMonths: deriveAccountingMonths,
         txMatchesSelectedMonth: txMatchesSelectedMonth,
+        txMatchesAccountingMonth: txMatchesAccountingMonth,
+        txMatchesTransactionListMonth: txMatchesTransactionListMonth,
         stableTransactionSignature: stableTransactionSignature,
         mergeLegacyTransactionEvidenceForMonth: mergeLegacyTransactionEvidenceForMonth,
         canonicalizeCreate: canonicalizeCreate,
@@ -939,7 +958,9 @@
     };
 
     global.CanonicalTransactionBoundary = api;
-    global.txMatchesSelectedMonth = global.txMatchesSelectedMonth || txMatchesSelectedMonth;
+    global.txMatchesAccountingMonth = global.txMatchesAccountingMonth || txMatchesAccountingMonth;
+    global.txMatchesSelectedMonth = global.txMatchesSelectedMonth || txMatchesAccountingMonth;
+    global.txMatchesTransactionListMonth = global.txMatchesTransactionListMonth || txMatchesTransactionListMonth;
     global.transactionEvidenceSignature = stableTransactionSignature;
     global.mergeLegacyTransactionEvidenceForMonth = mergeLegacyTransactionEvidenceForMonth;
     global.canonicalizeTransactionForWrite = canonicalizeCreate;

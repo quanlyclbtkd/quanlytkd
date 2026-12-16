@@ -29,4 +29,4 @@
  * ────────────────────────────────────────────────────────────────
  */
 
-export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r13a12-dashboard-history-member-recovery-20261215";
+export { initFinance, initTransactionPagination } from "../finance.js?v=a9r18-r13a14r3-admission-history-completion-20261216";

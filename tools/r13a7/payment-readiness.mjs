@@ -1,3 +1,4 @@
+import { runtimeDependencyUrl } from '../r13a-current-test/runtime-dependency-url.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runtimeHash } from '../v11r2/cutover.mjs';
@@ -87,7 +88,7 @@ async function mountRoster(f,{search='',branch='all'}={}) {
     window.__store._globalSearchTerm=search;
     const url=new URL('../../js/ui/examRoster.js',import.meta.url);
     // The roster and service must share the exact FinanceService singleton.
-    const {FinanceService:live}=await import('../../js/services/finance.service.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215');
+    const {FinanceService:live}=await import(runtimeDependencyUrl(process.cwd(),'js/ui/examRoster.js','js/services/finance.service.js'));
     const originals=new Map();
     for(const key of ['getExamQuarterView','getExamAutoSelectReadiness','getExamProfilePaymentPresentation','getExamProfilePaymentState','getExamCancellationCheckpoint','examQuarterForMonth',
         'examUnpaidLabel','examWriteHoldMessage','examCancellationHoldMessage']) {

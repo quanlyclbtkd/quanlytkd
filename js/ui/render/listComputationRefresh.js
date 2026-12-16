@@ -43,7 +43,7 @@ import {
     computeAndCacheFinance,
     getFinanceSummary,
     isFinanceSemanticSourceFresh,
-} from "./computation/financeRenderer.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
+} from "./computation/financeRenderer.js?v=a9r18-r13a15-tuition-recorded-accounting-month-20261216";
 import {
     computeAndCacheStudents,
     getStudentsSummary,
@@ -54,7 +54,7 @@ import {
     computeAndCacheInventory,
     getCachedUnpaidInvCount,
     getCachedLiveInvMap,
-} from "./computation/inventoryRenderer.js?v=a9r18-r15-1-inventory-sync-20261206";
+} from "./computation/inventoryRenderer.js?v=a9r18-r13a16-tuition-delete-stock-rules-20261216";
 import {
     invalidateDashboardCache,
     cacheDashboardData,
@@ -134,7 +134,7 @@ function _domainSignature(domain) {
     const auth = window.__verifiedAuthContextState || {};
     const txCoverage = st.transactionCoverage || {};
     const semanticSource = domain === 'finance'
-        ? `tx:${st._transactionsVersion || 0}|settings:${st._settingsVersion || 0}|invcat:${st._inventoryCategoryVersion || 0}|coverage:${txCoverage.complete === true}:${txCoverage.pageServerComplete === true}`
+        ? `tx:${st._transactionsVersion || 0}|display:${st._transactionDisplayVersion || 0}|settings:${st._settingsVersion || 0}|invcat:${st._inventoryCategoryVersion || 0}|coverage:${txCoverage.complete === true}:${txCoverage.pageServerComplete === true}`
         : domain === 'students'
             ? `profiles:${window.studentProfileStore?.version ?? st._profileDataVersion ?? 0}|tuition:${st._tuitionEvidenceVersion || 0}|settings:${st._settingsVersion || 0}|coverage:${txCoverage.complete === true}:${txCoverage.pageServerComplete === true}`
             : domain === 'inventory'
@@ -326,7 +326,7 @@ function _refreshFinance() {
         isAdmin:       ['admin','owner'].includes(String(_getRole() || '').toLowerCase()),
         invCats:       _getInvCats(),
         bCount,
-    });
+    }, { displayTransactions: (window.__store || {}).transactionDisplayRows || _getTxs() });
 }
 
 function _refreshStudents() {

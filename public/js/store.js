@@ -64,7 +64,8 @@ export const store = {
 
     // ── Realtime data ────────────────────────────────────────────
     profiles:       {},    // { [name]: profileObject } — ALL profiles (full collection, for business logic)
-    transactions:   [],    // Transaction[] — current month (onSnapshot, for business logic)
+    transactions:   [],    // Transaction[] — accounting authority for selected month
+    transactionDisplayRows: [], // Transaction[] — tx-list presentation (accounting OR recorded month)
     inventory:      [],    // InventoryItem[]
     inventoryStats: {},
 
@@ -77,6 +78,7 @@ export const store = {
     // R2R5: RAM-only semantic source epochs. These are freshness signals only;
     // they are not business/security authority and reset with the session.
     _transactionsVersion:       0,
+    _transactionDisplayVersion: 0,
     _tuitionEvidenceVersion:    0,
     _inventoryTxVersion:        0,
     _examTxVersion:             0,
@@ -161,6 +163,7 @@ export function resetStore() {
     store.clubConfig          = { ...DEFAULT_CLUB_CONFIG };
     store.profiles            = {};
     store.transactions        = [];
+    store.transactionDisplayRows = [];
     store.inventory           = [];
     store.inventoryStats      = {};
     store.invCustomCategories = [];
@@ -174,6 +177,7 @@ export function resetStore() {
     store.lastSizeSelectHtml  = '';
     store.dataVersion                = 0;
     store._transactionsVersion       = 0;
+    store._transactionDisplayVersion = 0;
     store._tuitionEvidenceVersion    = 0;
     store._inventoryTxVersion        = 0;
     store._examTxVersion             = 0;
@@ -201,7 +205,7 @@ export function installSemanticSourceEpochBridge(legacyStore, globalObject = win
     if (!target || target.__r2r5SemanticEpochBridgeInstalled) return target;
 
     const epochKeys = [
-        '_transactionsVersion', '_tuitionEvidenceVersion', '_inventoryTxVersion',
+        '_transactionsVersion', '_transactionDisplayVersion', '_tuitionEvidenceVersion', '_inventoryTxVersion',
         '_examTxVersion', '_settingsVersion', '_inventoryCategoryVersion',
     ];
     const resetEpochs = (reason = 'reset') => {
@@ -270,6 +274,20 @@ export function installSemanticSourceEpochBridge(legacyStore, globalObject = win
             if (effects.inventory) target._inventoryTxVersion += 1;
             if (effects.exam) target._examTxVersion += 1;
             target._lastTransactionSemanticEffect = { ...effects, at: Date.now() };
+        },
+    });
+
+    let transactionDisplayRowsValue = Array.isArray(target.transactionDisplayRows) ? target.transactionDisplayRows : [];
+    Object.defineProperty(target, 'transactionDisplayRows', {
+        configurable: true,
+        enumerable: true,
+        get: () => transactionDisplayRowsValue,
+        set: value => {
+            const next = Array.isArray(value) ? value : [];
+            const beforeSig = rowSignature(transactionDisplayRowsValue);
+            const afterSig = rowSignature(next);
+            transactionDisplayRowsValue = next;
+            if (beforeSig !== afterSig) target._transactionDisplayVersion += 1;
         },
     });
 

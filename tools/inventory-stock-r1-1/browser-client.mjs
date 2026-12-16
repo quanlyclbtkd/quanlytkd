@@ -1,6 +1,6 @@
 // Test page only. Every read/write/commit/retry delegates to Browser SDK 10.7.1.
 // This file is never imported by the application.
-export async function installInventoryClient({projectId,port,clientId,uid,role,clubId,typedFinancialReceipts}) {
+export async function installInventoryClient({projectId,port,clientId,uid,role,clubId,typedFinancialReceipts,serverStockAuthority}) {
   if(projectId!=='demo-a9r18-inventory-r11'||Number(port)!==8180)throw Error('ISOLATED_DEMO_ENDPOINT_REQUIRED');
   const appSDK=await import('/tools/a9r13/vendor/firebase-10.7.1/firebase-app.js');
   const sdk=await import('/tools/a9r13/vendor/firebase-10.7.1/firebase-firestore.js');
@@ -65,7 +65,16 @@ export async function installInventoryClient({projectId,port,clientId,uid,role,c
     },
     writeBatch:database=>{
       const real=sdk.writeBatch(database);const proxy={
-        set(...args){event('batch-set',{path:args[0].path});real.set(...args);return proxy;},
+        set(...args){
+          event('batch-set',{path:args[0].path});
+          real.set(...args);
+          if (serverStockAuthority && state.operation.control.changeGenerationAfterRead) {
+            state.operation.control.changeGenerationAfterRead = false;
+            window.__verifiedAuthContextState.generation++;
+            event('pre-commit-context-change');
+          }
+          return proxy;
+        },
         update(...args){event('batch-update',{path:args[0].path});real.update(...args);return proxy;},
         delete(...args){event('batch-delete',{path:args[0].path});real.delete(...args);return proxy;},
         async commit(){return acknowledge(await real.commit(),'batch');},

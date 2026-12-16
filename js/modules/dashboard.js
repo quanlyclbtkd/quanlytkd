@@ -28,8 +28,8 @@
 import { loadTransactionsForReportPeriod, readConfirmedServerSnapshot } from "../firebase/paginatedQuery.js?v=a9r18-r13a11-dashboard-legacy-mixed-recovery-20261215";
 import { escapeHtml } from '../utils/helpers.js';
 import { accountingComponents, getDashboardDisplayAccountingProjection, getFinancialComponentAmountForMonth } from "../core/examFinancialDocument.js?v=a9r18-r13a10-exam-auto-refresh-dashboard-source-recovery-20261215";
-import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
-import { buildDashboardMemberHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a13r2-dashboard-new-member-quickpay-critical-path-20261215";
+import { hasVerifiedFinanceCacheCoverage } from "../core/clubStatsAutoCache.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
+import { buildDashboardMemberHistory, buildDashboardAdmissionHistory, computeMonthlyFinanceHistory } from "../utils/monthlyHelpers.js?v=a9r18-r13a14r3-admission-history-completion-20261216";
 
 // ── Bridge helpers ────────────────────────────────────────────────
 function _config() { return (window.__store || {}).clubConfig || window.clubConfig || {}; }
@@ -534,7 +534,7 @@ export async function tryApplyCurrentMonthStats(selMonth) {
 // ════════════════════════════════════════════════════════════════
 
 const _SPARK_HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
-const _SPARK_HISTORY_CACHE_VERSION = 8;
+const _SPARK_HISTORY_CACHE_VERSION = 9;
 const _DASHBOARD_DIRTY_RETRY_BACKOFF_MS = 90 * 1000;
 const _sparkHistoryInFlight = new Map();
 let _sparkHistoryDebounceTimer = null;
@@ -565,6 +565,42 @@ const _dashboardStatsFreshness = {
         members: new Map(),
     },
 };
+
+let _dashboardAdmissionTransactionEvidence = {
+    clubId: '',
+    selectedMonth: '',
+    authGeneration: 0,
+    rows: [],
+    recoveryUsed: false,
+    recoveryReason: '',
+    queryGroups: 0,
+    docsRead: 0,
+};
+
+function _dashboardAdmissionEvidenceRows() {
+    const clubId = _currentDashboardClubId();
+    const selectedMonth = _currentDashboardSelectedMonth();
+    const authGeneration = _currentDashboardAuthGeneration();
+    const historyCurrent = _dashboardAdmissionTransactionEvidence.clubId === clubId
+        && _dashboardAdmissionTransactionEvidence.selectedMonth === selectedMonth
+        && Number(_dashboardAdmissionTransactionEvidence.authGeneration || 0) === authGeneration;
+    const rows = new Map();
+    const add = (tx, i, lane) => {
+        if (!tx || typeof tx !== 'object') return;
+        const id = String(tx.id || tx.txId || `${lane}:${i}:${tx.date || ''}:${tx.profileId || tx.studentName || tx.description || ''}`);
+        if (!rows.has(id)) rows.set(id, tx);
+    };
+    (Array.isArray(window.__store?.transactions) ? window.__store.transactions : []).forEach((tx,i)=>add(tx,i,'current'));
+    if (historyCurrent) (_dashboardAdmissionTransactionEvidence.rows || []).forEach((tx,i)=>add(tx,i,'history'));
+    return {
+        rows:[...rows.values()],
+        historyCurrent,
+        recoveryUsed: historyCurrent && _dashboardAdmissionTransactionEvidence.recoveryUsed === true,
+        recoveryReason: historyCurrent ? String(_dashboardAdmissionTransactionEvidence.recoveryReason || '') : '',
+        queryGroups: historyCurrent ? Number(_dashboardAdmissionTransactionEvidence.queryGroups || 0) : 0,
+        docsRead: historyCurrent ? Number(_dashboardAdmissionTransactionEvidence.docsRead || 0) : 0,
+    };
+}
 
 let _dashboardCanonicalStatsSnapshot = {
     ready: false,
@@ -606,6 +642,13 @@ function _sparkReadMetrics() {
         dashboardLegacyDocumentsRead: 0,
         dashboardLegacySourceConflicts: 0,
         dashboardLegacyMonthsBlocked: 0,
+        admissionProfileOnlyPass: 0,
+        admissionHistoryRecoveryTriggered: 0,
+        admissionHistoryExtraQueryGroups: 0,
+        admissionHistoryExtraDocs: 0,
+        admissionHistoryPreWindowQueryGroups: 0,
+        admissionHistoryPreWindowDocs: 0,
+        dashboardHistoryFlightPeak: 0,
         dashboardCurrentMonthPayloadApplied: 0,
         dashboardDirtyRevision: 0,
         dashboardDirtyMarks: 0,
@@ -723,6 +766,7 @@ function _dashboardFreshnessKey(clubId, month) {
 }
 
 function _resetDashboardCanonicalSnapshot() {
+    _dashboardAdmissionTransactionEvidence = { clubId:'', selectedMonth:'', authGeneration:0, rows:[], recoveryUsed:false, recoveryReason:'', queryGroups:0, docsRead:0 };
     _dashboardCanonicalStatsSnapshot = {
         ready: false,
         clubId: '',
@@ -917,6 +961,26 @@ function _getDashboardMonthStrings(selMonth) {
         result.push(`${y}-${String(m).padStart(2, '0')}`);
     }
     return result;
+}
+
+
+function _getDashboardMonthsBefore(firstMonth, count = 6) {
+    const [sy, sm] = String(firstMonth || '').split('-').map(Number);
+    if (!Number.isFinite(sy) || !Number.isFinite(sm)) return [];
+    const result = [];
+    for (let i = count; i >= 1; i--) {
+        let m = sm - i, y = sy;
+        while (m <= 0) { m += 12; y -= 1; }
+        result.push(`${y}-${String(m).padStart(2, '0')}`);
+    }
+    return result;
+}
+
+function _dashboardAdmissionRecoveryNeeded(memberHistory) {
+    if (memberHistory?.fullProfileAuthority !== true) return false;
+    const admission = memberHistory.admission || {};
+    return Number(admission.unresolvedCount || 0) > 0
+        || Number(admission.conflictCount || 0) > 0;
 }
 
 function _isCachedDashboardMonthReusable(stat, month, clubId, cachedPayload) {
@@ -1118,7 +1182,7 @@ function _dashboardProfileAuthority() {
     return { ready, metrics, clubId, currentUid };
 }
 
-function _buildDashboardProfileMemberHistory(months) {
+function _buildDashboardProfileMemberHistory(months, admissionTransactions = []) {
     const authority = _dashboardProfileAuthority();
     if (!authority.ready) {
         return {
@@ -1133,13 +1197,14 @@ function _buildDashboardProfileMemberHistory(months) {
     const result = buildDashboardMemberHistory({
         profiles,
         months,
+        admissionTransactions,
         classifyStatus: typeof window.classifyProfileStatus === 'function' ? window.classifyProfileStatus : null,
     });
-    return { ...result, fullProfileAuthority: true, reason: 'profiles-ram-authority' };
+    return { ...result, fullProfileAuthority: true, reason: 'profiles-ram-admission-authority' };
 }
 
-export function getDashboardMemberHistoryProjection(months = []) {
-    return _buildDashboardProfileMemberHistory(months);
+export function getDashboardMemberHistoryProjection(months = [], admissionTransactions = []) {
+    return _buildDashboardProfileMemberHistory(months, admissionTransactions);
 }
 
 function _mergeDashboardMemberHistory(statsByMonth, months, projection) {
@@ -1148,31 +1213,45 @@ function _mergeDashboardMemberHistory(statsByMonth, months, projection) {
         const stats = out[month] || _normalizeDashboardMonthStats(null, false, month);
         stats.coverage = { ...(stats.coverage || {}) };
         const recovered = projection?.months?.[month];
-        if (!stats.coverage.newMembers) {
-            if (projection?.fullProfileAuthority === true && recovered) {
-                stats.newMembers = Number(recovered.newMembersKnown ?? recovered.newMembers ?? 0);
+
+        // R13-A14R2: stats.members.new is validation only. The displayed NEW count
+        // is owned by per-student admission evidence; persisted stats never invent
+        // participant dates and therefore cannot override a conflicting/unresolved
+        // admission projection.
+        const persistedNewPresent = stats.coverage.newMembers === true && Number.isFinite(Number(stats.newMembers));
+        const persistedNew = persistedNewPresent ? Number(stats.newMembers) : null;
+        if (projection?.fullProfileAuthority === true && recovered) {
+            if (recovered.newComplete === true) {
+                stats.newMembers = Number(recovered.newMembers || 0);
                 stats.newMembersKnown = stats.newMembers;
-                stats.newMembersPartial = recovered.newComplete !== true;
-                stats.newMembersUnresolved = recovered.newComplete === true ? 0 : Number(projection.undatedJoinProfiles || 0);
-                if (recovered.newComplete === true) {
-                    stats.coverage.newMembers = true;
-                    stats.newMembersSource = 'profiles-ram';
-                } else {
-                    stats.coverage.newMembers = false;
-                    stats.newMembersSource = 'profiles-ram-partial';
-                }
-            } else {
-                stats.newMembers = null;
-                stats.newMembersKnown = null;
+                stats.coverage.newMembers = true;
                 stats.newMembersPartial = false;
                 stats.newMembersUnresolved = 0;
-                stats.newMembersSource = 'unknown';
+                stats.newMembersSource = 'admission-profile-authority';
+            } else {
+                stats.newMembers = null;
+                stats.newMembersKnown = Number(recovered.newMembers || 0);
+                stats.coverage.newMembers = false;
+                stats.newMembersPartial = false;
+                stats.newMembersUnresolved = Number(recovered.newUnresolvedCount || 0) + Number(recovered.newConflictCount || 0);
+                stats.newMembersSource = Number(recovered.newConflictCount || 0) > 0 ? 'admission-conflict' : 'admission-unresolved';
             }
+            stats.newMembersStatsCrossCheck = persistedNewPresent
+                ? (persistedNew === Number(recovered.newMembers || 0) ? 'STATS_MATCH' : 'STATS_MISMATCH')
+                : 'STATS_ABSENT';
+            stats.newMembersStatsValue = persistedNew;
         } else {
+            stats.newMembers = null;
+            stats.newMembersKnown = null;
+            stats.coverage.newMembers = false;
             stats.newMembersPartial = false;
             stats.newMembersUnresolved = 0;
-            stats.newMembersSource = stats.newMembersSource || 'stats-doc';
+            stats.newMembersSource = 'unknown';
+            stats.newMembersStatsCrossCheck = persistedNewPresent ? 'STATS_UNVERIFIED' : 'STATS_ABSENT';
+            stats.newMembersStatsValue = persistedNew;
         }
+
+        // Quit history remains R13-A12 semantics and stays outside R13-A14R2.
         if (!stats.coverage.quitMembers) {
             if (projection?.fullProfileAuthority === true && recovered?.quitComplete === true) {
                 stats.quitMembers = Number(recovered.quitMembers || 0);
@@ -1745,7 +1824,17 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
         if (entry) attemptedDirtyRevisions.set(month, Number(entry.revision || 0));
     });
 
-    if (!force && cached && monthsToFetch.length === 0) {
+    // R13-A14R3 phase 1: reconcile admission events from the already-owned RAM
+    // profile/current/history evidence before deciding whether any historical
+    // transaction recovery is necessary. This is read-free.
+    const initialAdmissionEvidence = _dashboardAdmissionEvidenceRows();
+    const admissionPhaseOne = getDashboardMemberHistoryProjection(monthStrings, initialAdmissionEvidence.rows);
+    const admissionEvidenceNeeded = _dashboardAdmissionRecoveryNeeded(admissionPhaseOne);
+    if (admissionPhaseOne?.fullProfileAuthority === true && !admissionEvidenceNeeded) {
+        metrics.admissionProfileOnlyPass++;
+    }
+
+    if (!force && cached && monthsToFetch.length === 0 && !admissionEvidenceNeeded) {
         metrics.dashboardHistoryCacheHits++;
         metrics.dashboardCacheHit++;
         metrics.lastDashboardHistoryAt = Date.now();
@@ -1774,6 +1863,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
         pendingForce: false,
         promise: null,
     };
+    metrics.dashboardHistoryFlightPeak = Math.max(Number(metrics.dashboardHistoryFlightPeak || 0), 1);
 
     flight.promise = (async () => {
         metrics.dashboardHistoryNetworkFetches++;
@@ -1849,7 +1939,7 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
         // R13-A12: finance/stat history stays independent from member recovery. The
         // existing full Profiles listener is the only member authority; this adds no
         // Firestore read and never converts an absent member field into a business zero.
-        const memberHistory = getDashboardMemberHistoryProjection(monthStrings);
+        let memberHistory = admissionPhaseOne;
         mergeDashboardMemberHistoryProjection(mergedStats, monthStrings, memberHistory);
 
         // A cold load has no cache to compare before the network flight. Reconcile
@@ -1887,20 +1977,35 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
 
         let history = {};
         let historyFailure = null;
-        let txMeta = { transactions: [], rawDocsRead: 0, queryGroups: 0 };
-        if (needsTxFallback) {
+        let admissionHistoryFailure = null;
+        let txMeta = { transactions: [], sourceRows: [], rawDocsRead: 0, queryGroups: 0, verifiedMonths: [] };
+        const historyReadMonths = Array.from(new Set([
+            ...readableMissingMonths,
+            ...(admissionEvidenceNeeded ? monthStrings : []),
+        ]));
+        const needsHistoricalTxEvidence = historyReadMonths.length > 0;
+        if (needsHistoricalTxEvidence) {
             try {
-                if (statResults.some(row => row.failure?.code === 'permission-denied')) {
+                if (statResults.some(row => row.failure?.code === 'permission-denied') && needsTxFallback) {
                     throw statResults.find(row => row.failure?.code === 'permission-denied').failure;
                 }
+                if (admissionEvidenceNeeded) metrics.admissionHistoryRecoveryTriggered++;
                 txMeta = await _loadSparkHistoricalTransactions({
-                    db, clubId, months: readableMissingMonths, reason: 'dashboard-canonical-history', assertCurrent,
+                    db, clubId, months: historyReadMonths,
+                    reason: admissionEvidenceNeeded ? 'dashboard-admission-history-recovery' : 'dashboard-canonical-history',
+                    assertCurrent,
                 });
-                history = window.computeMonthlyFinanceHistory(txMeta.transactions, txMeta.verifiedMonths);
-                for (const month of txMeta.verifiedMonths) unverifiedMonths.delete(month);
+                if (needsTxFallback) {
+                    history = window.computeMonthlyFinanceHistory(txMeta.transactions, txMeta.verifiedMonths);
+                    for (const month of txMeta.verifiedMonths) unverifiedMonths.delete(month);
+                }
                 metrics.dashboardTransactionFallbackDocs += txMeta.rawDocsRead;
                 metrics.dashboardHistoryQueryGroups += txMeta.queryGroups;
                 metrics.dashboardHistoryEstimatedDocsRead += txMeta.rawDocsRead;
+                if (admissionEvidenceNeeded && !needsTxFallback) {
+                    metrics.admissionHistoryExtraQueryGroups += Number(txMeta.queryGroups || 0);
+                    metrics.admissionHistoryExtraDocs += Number(txMeta.rawDocsRead || 0);
+                }
                 if (txMeta.recovery) {
                     metrics.dashboardCanonicalRecoveryQueryGroups = Number(txMeta.recovery.canonicalRecoveryQueryGroups || 0);
                     metrics.dashboardLegacyRecoveryMonths = (txMeta.recovery.legacyMonths || []).filter(month => txMeta.verifiedMonths?.includes(month)).length;
@@ -1910,38 +2015,114 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                     metrics.dashboardLegacySourceConflicts = Number(txMeta.recovery.legacySourceConflicts || 0);
                     metrics.dashboardLegacyMonthsBlocked = Number(txMeta.recovery.legacyMonthsBlocked?.length || 0);
                 }
-                window.recordFirestoreReadAttribution?.('dashboard.transactionFallbackDocs', txMeta.rawDocsRead, {
-                    initial: true, reason: reason || 'dashboard-canonical-history',
-                });
+                window.recordFirestoreReadAttribution?.(
+                    admissionEvidenceNeeded ? 'dashboard.admissionHistoryDocs' : 'dashboard.transactionFallbackDocs',
+                    txMeta.rawDocsRead,
+                    { initial: true, reason: admissionEvidenceNeeded ? 'dashboard-admission-history-recovery' : (reason || 'dashboard-canonical-history') }
+                );
             } catch (error) {
                 if (!inScope()) return staleResult();
-                historyFailure = error.code || 'read-failed';
-                const selected = mergedStats[selMonth];
-                if (historyFailure === 'permission-denied' || !selected?.publishedFinance
-                    || !_dashboardPreviousFinanceAllowed(selected, clubId, selMonth)) {
-                    if (_isDashboardHistoryTokenCurrent(applyToken)) {
-                        const previous = _dashboardCanonicalStatsSnapshot;
-                        const retained = error.code !== 'permission-denied' && previous.clubId === clubId
-                            && previous.selectedMonth === selMonth && previous.readOwner === owner && !!previous.chartData;
-                        previous.ready = false;
-                        const reportList = document.getElementById('reportList');
-                        if (reportList) {
-                            if (!retained) reportList.textContent = '';
-                            if (!reportList.querySelector('[data-unverified-finance]')) {
-                                reportList.insertAdjacentHTML('afterbegin', retained
-                                    ? '<tr data-unverified-finance><td colspan="6" role="status">Đang hiển thị số liệu đã xác minh lần trước. Chưa cập nhật được.</td></tr>'
-                                    : '<tr data-unverified-finance><td colspan="6" role="status">Chưa xác minh đủ dữ liệu tài chính.</td></tr>');
+                if (!needsTxFallback) {
+                    // Admission recovery is display/member evidence only. A failure
+                    // must not blank finance values that were already certified.
+                    admissionHistoryFailure = error.code || 'read-failed';
+                } else {
+                    historyFailure = error.code || 'read-failed';
+                    const selected = mergedStats[selMonth];
+                    if (historyFailure === 'permission-denied' || !selected?.publishedFinance
+                        || !_dashboardPreviousFinanceAllowed(selected, clubId, selMonth)) {
+                        if (_isDashboardHistoryTokenCurrent(applyToken)) {
+                            const previous = _dashboardCanonicalStatsSnapshot;
+                            const retained = error.code !== 'permission-denied' && previous.clubId === clubId
+                                && previous.selectedMonth === selMonth && previous.readOwner === owner && !!previous.chartData;
+                            previous.ready = false;
+                            const reportList = document.getElementById('reportList');
+                            if (reportList) {
+                                if (!retained) reportList.textContent = '';
+                                if (!reportList.querySelector('[data-unverified-finance]')) {
+                                    reportList.insertAdjacentHTML('afterbegin', retained
+                                        ? '<tr data-unverified-finance><td colspan="6" role="status">Đang hiển thị số liệu đã xác minh lần trước. Chưa cập nhật được.</td></tr>'
+                                        : '<tr data-unverified-finance><td colspan="6" role="status">Chưa xác minh đủ dữ liệu tài chính.</td></tr>');
+                                }
                             }
                         }
+                        return {
+                            ready: false, financeRejected: true, clubId, selectedMonth: selMonth,
+                            coverage: { income: false, expense: false }, source: 'finance-history-incomplete',
+                            failure: error.code || 'read-failed',
+                        };
                     }
-                    return {
-                        ready: false, financeRejected: true, clubId, selectedMonth: selMonth,
-                        coverage: { income: false, expense: false }, source: 'finance-history-incomplete',
-                        failure: error.code || 'read-failed',
-                    };
                 }
             }
         }
+
+        // R13-A14R3: build one participant/evidence row set from current
+        // transactions plus the existing historical owner. No admission reader,
+        // listener, or per-profile query is created.
+        const admissionTxMap = new Map();
+        const addAdmissionRows = (rows, lane) => {
+            (Array.isArray(rows) ? rows : []).forEach((tx, i) => {
+                if (!tx || typeof tx !== 'object') return;
+                const id = String(tx.id || tx.txId || `${lane}:${i}:${tx.date || ''}:${tx.profileId || tx.studentName || tx.description || ''}`);
+                if (!admissionTxMap.has(id)) admissionTxMap.set(id, tx);
+            });
+        };
+        addAdmissionRows(window.__store?.transactions, 'current');
+        addAdmissionRows(txMeta?.transactions, 'history');
+        addAdmissionRows(txMeta?.sourceRows, 'history-source');
+
+        _dashboardAdmissionTransactionEvidence = {
+            clubId,
+            selectedMonth: selMonth,
+            authGeneration: _currentDashboardAuthGeneration(),
+            rows: [...admissionTxMap.values()],
+            recoveryUsed: admissionEvidenceNeeded === true,
+            recoveryReason: admissionEvidenceNeeded ? 'historical-window' : '',
+            queryGroups: admissionEvidenceNeeded ? Number(txMeta.queryGroups || 0) : 0,
+            docsRead: admissionEvidenceNeeded ? Number(txMeta.rawDocsRead || 0) : 0,
+        };
+        memberHistory = getDashboardMemberHistoryProjection(monthStrings, _dashboardAdmissionTransactionEvidence.rows);
+
+        // A truly unscoped legacy profile may only be provable as PRE_WINDOW.
+        // Read one bounded six-month block before the reporting window, through
+        // the same _sparkHistoryInFlight owner, only after the in-window phase
+        // failed to resolve it. This never fans out per profile.
+        const unresolvedUnscoped = Number(memberHistory?.admission?.unresolvedUnscoped || 0);
+        if (admissionEvidenceNeeded && unresolvedUnscoped > 0 && !admissionHistoryFailure) {
+            const preWindowMonths = _getDashboardMonthsBefore(monthStrings[0], 6);
+            if (preWindowMonths.length) {
+                try {
+                    const preMeta = await _loadSparkHistoricalTransactions({
+                        db, clubId, months: preWindowMonths,
+                        reason: 'dashboard-admission-prewindow-recovery', assertCurrent,
+                    });
+                    metrics.admissionHistoryPreWindowQueryGroups += Number(preMeta.queryGroups || 0);
+                    metrics.admissionHistoryPreWindowDocs += Number(preMeta.rawDocsRead || 0);
+                    metrics.admissionHistoryExtraQueryGroups += Number(preMeta.queryGroups || 0);
+                    metrics.admissionHistoryExtraDocs += Number(preMeta.rawDocsRead || 0);
+                    addAdmissionRows(preMeta?.transactions, 'prewindow');
+                    addAdmissionRows(preMeta?.sourceRows, 'prewindow-source');
+                    _dashboardAdmissionTransactionEvidence = {
+                        clubId,
+                        selectedMonth: selMonth,
+                        authGeneration: _currentDashboardAuthGeneration(),
+                        rows: [...admissionTxMap.values()],
+                        recoveryUsed: true,
+                        recoveryReason: 'historical-window+prewindow',
+                        queryGroups: Number(txMeta.queryGroups || 0) + Number(preMeta.queryGroups || 0),
+                        docsRead: Number(txMeta.rawDocsRead || 0) + Number(preMeta.rawDocsRead || 0),
+                    };
+                    memberHistory = getDashboardMemberHistoryProjection(monthStrings, _dashboardAdmissionTransactionEvidence.rows);
+                    window.recordFirestoreReadAttribution?.('dashboard.admissionPreWindowDocs', preMeta.rawDocsRead, {
+                        initial: true, reason: 'dashboard-admission-prewindow-recovery', months:preWindowMonths,
+                    });
+                } catch (error) {
+                    if (!inScope()) return staleResult();
+                    admissionHistoryFailure = error.code || 'read-failed';
+                }
+            }
+        }
+        mergeDashboardMemberHistoryProjection(mergedStats, monthStrings, memberHistory);
 
         const income = Array(monthStrings.length).fill(null);
         const expense = Array(monthStrings.length).fill(null);
@@ -2104,6 +2285,19 @@ export async function fetchHistoricalDashboardFallback(selMonth, reason, options
                 fullProfileAuthority: memberHistory.fullProfileAuthority === true,
                 undatedJoinProfiles: Number(memberHistory.undatedJoinProfiles || 0),
                 undatedQuitProfiles: Number(memberHistory.undatedQuitProfiles || 0),
+                exactDateCount: Number(memberHistory.admission?.exactDateCount || 0),
+                exactMonthCount: Number(memberHistory.admission?.exactMonthCount || 0),
+                preWindowCount: Number(memberHistory.admission?.preWindowCount || 0),
+                conflictCount: Number(memberHistory.admission?.conflictCount || 0),
+                unresolvedCount: Number(memberHistory.admission?.unresolvedCount || 0),
+                unresolvedInWindow: Number(memberHistory.admission?.unresolvedInWindow || 0),
+                unresolvedUnscoped: Number(memberHistory.admission?.unresolvedUnscoped || 0),
+                currentProfileParticipants: Number(memberHistory.admission?.currentProfileParticipants || 0),
+                orphanAdmissionParticipants: Number(memberHistory.admission?.orphanAdmissionParticipants || 0),
+                orphanIdentityUnresolved: Number(memberHistory.admission?.orphanIdentityUnresolved || 0),
+                historyRecoveryUsed: admissionEvidenceNeeded === true,
+                historyRecoveryFailure: admissionHistoryFailure || '',
+                sourceCounts: { ...(memberHistory.admission?.sourceCounts || {}) },
                 reason: memberHistory.reason || '',
             },
             freshness: {
@@ -2552,6 +2746,96 @@ export function initDashboard() {
         return result;
     };
 
+    window.debugDashboardAdmissionDates = function() {
+        const months = _getDashboardMonthStrings(_currentDashboardSelectedMonth());
+        const profiles = window.__store?.profiles || window.allProfiles || {};
+        const authority = _dashboardProfileAuthority();
+        const admissionEvidence = _dashboardAdmissionEvidenceRows();
+        const projection = authority.ready ? buildDashboardAdmissionHistory({
+            profiles, months, admissionTransactions:admissionEvidence.rows,
+        }) : { profileCount:Object.keys(profiles || {}).length, exactDateCount:0, exactMonthCount:0, preWindowCount:0, conflictCount:0, unresolvedCount:Object.keys(profiles || {}).length, sourceCounts:{}, months:{} };
+        const rows = months.map(month => ({
+            month,
+            newExact: projection.months?.[month]?.newComplete === true ? Number(projection.months[month].newMembers || 0) : null,
+            monthComplete: projection.months?.[month]?.newComplete === true,
+            conflicts:Number(projection.months?.[month]?.conflictCount || 0),
+            unresolved:Number(projection.months?.[month]?.unresolvedCount || 0),
+        }));
+        const result = {
+            WINDOW_MONTHS:[...months],
+            PROFILE_COUNT:Number(projection.profileCount || 0),
+            EXACT_DATE_COUNT:Number(projection.exactDateCount || 0),
+            EXACT_MONTH_COUNT:Number(projection.exactMonthCount || 0),
+            PRE_WINDOW_COUNT:Number(projection.preWindowCount || 0),
+            CONFLICT_COUNT:Number(projection.conflictCount || 0),
+            UNRESOLVED_COUNT:Number(projection.unresolvedCount || 0),
+            UNRESOLVED_IN_WINDOW:Number(projection.unresolvedInWindow || 0),
+            UNRESOLVED_UNSCOPED:Number(projection.unresolvedUnscoped || 0),
+            CURRENT_PROFILE_PARTICIPANTS:Number(projection.currentProfileParticipants || 0),
+            ORPHAN_ADMISSION_PARTICIPANTS:Number(projection.orphanAdmissionParticipants || 0),
+            ORPHAN_IDENTITY_UNRESOLVED:Number(projection.orphanIdentityUnresolved || 0),
+            SOURCE_COUNTS:{ ...(projection.sourceCounts || {}) },
+            TRANSACTION_EVIDENCE_CURRENT:admissionEvidence.historyCurrent === true,
+            HISTORY_RECOVERY_USED:admissionEvidence.recoveryUsed === true,
+            HISTORY_RECOVERY_REASON:admissionEvidence.recoveryReason || '',
+            ADMISSION_HISTORY_EXTRA_QUERY_GROUPS:Number(admissionEvidence.queryGroups || 0),
+            ADMISSION_HISTORY_EXTRA_DOCS:Number(admissionEvidence.docsRead || 0),
+            months:rows,
+        };
+        console.table(rows);
+        return result;
+    };
+
+    window.buildDashboardAdmissionDateRepairPlan = function() {
+        const months = _getDashboardMonthStrings(_currentDashboardSelectedMonth());
+        const profiles = window.__store?.profiles || window.allProfiles || {};
+        const authority = _dashboardProfileAuthority();
+        if (!authority.ready) return { ready:false, reason:'profiles-authority-not-ready', repairs:[] };
+        const admissionEvidence = _dashboardAdmissionEvidenceRows();
+        const projection = buildDashboardAdmissionHistory({
+            profiles,
+            months,
+            admissionTransactions:admissionEvidence.rows,
+        });
+        const repairs = Object.entries(projection.admissionByProfile || {})
+            .filter(([,ev]) => ev?.status === 'CONFLICT' || ev?.status === 'UNRESOLVED')
+            .map(([profileId,ev]) => ({
+                PROFILE_ID:profileId,
+                CURRENT_EVIDENCE:ev.status,
+                MISSING_FIELD:ev.status === 'UNRESOLVED' ? 'admissionDate/admissionMonth' : '',
+                CANDIDATE_ADMISSION_DATE:ev.date || '',
+                CANDIDATE_SOURCE:ev.source || '',
+                CONFIDENCE:ev.confidence || 'none',
+                CONFLICTS:Array.isArray(ev.conflictingSources) ? ev.conflictingSources : [],
+            }));
+        (projection.orphanIdentityUnresolvedKeys || []).forEach(transactionId => repairs.push({
+            PROFILE_ID:'',
+            TRANSACTION_ID:transactionId,
+            CURRENT_EVIDENCE:'ORPHAN_IDENTITY_UNRESOLVED',
+            MISSING_FIELD:'stable participant identity',
+            CANDIDATE_ADMISSION_DATE:'',
+            CANDIDATE_SOURCE:'explicit admission transaction',
+            CONFIDENCE:'identity-unresolved',
+            CONFLICTS:[],
+        }));
+        return { ready:true, windowMonths:months, transactionEvidenceCurrent:admissionEvidence.historyCurrent === true, repairs };
+    };
+
+    window.downloadDashboardAdmissionDateRepairPlan = function() {
+        const plan = window.buildDashboardAdmissionDateRepairPlan?.();
+        if (!plan?.ready) return plan;
+        const payload = { schema:'r13a14r3-admission-history-repair-plan-v1', generatedAt:new Date().toISOString(), ...plan };
+        try {
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'R13A14R3_ADMISSION_HISTORY_REPAIR_PLAN.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 0);
+        } catch (_) {}
+        return payload;
+    };
+
     window.debugDashboardFinancialIntegrity = function() {
         const coverage = window.__store?.transactionCoverage;
         let rows = [];
@@ -2623,6 +2907,7 @@ export function initDashboard() {
         debugDashboardBranchRevenue:         window.debugDashboardBranchRevenue,
         debugDashboardCharts:                window.debugDashboardCharts,
         debugDashboardMemberHistory:         window.debugDashboardMemberHistory,
+        debugDashboardAdmissionDates:        window.debugDashboardAdmissionDates,
     };
 
     // [Part 4 FIX] Expose historical fallback so refreshDashboardComputation can call it

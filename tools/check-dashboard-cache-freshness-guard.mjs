@@ -23,7 +23,7 @@ const canonicalEnd = dashboard.indexOf('export function scheduleDashboardHistory
 const canonicalBlock = dashboard.slice(canonicalStart, canonicalEnd);
 const renderDashboardSection = render.slice(render.indexOf('// ── Chart data — 6 tháng gần nhất'), render.indexOf('export function initRender'));
 
-check('cache schema version includes the complete history contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*8\b/.test(dashboard));
+check('cache schema version includes the complete history contract', /_SPARK_HISTORY_CACHE_VERSION\s*=\s*9\b/.test(dashboard));
 check('single module-local mutation freshness state exists', dashboard.includes('const _dashboardStatsFreshness = {') && dashboard.includes('dirtyMonths: new Map()'));
 check('canonical dirty API is exported once', dashboard.includes('export function markDashboardStatsDirty') && (dashboard.match(/export function markDashboardStatsDirty/g) || []).length === 1);
 check('dirty API performs no Firestore read/render', (() => {
@@ -35,8 +35,13 @@ check('dirty API performs no Firestore read/render', (() => {
 check('dirty API uses existing _moduleDashboard namespace, not new window global', dashboard.includes('markStatsDirty: markDashboardStatsDirty') && !dashboard.includes('window.markDashboardStatsDirty ='));
 
 const txCommit = app.indexOf('window.__store.transactions = allTransactions');
-const txDirty = app.indexOf("window._moduleDashboard.markStatsDirty(monthStr, 'transactions-live-mutation', 'finance')");
-check('transaction live mutation marks finance dirty after store commit', txCommit >= 0 && txDirty > txCommit);
+const txDirty = app.indexOf("'transactions-live-accounting-mutation'");
+check('transaction live mutation marks affected accounting months dirty after store commit', (() => {
+  if (!(txCommit >= 0 && txDirty > txCommit)) return false;
+  const block = app.slice(Math.max(txCommit, txDirty - 320), txDirty + 180);
+  return block.includes('affected.forEach(month => window._moduleDashboard.markStatsDirty(month')
+    && block.includes("'transactions-live-accounting-mutation', 'finance'");
+})());
 check('transaction mutation callback does not directly fetch Dashboard stats', (() => {
   const a = app.lastIndexOf('const _mergeAndRender', txDirty);
   const b = app.indexOf('};', txDirty) + 2;

@@ -189,6 +189,14 @@ function _transactionMutationAction(tx, canMutate, fallbackButton) {
 export function renderTxRow(tx, opts = {}) {
     const { isSingleBranch = true, isAdmin = false, branchTdHTML = '', btnDel = '' } = opts;
     const action = _transactionMutationAction(tx, isAdmin, btnDel);
+    const recordedDate = String(tx?.recordedDate || tx?.date || '');
+    const recordedMonth = String(tx?.recordedMonth || '').trim();
+    const accountingMonths = Array.isArray(tx?.accountingMonths) && tx.accountingMonths.length
+        ? tx.accountingMonths : (Array.isArray(tx?.packageMonths) && tx.packageMonths.length
+            ? tx.packageMonths : [tx?.txMonth || tx?.paymentMonth || String(tx?.date || '').slice(0, 7)].filter(Boolean));
+    const primaryAccountingMonth = String(tx?.primaryAccountingMonth || accountingMonths[0] || '').trim();
+    const backdatedBadge = recordedMonth && primaryAccountingMonth && recordedMonth !== primaryAccountingMonth
+        ? `<div class="text-[0.65rem] text-amber-700 font-bold whitespace-nowrap" title="Giao dịch được ghi nhận ${_escAttr(recordedMonth)} nhưng hạch toán ${_escAttr(primaryAccountingMonth)}">Thu bù kỳ ${_escHtml(formatMonth(primaryAccountingMonth))}</div>` : '';
 
     // Phase 4K-5F: Bundle transactions — 1 hàng, không lặp tên võ sinh
     const isBundle = tx.paymentKind === 'bundle' || (Array.isArray(tx.components) && tx.components.length > 1);
@@ -197,7 +205,7 @@ export function renderTxRow(tx, opts = {}) {
         const _amount    = Number(tx.amount || 0);
         const _txId      = tx.id || tx.txId || '';
         const _monthBadge = tx.txMonth
-            ? `<span class="badge bg-violet-50 text-violet-700 border border-violet-200">${_escHtml(formatMonth(tx.txMonth))}</span>`
+            ? `<span class="badge bg-violet-50 text-violet-700 border border-violet-200">${_escHtml(formatMonth(tx.txMonth))}</span>${backdatedBadge}`
             : `<span class="badge bg-slate-100 text-slate-400">-</span>`;
 
         // Detail line — dùng getBundleDetailSummary (không có tên võ sinh)
@@ -219,7 +227,7 @@ export function renderTxRow(tx, opts = {}) {
         const _typeBadge = `<span class="badge bg-violet-50 text-violet-700 border border-violet-200" title="${_escAttr(_bundleFullLine)}">${_escHtml(_bundleType)}</span>`;
         const _amtCell   = `<td class="tx-amount-cell text-emerald-600 font-bold">+${_amount.toLocaleString()} ₫</td>`;
         const _txMonthsStr = tx.packageMonths ? tx.packageMonths.join(',') : (tx.txMonth || '');
-        const _printBtn  = `<button type="button" class="btn-sm bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white js-print-tuition-receipt" data-action="print-tuition-receipt" data-tx-id="${_escAttr(_txId)}" data-student-name="${_escAttr(_cleanName)}" data-tx-months="${_escAttr(_txMonthsStr)}" data-tx-type="${_escAttr(tx.type || '')}" data-tx-date="${_escAttr(tx.date || '')}" data-tx-branch="${_escAttr(tx.branch || 'CS1')}" data-tx-amount="${_amount}" data-exam-title="${_escAttr(tx.examTitle || '')}">🧾 In</button>`;
+        const _printBtn  = `<button type="button" class="btn-sm bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white js-print-tuition-receipt" data-action="print-tuition-receipt" data-tx-id="${_escAttr(_txId)}" data-student-name="${_escAttr(_cleanName)}" data-tx-months="${_escAttr(_txMonthsStr)}" data-tx-type="${_escAttr(tx.type || '')}" data-tx-date="${_escAttr(recordedDate)}" data-tx-branch="${_escAttr(tx.branch || 'CS1')}" data-tx-amount="${_amount}" data-exam-title="${_escAttr(tx.examTitle || '')}">🧾 In</button>`;
 
         // Phase 4K-5F: Tên võ sinh + dòng phụ DETAIL (không phải full summary) → không lặp tên
         const _nameTdBundle = `<td class="tx-name-cell name-link text-[0.95rem]">
@@ -232,7 +240,7 @@ export function renderTxRow(tx, opts = {}) {
         }
 
         return `<tr data-tx-id="${_escAttr(_txId)}">`
-            + `<td class="tx-date-cell text-slate-500 text-[0.8rem]" title="${_escAttr(formatDate(tx.date))}">${_escHtml(_formatDateCompactB(tx.date))}</td>`
+            + `<td class="tx-date-cell text-slate-500 text-[0.8rem]" title="${_escAttr(formatDate(recordedDate))}">${_escHtml(_formatDateCompactB(recordedDate))}</td>`
             + branchTdHTML.replace('class="', 'class="tx-branch-cell ')
             + `<td class="tx-month-cell">${_monthBadge}</td>`
             + _nameTdBundle
@@ -273,8 +281,8 @@ export function renderTxRow(tx, opts = {}) {
         }
     }
     const monthBadgeTd = tx.packageMonths && tx.packageMonths.length > 1
-        ? `<td><span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200" title="${_escAttr(_packageRangeLabel)}">${_escHtml(displayTxMonth)}</span>${_packageRangeLabel ? `<br><span class="text-[0.65rem] text-slate-400 whitespace-nowrap">${_escHtml(_packageRangeLabel)}</span>` : ''}</td>`
-        : `<td><span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200">${_escHtml(displayTxMonth)}</span></td>`;
+        ? `<td><span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200" title="${_escAttr(_packageRangeLabel)}">${_escHtml(displayTxMonth)}</span>${_packageRangeLabel ? `<br><span class="text-[0.65rem] text-slate-400 whitespace-nowrap">${_escHtml(_packageRangeLabel)}</span>` : ''}${backdatedBadge}</td>`
+        : `<td><span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200">${_escHtml(displayTxMonth)}</span>${backdatedBadge}</td>`;
 
     // ── Phase 4K-3: Clickable student name with event delegation data attrs ──
     const nameTd = `<td class="name-link text-[0.95rem]"><button type="button" class="link-like js-open-student-profile" data-action="open-student-profile" data-student-name="${_escAttr(cleanName)}">${_escHtml(cleanName)}</button></td>`;
@@ -298,13 +306,13 @@ export function renderTxRow(tx, opts = {}) {
 
     // ── Phase 4K-3: Print button with stable data attrs (event delegation target) ──
     const txMonthsStr  = tx.packageMonths ? tx.packageMonths.join(',') : (tx.txMonth || '');
-    const printBtn = `<button type="button" class="btn-sm bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white js-print-tuition-receipt" data-action="print-tuition-receipt" data-tx-id="${_escAttr(tx.id || tx.txId || '')}" data-student-name="${_escAttr(cleanName)}" data-tx-months="${_escAttr(txMonthsStr)}" data-tx-type="${_escAttr(tx.type || '')}" data-tx-date="${_escAttr(tx.date || '')}" data-tx-branch="${_escAttr(tx.branch || 'CS1')}" data-tx-amount="${Number(tx.amount) || 0}" data-exam-title="${_escAttr(tx.examTitle || '')}">🧾 In</button>`;
+    const printBtn = `<button type="button" class="btn-sm bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white js-print-tuition-receipt" data-action="print-tuition-receipt" data-tx-id="${_escAttr(tx.id || tx.txId || '')}" data-student-name="${_escAttr(cleanName)}" data-tx-months="${_escAttr(txMonthsStr)}" data-tx-type="${_escAttr(tx.type || '')}" data-tx-date="${_escAttr(recordedDate)}" data-tx-branch="${_escAttr(tx.branch || 'CS1')}" data-tx-amount="${Number(tx.amount) || 0}" data-exam-title="${_escAttr(tx.examTitle || '')}">🧾 In</button>`;
 
         function _formatDateCompact(date) {
         return formatDate(date);
     }
     return `<tr data-tx-id="${_escAttr(tx.id || tx.txId || '')}">`
-        + `<td class="tx-date-cell text-slate-500 text-[0.8rem]" title="${_escAttr(formatDate(tx.date))}">${_escHtml(_formatDateCompact(tx.date))}</td>`
+        + `<td class="tx-date-cell text-slate-500 text-[0.8rem]" title="${_escAttr(formatDate(recordedDate))}">${_escHtml(_formatDateCompact(recordedDate))}</td>`
         + branchTdHTML.replace('class="', 'class="tx-branch-cell ')
         + monthBadgeTd.replace('<td>', '<td class="tx-month-cell">')
         + nameTd.replace('class="name-link', 'class="tx-name-cell name-link')
@@ -381,7 +389,7 @@ export function isFinanceSemanticSourceFresh() {
     return _cache.summary !== null && _cache.sourceKey === _currentFinanceSourceKey();
 }
 
-export function computeAndCacheFinance(transactions, params) {
+export function computeAndCacheFinance(transactions, params, options = {}) {
     const {
         curTabId      = 'tx',
         selBranch     = 'all',
@@ -397,7 +405,9 @@ export function computeAndCacheFinance(transactions, params) {
     const _selectedMonth =
         (document.getElementById('filterMonth') && document.getElementById('filterMonth').value) ||
         _st.selectedMonth || '';
-    const sourceKey = _currentFinanceSourceKey();
+    const displayTransactions = Array.isArray(options.displayTransactions) ? options.displayTransactions : transactions;
+    const displayVersion = Number(_st._transactionDisplayVersion || 0);
+    const sourceKey = _currentFinanceSourceKey() + (curTabId === 'tx' ? `|display:${displayVersion}` : '');
     const paramsKey = `${curTabId}|${_selectedMonth}|${selBranch}|${search}|admin:${isAdmin ? 1 : 0}|single:${isSingleBranch ? 1 : 0}|bc:${bCount}`;
     const dataVersion = Number(_st._dataVersion || 0); // diagnostics only
     if (
@@ -426,6 +436,7 @@ export function computeAndCacheFinance(transactions, params) {
 
     // ── Decide which row HTML sections to build (hidden-tab skip) ──
     const buildTxRows      = curTabId === 'tx';
+    const buildTxRowsInAccountingPass = buildTxRows && displayTransactions === transactions;
     const buildExpRows     = curTabId === 'expense';
     const buildExamExpRows = curTabId === 'exam';
 
@@ -554,7 +565,7 @@ export function computeAndCacheFinance(transactions, params) {
             // Build tx row (current tab only). Search ranking is presentation-only.
             const cancelledExamReceipt = t?.examPaidCancelled === true || !!t?.examCancellationR15
                 || window.FinanceService?.isExamCancellationObserved?.(t?.id || t?.txId);
-            if (buildTxRows && isBranchMatch && !cancelledExamReceipt) {
+            if (buildTxRowsInAccountingPass && isBranchMatch && !cancelledExamReceipt) {
                 const rowHtml = renderTxRow(t, { isSingleBranch, isAdmin, branchTdHTML, btnDel });
                 if (_txSearchCandidates) {
                     _txSearchCandidates.push({
@@ -567,6 +578,35 @@ export function computeAndCacheFinance(transactions, params) {
             }
         }
     });
+
+    if (buildTxRows && displayTransactions !== transactions) {
+        for (const t of displayTransactions) {
+            if (!t) continue;
+            const normalizedTxType = typeof window.normalizeFinanceTransactionType === 'function'
+                ? window.normalizeFinanceTransactionType(t) : (t.type || '');
+            if (normalizedTxType === 'Chi phí' || normalizedTxType === 'Chi phí kỳ thi') continue;
+            const invClass = typeof window.classifyInventoryFinanceTx === 'function'
+                ? window.classifyInventoryFinanceTx(t) : _fallbackClassifyInvTx(t, invCats);
+            if (invClass.isInventory) continue;
+            if (t?.examPaidCancelled === true || t?.examCancellationR15 || window.FinanceService?.isExamCancellationObserved?.(t?.id || t?.txId)) continue;
+            if (!isSingleBranch && selBranch !== 'all' && t.branch !== selBranch && t.branch !== 'Chung') continue;
+            const cleanName = t.description ? t.description.trim() : '';
+            if (search) {
+                const q = window.normalizeVNForSearch ? window.normalizeVNForSearch(search) : String(search || '').toLowerCase().trim();
+                const txBlob = typeof window.getTransactionSearchBlob === 'function'
+                    ? window.getTransactionSearchBlob(t) : _fallbackTxBlob(t, cleanName);
+                if (q && !txBlob.includes(q)) continue;
+            }
+            const safeBranch = t.branch || 'CS1';
+            const branchTdHTML = isSingleBranch ? ''
+                : `<td class="col-branch"><span class="badge bg-slate-100 text-slate-600 border border-slate-200">${_escHtml(_getBrN(safeBranch))}</span></td>`;
+            const btnDel = isAdmin
+                ? `<button type="button" class="btn-sm bg-rose-50 text-rose-600 hover:bg-rose-500 hover:text-white ml-1" onclick="deleteTx(decodeURIComponent('${_actionToken(t.id)}'), decodeURIComponent('${_actionToken(t.relatedInvId || '')}'))">🗑</button>` : '';
+            const rowHtml = renderTxRow(t, { isSingleBranch, isAdmin, branchTdHTML, btnDel });
+            if (_txSearchCandidates) _txSearchCandidates.push({ html:rowHtml, studentName:String(t.studentName || t.profileName || t.name || cleanName || '') });
+            else txRows += rowHtml;
+        }
+    }
 
     if (_txSearchCandidates) {
         txRows = rankStudentNameSearchResults(
@@ -638,6 +678,7 @@ export function computeAndCacheFinance(transactions, params) {
     window.PerformanceMonitor?.record('render:finance.compute', ms, {
         tab:           curTabId,
         txCount:       txCount,
+        displayTxCount: buildTxRows ? displayTransactions.length : 0,
         selectedMonth: _selectedMonth,
         cacheHit:      false
     });

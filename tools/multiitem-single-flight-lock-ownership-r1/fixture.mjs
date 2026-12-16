@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {pathToFileURL} from 'node:url';
 import {runtimeHash} from '../v11r2/cutover.mjs';
-import {R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
+import {R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,R13A14R2_RUNTIME_SHA256,R13A14R3_RUNTIME_SHA256,R13A15_RUNTIME_SHA256,R13A16_RUNTIME_SHA256} from '../r13a-current-test/r13a2c-candidate-authority.mjs';
 import {Store} from '../inventory-stock-r1/harness.mjs';
 import {HANDLER_START,HANDLER_END} from './policy.mjs';
 import {FIXTURE_USER_AGENT} from '../financial-audit-scheduling-optimization-r1-1/reference.mjs';
@@ -67,7 +67,8 @@ export async function loadFixtureAuthority(root) {
         source('window.buildMultiItemTuitionPackageMonths =','window.debugMultiItemTuitionPackageCoverage'),
         handler,
     ].join('\n');
-    return {r13a4:[R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256].includes(runtimeHash(root)),handler,code,FinanceService,InventoryService,TuitionCommandBoundary,format,guard,financialDocument};
+    const sourceHash=runtimeHash(root);
+    return {serverStockAuthority:sourceHash===R13A16_RUNTIME_SHA256,r13a4:[R13A4_RUNTIME_SHA256,R13A5_RUNTIME_SHA256,R13A6_RUNTIME_SHA256,R13A7_RUNTIME_SHA256,R13A8_RUNTIME_SHA256,R13A9R2_RUNTIME_SHA256,R13A10_RUNTIME_SHA256,R13A11_RUNTIME_SHA256,R13A12_RUNTIME_SHA256,R13A13R2_RUNTIME_SHA256,R13A14R2_RUNTIME_SHA256,R13A14R3_RUNTIME_SHA256,R13A15_RUNTIME_SHA256,R13A16_RUNTIME_SHA256].includes(sourceHash),handler,code,FinanceService,InventoryService,TuitionCommandBoundary,format,guard,financialDocument};
 }
 
 let scenarioGeneration=0;
@@ -81,6 +82,7 @@ export function openFixture(auth,id,options={}) {
     const {FinanceService,InventoryService,TuitionCommandBoundary,format,guard}=auth;
     const originalGeneration=++scenarioGeneration;
     const store=new Store(9);
+    store.enforceStockRules=auth.serverStockAuthority;
     const db={fixture:true}, initialClub='A';
     const profiles=Object.fromEntries([STUDENT_A,STUDENT_B].map((name,index)=>[name,{
         profileId:'profile-'+index,displayName:name,branch:'CS1',joinDate:'2026-08-05',

@@ -263,6 +263,8 @@ function getTransactionSearchBlob(tx) {
         t.bundleSummaryLine,
         t.componentSummary,
         t.examTitle,
+        t.recordedDate,
+        t.recordedMonth,
         Array.isArray(t.packageMonths) ? t.packageMonths.join(' ') : '',
         ..._compParts,
     ];
